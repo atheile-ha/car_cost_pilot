@@ -2,7 +2,7 @@
 """Datenprüfung des Repositorys (lokal und in der CI).
 
 Bricht mit Fehlercode 1 ab, wenn
-  1. Excel-, CSV-, Datenbank- oder Importdateien verfolgt werden,
+  1. Excel-, CSV-, Datenbank-, Import- oder Exportdateien verfolgt werden,
   2. Pfade verfolgt werden, die nur lokal liegen dürfen,
   3. eine Textdatei eine FIN-ähnliche Zeichenkette enthält,
   4. eine Textdatei oder die letzte Commit-Nachricht Hinweise auf den
@@ -23,8 +23,20 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[2]
 
 VERBOTENE_ENDUNGEN = {
-    ".xlsx", ".xlsm", ".xls", ".csv", ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm",
+    ".xlsx",
+    ".xlsm",
+    ".xls",
+    ".csv",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".db-wal",
+    ".db-shm",
 }
+# Import- und Exportdateien (Muster wie in .gitignore, in allen Ordnern).
+VERBOTENE_NAMEN = re.compile(
+    r"(?:(?:import|export)_.*|.*_(?:import|export))\.json", re.IGNORECASE
+)
 
 # Begriffe werden aus Teilen zusammengesetzt, damit dieses Skript sie nicht selbst enthält.
 _A = "clau" + "de"
@@ -44,23 +56,33 @@ DIESES_SKRIPT = ".github/scripts/datenpruefung.py"
 MAX_GROESSE = 2_000_000
 
 # FIN: 17 Zeichen, ohne I, O, Q; mindestens eine Ziffer und ein Buchstabe.
-FIN = re.compile(r"\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}\b")
+FIN = re.compile(
+    r"\b(?=[A-HJ-NPR-Z0-9]*\d)(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])[A-HJ-NPR-Z0-9]{17}\b"
+)
 
 
 def dateien() -> list[str]:
     """Verfolgte und neue, nicht ignorierte Dateien (Pfade mit /)."""
     ausgabe = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=WURZEL, check=True, capture_output=True,
+        cwd=WURZEL,
+        check=True,
+        capture_output=True,
     ).stdout.decode("utf-8")
     return sorted({p for p in ausgabe.split("\0") if p})
 
 
 def letzte_commit_nachricht() -> str:
     ergebnis = subprocess.run(
-        ["git", "log", "-1", "--format=%B"], cwd=WURZEL, capture_output=True,
+        ["git", "log", "-1", "--format=%B"],
+        cwd=WURZEL,
+        capture_output=True,
     )
-    return ergebnis.stdout.decode("utf-8", errors="replace") if ergebnis.returncode == 0 else ""
+    return (
+        ergebnis.stdout.decode("utf-8", errors="replace")
+        if ergebnis.returncode == 0
+        else ""
+    )
 
 
 def pruefe() -> list[str]:
@@ -72,6 +94,8 @@ def pruefe() -> list[str]:
         name = datei.name
         if datei.suffix.lower() in VERBOTENE_ENDUNGEN:
             fehler.append(f"{pfad}: Dateityp darf nicht im Repository liegen")
+        if VERBOTENE_NAMEN.fullmatch(name):
+            fehler.append(f"{pfad}: Import- und Exportdateien dürfen nicht hinein")
         if pfad.startswith(LOKALE_PFADE) or pfad in LOKALE_DATEIEN:
             fehler.append(f"{pfad}: Pfad darf nur lokal liegen (nicht verfolgen)")
         if (
@@ -91,7 +115,9 @@ def pruefe() -> list[str]:
             fehler.append(f"{pfad}: enthält einen Hinweis auf den KI-Assistenten")
 
     if KI_BEGRIFFE.search(letzte_commit_nachricht()):
-        fehler.append("letzte Commit-Nachricht: enthält einen Hinweis auf den KI-Assistenten")
+        fehler.append(
+            "letzte Commit-Nachricht: enthält einen Hinweis auf den KI-Assistenten"
+        )
 
     demo = WURZEL / "demodaten" / "demodaten.json"
     if demo.is_file():
@@ -101,7 +127,9 @@ def pruefe() -> list[str]:
             fehler.append("demodaten/demodaten.json: kein gültiges JSON")
         else:
             if not (isinstance(inhalt, dict) and inhalt.get("synthetisch") is True):
-                fehler.append('demodaten/demodaten.json: Kennzeichnung "synthetisch": true fehlt')
+                fehler.append(
+                    'demodaten/demodaten.json: Kennzeichnung "synthetisch": true fehlt'
+                )
     return fehler
 
 

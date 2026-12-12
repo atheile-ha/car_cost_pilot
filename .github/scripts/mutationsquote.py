@@ -40,7 +40,9 @@ def berechne(zeilen: list[str]) -> tuple[int, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--min", type=float, default=95.0, help="Mindestquote in Prozent")
+    parser.add_argument(
+        "--min", type=float, default=95.0, help="Mindestquote in Prozent"
+    )
     args = parser.parse_args()
     erkannt, nicht_erkannt = berechne(sys.stdin.read().splitlines())
     gesamt = erkannt + nicht_erkannt
@@ -48,7 +50,9 @@ def main() -> int:
         print("Keine Mutanten ausgewertet (Ausgabeformat prüfen).", file=sys.stderr)
         return 2
     quote = 100.0 * erkannt / gesamt
-    print(f"Mutationsquote: {quote:.2f} % ({erkannt} von {gesamt} erkannt, Ziel {args.min:.0f} %)")
+    print(
+        f"Mutationsquote: {quote:.2f} % ({erkannt} von {gesamt} erkannt, Ziel {args.min:.0f} %)"
+    )
     return 0 if quote >= args.min else 1
 
 
