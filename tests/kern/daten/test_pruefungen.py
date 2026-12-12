@@ -9,8 +9,8 @@ from custom_components.car_cost_pilot.kern.daten.fehler import UngueltigeDaten
 
 from .hilfen import ELEKTRO, PHEV, eintrag, fahrzeug, kontext, rufe
 
-STUFE = {"ab_km": 9100, "aufschlag_cent": 2000}
-SCHRITT = {"schritt_ueber_km": 21099, "schritt_cent": 750, "schritt_km": 1000}
+STUFE = {"ab_km": 10000, "aufschlag_cent": 1000}
+SCHRITT = {"schritt_ueber_km": 19999, "schritt_cent": 500, "schritt_km": 1000}
 
 # (Tabelle, Spalte, gültige Werte, ungültige Werte, zusätzliche Werte des Eintrags)
 FAELLE = [
@@ -120,20 +120,20 @@ FAELLE = [
         "stufen",
         [
             [STUFE],
-            [STUFE, {"ab_km": 13100, "aufschlag_cent": 3750}],
-            [STUFE, {"ab_km": 21100, "aufschlag_cent": 5250, **SCHRITT}],
+            [STUFE, {"ab_km": 15000, "aufschlag_cent": 2000}],
+            [STUFE, {"ab_km": 20000, "aufschlag_cent": 3000, **SCHRITT}],
         ],
         [
-            [{"ab_km": 13100, "aufschlag_cent": 3750}, STUFE],
-            [STUFE, {"ab_km": 9100, "aufschlag_cent": 3750}],
-            [{"ab_km": 9100}],
-            [{"aufschlag_cent": 2000}],
-            [{"ab_km": "9100", "aufschlag_cent": 2000}],
-            [{"ab_km": 9100, "aufschlag_cent": 20.5}],
-            [{**STUFE, "schritt_ueber_km": 21099}],
-            [{**STUFE, "schritt_ueber_km": 21099, "schritt_cent": 750}],
+            [{"ab_km": 15000, "aufschlag_cent": 2000}, STUFE],
+            [STUFE, {"ab_km": 10000, "aufschlag_cent": 2000}],
+            [{"ab_km": 10000}],
+            [{"aufschlag_cent": 1000}],
+            [{"ab_km": "10000", "aufschlag_cent": 1000}],
+            [{"ab_km": 10000, "aufschlag_cent": 10.5}],
+            [{**STUFE, "schritt_ueber_km": 19999}],
+            [{**STUFE, "schritt_ueber_km": 19999, "schritt_cent": 500}],
             [{**STUFE, "schritt_km": 1000}],
-            [9100],
+            [10000],
         ],
         {},
     ),

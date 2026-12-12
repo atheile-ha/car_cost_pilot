@@ -49,7 +49,7 @@ def grundwerte(tabelle: str, fahrzeug_id: str | None = None, **abweichungen) -> 
         "staffel": {
             "name": "Musterstaffel",
             "gueltig_ab": "2030-01-01",
-            "stufen": [{"ab_km": 9100, "aufschlag_cent": 2000}],
+            "stufen": [{"ab_km": 10000, "aufschlag_cent": 1000}],
         },
         "besitz": {
             "fahrzeug_id": fahrzeug_id,
