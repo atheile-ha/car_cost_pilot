@@ -1,0 +1,14 @@
+# dev/compose.yaml – lokale Testinstanz (Home Assistant Container)
+# Start (in Ubuntu/WSL2): export HA_VERSION=<Version des produktiven HA>
+#   docker compose -f dev/compose.yaml up -d
+# Die Konfiguration liegt bewusst außerhalb des Repositorys (~/ha-test/config).
+services:
+  homeassistant:
+    container_name: ha-test
+    image: ghcr.io/home-assistant/home-assistant:${HA_VERSION:?Umgebungsvariable HA_VERSION auf die Version des produktiven Home Assistant setzen}
+    volumes:
+      - ${HOME}/ha-test/config:/config
+    environment:
+      TZ: Europe/Berlin
+    network_mode: host
+    restart: unless-stopped

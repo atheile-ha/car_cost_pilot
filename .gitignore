@@ -1,0 +1,42 @@
+# Planungsunterlagen und lokale Testdateien (nur lokal, nicht im Repository)
+/docs/
+/tests/steuerung/
+
+# Daten: nie ins Repository (Excel, CSV, Datenbanken, Import/Export)
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+/import_*.json
+/export_*.json
+*_import.json
+*_export.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+mutants/
+.mutmut-cache/
+
+# Node (nur Entwicklung)
+node_modules/
+coverage/
+
+# Editor und System
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

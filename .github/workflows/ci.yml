@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  datenpruefung:
+    name: Datenprüfung
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python .github/scripts/datenpruefung.py
+
+  erkennung:
+    name: Erkennung des Projektstands
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.pruefen.outputs.python }}
+      frontend: ${{ steps.pruefen.outputs.frontend }}
+      integration: ${{ steps.pruefen.outputs.integration }}
+      hacs: ${{ steps.pruefen.outputs.hacs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pruefen
+        run: |
+          if [ -f pyproject.toml ] && [ -f .python-version ]; then echo "python=true" >> "$GITHUB_OUTPUT"; else echo "python=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f package.json ]; then echo "frontend=true" >> "$GITHUB_OUTPUT"; else echo "frontend=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f custom_components/car_cost_pilot/manifest.json ]; then echo "integration=true" >> "$GITHUB_OUTPUT"; else echo "integration=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -f hacs.json ]; then echo "hacs=true" >> "$GITHUB_OUTPUT"; else echo "hacs=false" >> "$GITHUB_OUTPUT"; fi
+
+  python:
+    name: Python (Lint, Tests, 100 % Abdeckung)
+    needs: erkennung
+    if: needs.erkennung.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: pip install -r requirements_test.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest --cov=custom_components/car_cost_pilot --cov-branch --cov-fail-under=100
+
+  frontend:
+    name: Oberfläche (Tests, 100 % Abdeckung)
+    needs: erkennung
+    if: needs.erkennung.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+      - run: npm ci
+      - run: npm test
+
+  hassfest:
+    name: Home-Assistant-Prüfung (hassfest)
+    needs: erkennung
+    if: needs.erkennung.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS-Prüfung
+    needs: erkennung
+    if: needs.erkennung.outputs.hacs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  mutationstests:
+    name: Mutationstests (Rechenkern, nur bei Release-Tags)
+    needs: [erkennung, python]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.erkennung.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - run: pip install -r requirements_test.txt
+      - run: bash .github/scripts/mutationstest.sh
