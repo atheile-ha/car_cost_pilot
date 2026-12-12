@@ -297,8 +297,11 @@ def _fall_id(fall) -> str:
     return f"{fall[0]}-{fall[1]}"
 
 
+FALL_IDS = [_fall_id(fall) for fall in FAELLE]
+
+
 @pytest.mark.parametrize(
-    ("tabelle", "spalte", "gueltig", "ungueltig", "zusatz"), FAELLE, ids=_fall_id
+    ("tabelle", "spalte", "gueltig", "ungueltig", "zusatz"), FAELLE, ids=FALL_IDS
 )
 def test_regel_beim_anlegen(db, tabelle, spalte, gueltig, ungueltig, zusatz):
     for wert in gueltig:
@@ -310,7 +313,7 @@ def test_regel_beim_anlegen(db, tabelle, spalte, gueltig, ungueltig, zusatz):
 
 
 @pytest.mark.parametrize(
-    ("tabelle", "spalte", "gueltig", "ungueltig", "zusatz"), FAELLE, ids=_fall_id
+    ("tabelle", "spalte", "gueltig", "ungueltig", "zusatz"), FAELLE, ids=FALL_IDS
 )
 def test_regel_beim_aendern(db, tabelle, spalte, gueltig, ungueltig, zusatz):
     eintrag_id = eintrag(db, tabelle, **zusatz, **{spalte: gueltig[0]})
@@ -447,6 +450,14 @@ def test_ladung_nicht_auf_verbrenner_umhaengen(db):
             {"fahrzeug_id": verbrenner},
             kontext(),
         )
+
+
+@pytest.mark.parametrize("tabelle", ["tankung", "ladung"])
+def test_unbekanntes_fahrzeug_abgelehnt(db, tabelle):
+    unbekannt = "00000000-0000-4000-8000-0000000000ff"
+    with pytest.raises(UngueltigeDaten):
+        eintrag(db, tabelle, unbekannt)
+    assert rufe(db, zugriff.auflisten, tabelle, mit_geloeschten=True) == []
 
 
 def test_phev_mit_tankung_und_ladung(db):

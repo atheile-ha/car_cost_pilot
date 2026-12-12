@@ -53,19 +53,33 @@ MEZ = timezone(timedelta(hours=1))
 
 
 # -------------------------------------------------------------------- Kontext
+def _anlegen_mit_kontext(v, **angaben):
+    """Kontext erst im Datenbank-Thread bilden; abgelehnt beim Bilden oder Nutzen."""
+    return zugriff.anlegen(
+        v, "fahrzeug", grundwerte("fahrzeug"), zugriff.Kontext(**angaben)
+    )
+
+
 def test_kontext_ohne_zeitzone_abgelehnt(db):
     with pytest.raises(UngueltigeDaten):
-        k = zugriff.Kontext(
-            benutzer="benutzer-a", zeitpunkt=datetime(2030, 3, 1, 9, 15)
+        rufe(
+            db,
+            _anlegen_mit_kontext,
+            benutzer="benutzer-a",
+            zeitpunkt=datetime(2030, 3, 1, 9, 15),
         )
-        rufe(db, zugriff.anlegen, "fahrzeug", grundwerte("fahrzeug"), k)
     assert rufe(db, zugriff.auflisten, "fahrzeug") == []
 
 
 def test_kontext_unbekannte_quelle_abgelehnt(db):
     with pytest.raises(UngueltigeDaten):
-        k = zugriff.Kontext(benutzer="benutzer-a", zeitpunkt=ZEIT, quelle="excel")
-        rufe(db, zugriff.anlegen, "fahrzeug", grundwerte("fahrzeug"), k)
+        rufe(
+            db,
+            _anlegen_mit_kontext,
+            benutzer="benutzer-a",
+            zeitpunkt=ZEIT,
+            quelle="excel",
+        )
     assert rufe(db, zugriff.auflisten, "fahrzeug") == []
 
 
@@ -401,6 +415,13 @@ def test_auflisten_nach_fahrzeug(db, tabelle):
         e["id"] for e in rufe(db, zugriff.auflisten, tabelle, fahrzeug_id=zweites)
     ] == [b]
     assert {e["id"] for e in rufe(db, zugriff.auflisten, tabelle)} == {a, b}
+
+
+@pytest.mark.parametrize("tabelle", ["fahrzeug", "staffel"])
+def test_auflisten_nach_fahrzeug_ohne_fahrzeugspalte_abgewiesen(db, tabelle):
+    fz = fahrzeug(db)
+    with pytest.raises(UngueltigeDaten):
+        rufe(db, zugriff.auflisten, tabelle, fahrzeug_id=fz)
 
 
 def test_auflisten_ohne_papierkorb(db):

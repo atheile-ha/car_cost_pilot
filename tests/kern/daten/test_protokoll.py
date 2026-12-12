@@ -220,8 +220,10 @@ def test_aufbewahrung_standard_24_monate(db):
     _eintrag_am(db, datetime(2030, 5, 14, 12, 0, tzinfo=UTC), "zu_alt")
     _eintrag_am(db, datetime(2030, 5, 16, 12, 0, tzinfo=UTC), "bleibt")
     jetzt = datetime(2032, 5, 15, 12, 0, tzinfo=UTC)
-    assert rufe(db, protokoll.bereinigen, jetzt) == 1
+    # Der Migrationseintrag vom 2030-03-01 ist ebenfalls zu alt.
+    assert rufe(db, protokoll.bereinigen, jetzt) == 2
     assert _ids(db) == ["bleibt"]
+    assert _alle(db) == _fachlich(db)
 
 
 def test_aufbewahrung_monatsletzter_wenn_tag_fehlt(db):
@@ -247,8 +249,10 @@ def test_aufbewahrung_mit_anderer_zeitzone(db):
     _eintrag_am(db, datetime(2030, 5, 15, 12, 30, tzinfo=MEZ), "zu_alt")
     _eintrag_am(db, datetime(2030, 5, 15, 12, 30, tzinfo=UTC), "bleibt")
     jetzt = datetime(2032, 5, 15, 13, 0, tzinfo=MEZ)
-    assert rufe(db, protokoll.bereinigen, jetzt) == 1
+    # Der Migrationseintrag vom 2030-03-01 ist ebenfalls zu alt.
+    assert rufe(db, protokoll.bereinigen, jetzt) == 2
     assert _ids(db) == ["bleibt"]
+    assert _alle(db) == _fachlich(db)
 
 
 # ------------------------------------------------------ Log ohne Werte und Pfade

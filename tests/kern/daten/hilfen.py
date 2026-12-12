@@ -170,8 +170,8 @@ def protokoll_roh(pfad: Path) -> list[dict]:
     for zeile in zeilen:
         eintrag_ = dict(zip(namen, zeile, strict=True))
         for spalte in ("vorher", "nachher"):
-            if eintrag_[spalte] is not None:
-                eintrag_[spalte] = json.loads(eintrag_[spalte])
+            text = eintrag_[spalte]
+            eintrag_[spalte] = None if text is None else json.loads(text)
         ergebnis.append(eintrag_)
     return ergebnis
 
