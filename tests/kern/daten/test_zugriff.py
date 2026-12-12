@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from custom_components.car_cost_pilot.kern.daten import papierkorb, zugriff
+from custom_components.car_cost_pilot.kern.daten import papierkorb, protokoll, zugriff
 from custom_components.car_cost_pilot.kern.daten.fehler import (
     NichtGefunden,
     UngueltigeDaten,
@@ -694,6 +694,15 @@ def test_berechtigung_setzen_lesen_entfernen(db):
     assert bool(gelesen["finanzdetails"]) is True
     rufe(db, zugriff.berechtigung_entfernen, "benutzer-x", kontext())
     assert _berechtigung(db, "benutzer-x") is None
+
+
+def test_berechtigung_entfernen_ohne_eintrag(db):
+    rufe(db, zugriff.berechtigung_setzen, "benutzer-v", True, True, kontext())
+    vorher = rufe(db, protokoll.lesen, "berechtigung")
+    with pytest.raises(NichtGefunden):
+        rufe(db, zugriff.berechtigung_entfernen, "benutzer-ohne", kontext())
+    assert rufe(db, protokoll.lesen, "berechtigung") == vorher
+    assert _berechtigung(db, "benutzer-v") is not None
 
 
 def test_berechtigung_mit_zeit_und_bearbeiter(db):

@@ -366,6 +366,16 @@ def test_sicherung_leert_wal_und_haelt_auftraege_an(db_pfad, db):
     assert reihenfolge == list(range(5))
 
 
+def test_sicherung_bei_geschlossener_datenbank(db_pfad, uhr):
+    datenbank = Datenbank(db_pfad, uhr=uhr)
+    with pytest.raises(DatenbankFehler):
+        datenbank.sicherung_vorbereiten()
+    datenbank.oeffnen()
+    datenbank.schliessen()
+    with pytest.raises(DatenbankFehler):
+        datenbank.sicherung_vorbereiten()
+
+
 def test_sicherung_endet_nach_hoechstdauer(db):
     db.sicherung_vorbereiten(hoechstdauer=timedelta(milliseconds=300))
     beginn = time.monotonic()

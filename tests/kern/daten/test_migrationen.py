@@ -324,3 +324,23 @@ def test_freigeben_uhr_optional(pfad):
     zuruecksetzen(pfad)
     migration_freigeben(pfad)
     assert _sperre(pfad) is None
+
+
+def test_freigeben_ohne_sperre_ohne_wirkung(pfad):
+    migrieren(pfad, schritte=[S1], uhr=FesteUhr())
+    vorher = protokoll_roh(pfad)
+    migration_freigeben(pfad, uhr=FesteUhr())
+    assert _sperre(pfad) is None
+    assert protokoll_roh(pfad) == vorher
+    assert user_version(pfad) == 1
+
+
+# ------------------------------------------------- Skript ohne letztes Semikolon
+def test_letzte_anweisung_ohne_semikolon_wird_ausgefuehrt(pfad):
+    schritt = Migration(
+        2,
+        "CREATE TABLE ohne_ende_a (wert INTEGER) STRICT;\n"
+        "CREATE TABLE ohne_ende_b (wert INTEGER) STRICT\n",
+    )
+    assert migrieren(pfad, schritte=[S1, schritt], uhr=FesteUhr()) == 2
+    assert {"ohne_ende_a", "ohne_ende_b"} <= _tabellen(pfad)
