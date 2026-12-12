@@ -1,0 +1,17 @@
+{
+  "name": "car_cost_pilot",
+  "private": true,
+  "description": "Entwicklungswerkzeuge für die Tests der Oberfläche; wird nicht ausgeliefert.",
+  "type": "module",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "test": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "jsdom": "31.2.0",
+    "vitest": "5.1.2"
+  }
+}
