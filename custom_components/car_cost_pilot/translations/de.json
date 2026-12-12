@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Car Cost Pilot",
+        "description": "Car Cost Pilot einrichten?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Car Cost Pilot ist bereits eingerichtet."
+    }
+  }
+}
