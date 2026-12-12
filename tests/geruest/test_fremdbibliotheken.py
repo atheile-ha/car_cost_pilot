@@ -18,8 +18,10 @@ FRONTEND = WURZEL / "custom_components" / "car_cost_pilot" / "frontend"
 VENDOR = FRONTEND / "vendor"
 PRUEFSUMMENDATEI = "SHA256SUMS"
 ZEILE = re.compile(r"([0-9a-f]{64}) [ *]([^\s/][^\r\n]*)")
+# Statische und dynamische Modulangaben sowie CSS-Importe (nicht Fließtext in Kommentaren).
 MODULANGABE = re.compile(
-    r"""(?:\bfrom\s*|\bimport\s*\(?\s*|@import\s+(?:url\()?\s*)["']([^"']*)["']"""
+    r"""(?:\b(?:import|export)\s*(?:[\w$*{}\s,]+?\s*\bfrom\s*)?"""
+    r"""|\bimport\s*\(\s*|@import\s+(?:url\()?\s*)["']([^"']*)["']"""
 )
 EXTERNE_QUELLE = re.compile(r"""\bsrc\s*=\s*["']?(?:https?:)?//""", re.IGNORECASE)
 
@@ -103,6 +105,26 @@ def test_keine_externen_quellen_in_der_oberflaeche():
         if EXTERNE_QUELLE.search(pfad.read_text(encoding="utf-8"))
     ]
     assert verstoesse == []
+
+
+@pytest.mark.parametrize(
+    ("quelltext", "angaben"),
+    [
+        (
+            'import{html as a}from"https://cdn.example/lit.js";',
+            ["https://cdn.example/lit.js"],
+        ),
+        ("import { html } from './lit.js';", ["./lit.js"]),
+        ('import "//cdn.example/a.js";', ["//cdn.example/a.js"]),
+        ('const m = import("https://cdn.example/b.js");', ["https://cdn.example/b.js"]),
+        ('export * from "lit-html";', ["lit-html"]),
+        ('@import url("https://cdn.example/a.css");', ["https://cdn.example/a.css"]),
+        ("// Werte from 'Quelle' übernehmen", []),
+        ("export { a as b };\nconst c = 'd';", []),
+    ],
+)
+def test_erkennung_von_modulangaben(quelltext, angaben):
+    assert MODULANGABE.findall(quelltext) == angaben
 
 
 # Der Prüfsummentest erkennt Veränderungen (erfundene Dateien)

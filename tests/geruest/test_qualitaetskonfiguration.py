@@ -51,7 +51,9 @@ def test_abdeckung_mit_zweigen_und_schwelle_100():
 
 
 def test_mutmut_mutiert_den_rechenkern():
-    pfade = _pyproject()["tool"]["mutmut"]["paths_to_mutate"]
+    # mutmut 3.10 kennt `source_paths` als Nachfolger von `paths_to_mutate`.
+    mutmut = _pyproject()["tool"]["mutmut"]
+    pfade = mutmut.get("source_paths", mutmut.get("paths_to_mutate"))
     liste = [pfade] if isinstance(pfade, str) else pfade
     assert RECHENKERN in [pfad.rstrip("/") for pfad in liste]
 
