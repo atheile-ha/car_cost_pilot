@@ -20,4 +20,4 @@ fail_under = 100
 show_missing = true
 
 [tool.mutmut]
-source_paths =["custom_components/car_cost_pilot/kern/rechnen"]
+source_paths = ["custom_components/car_cost_pilot/kern/rechnen"]
