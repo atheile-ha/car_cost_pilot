@@ -20,5 +20,4 @@ fail_under = 100
 show_missing = true
 
 [tool.mutmut]
-# In mutmut 3.10.0 als veraltet gemeldet (Nachfolger: source_paths), wird noch ausgewertet.
-paths_to_mutate = ["custom_components/car_cost_pilot/kern/rechnen"]
+source_paths =["custom_components/car_cost_pilot/kern/rechnen"]
