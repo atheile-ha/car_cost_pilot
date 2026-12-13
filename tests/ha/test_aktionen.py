@@ -26,7 +26,7 @@ from .hilfen_ws import (
     Umgebung,
     umgebung_fixture,  # noqa: F401  (Fixture `umgebung`)
 )
-from .test_startfehler import _fix_flow, _mit_zusatzschritt
+from .test_startfehler import _mit_zusatzschritt
 
 AKTIONEN = ("import_ausfuehren", "migration_zuruecksetzen", "migration_freigeben")
 KEINE_KOPIE = "Keine Sicherungskopie vorhanden."
@@ -85,9 +85,11 @@ async def test_ohne_benutzer_und_ohne_admin_abgelehnt(umgebung, spione, name, pr
     vorher = await umgebung.dump()
     with pytest.raises(Exception) as fehler:
         await aktion(umgebung, name, _daten(name), context=kontext)
-    assert type(fehler.value).__name__ == "Unauthorized" or (
-        fehlertext(fehler.value) == TEXTE["unauthorized"]
+    text = fehlertext(fehler.value)
+    assert (
+        type(fehler.value).__name__ == "Unauthorized" or text == TEXTE["unauthorized"]
     )
+    assert umgebung.benutzer["admin"].id not in text
     for spion in spione.values():
         spion.assert_not_called()
     assert umgebung.eintrag.state is ConfigEntryState.LOADED
@@ -240,7 +242,8 @@ async def test_fix_flow_weiterhin_moeglich(hass, hass_ws_client, monkeypatch):
     await aktion(umgebung, "migration_zuruecksetzen")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert await async_setup_component(hass, "repairs", {})
-    ergebnis = await _fix_flow(hass)
+    ergebnis = await _fix_flow_ohne_warten(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert ergebnis["type"].value == "create_entry"
     assert umgebung.eintrag.state is ConfigEntryState.LOADED
 
@@ -252,9 +255,8 @@ async def test_diagnose_version_ueber_home_assistant(hass, monkeypatch):
 
     async def ersetzt(hass_, domain):
         integration = await original(hass_, domain)
-        if domain != DOMAIN:
-            return integration
-        return mock.Mock(version="9.9.9", wraps=integration)
+        version = "9.9.9" if domain == DOMAIN else integration.version
+        return mock.Mock(version=version, wraps=integration)
 
     with monkeypatch.context() as ersetzung:
         ersetzung.setattr(loader, "async_get_integration", ersetzt)

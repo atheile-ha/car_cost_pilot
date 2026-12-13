@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from aiohttp.web_request import BaseRequest
@@ -456,8 +457,6 @@ async def test_pruefungen_wie_beim_anlegen(leer, fall):
         inhalt["tabellen"]["fahrzeug"].append(fahrzeugzeile(41))
     inhalt["tabellen"][tabelle] += zeilen
     koerper = await _abgelehnt(umgebung, client, inhalt)
-    if koerper is None or "pruefbericht" not in koerper:
-        return
     bericht = koerper["pruefbericht"]
     assert bericht["meldungen"]
     assert WERT not in json.dumps(bericht)
@@ -544,9 +543,7 @@ async def test_grenze_beim_lesen_ohne_laengenangabe(leer, monkeypatch):
     """Der Körper wird stückweise gelesen, nie vollständig."""
     _, client = leer
 
-    async def verboten(*args, **kwargs):
-        raise AssertionError("Körper vollständig gelesen")
-
+    verboten = mock.AsyncMock(side_effect=AssertionError("vollständig gelesen"))
     for name in ("read", "text", "json", "post"):
         monkeypatch.setattr(BaseRequest, name, verboten)
 

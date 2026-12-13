@@ -186,6 +186,7 @@ SCHREIBEND = (
     "besitz_speichern",
     "besitz_loeschen",
     "restwert_speichern",
+    "restwert_loeschen",
     "regel_speichern",
     "regel_loeschen",
     "auswahlliste_speichern",
@@ -196,6 +197,7 @@ SCHREIBEND = (
     "posten_bestaetigen",
     "einstellungen_speichern",
     "berechtigung_speichern",
+    "berechtigung_entfernen",
     "papierkorb_wiederherstellen",
     "papierkorb_endgueltig_loeschen",
 )
@@ -210,15 +212,19 @@ async def test_jeder_schreibbefehl_verwirft_den_zwischenspeicher(umgebung, befeh
     await umgebung.ok(befehl, **eingabe)
     nachher = await _gesamt(umgebung)
     assert nachher != vorher
-    # Ein weiterer Restwert verschiebt auch die Fortschreibung des Wertverlusts (R4).
-    if befehl != "restwert_speichern":
+    # Restwerte verschieben auch die Fortschreibung des Wertverlusts (R4).
+    if not befehl.startswith("restwert_"):
         assert nachher - vorher >= 50_000
 
 
 async def test_taegliche_buchung_verwirft_den_zwischenspeicher(umgebung, freezer):
     # Vor dem Zeitsprung verbinden: danach ist das Zugriffstoken abgelaufen.
     await umgebung.client("admin")
-    freezer.move_to(datetime(2030, 4, 15, 0, 30, tzinfo=UTC))  # 02:30 Ortszeit
+    morgens = datetime(2030, 4, 15, 0, 30, tzinfo=UTC)  # 02:30 Ortszeit
+    freezer.move_to(morgens)
+    # Der Sprung überholt den geplanten Lauf: ihn vor dem Anlegen der Regel abwarten.
+    async_fire_time_changed(umgebung.hass, morgens)
+    await umgebung.hass.async_block_till_done(wait_background_tasks=True)
     await umgebung.db(
         anlegen,
         "regel",
@@ -238,6 +244,11 @@ async def test_taegliche_buchung_verwirft_den_zwischenspeicher(umgebung, freezer
     freezer.move_to(ziel)
     async_fire_time_changed(umgebung.hass, ziel)
     await umgebung.hass.async_block_till_done(wait_background_tasks=True)
+    gebucht = await roh(
+        umgebung.hass,
+        "SELECT COUNT(*) FROM kostenposten WHERE regel_faellig_am = '2030-04-15'",
+    )
+    assert gebucht == [(1,)]
     assert await _gesamt(umgebung) - vorher == 100_000
 
 

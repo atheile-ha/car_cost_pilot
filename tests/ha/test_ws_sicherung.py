@@ -53,9 +53,8 @@ async def pause(umgebung):
     for bremse in bremsen:
         bremse.cancel()
         bremse.join()
-    if bremsen:
-        with contextlib.suppress(Exception):
-            await backup.async_post_backup(umgebung.hass)
+    with contextlib.suppress(Exception):
+        await backup.async_post_backup(umgebung.hass)
 
 
 @pytest.mark.parametrize("befehl", list(BEFEHLE))
