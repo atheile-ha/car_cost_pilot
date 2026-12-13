@@ -276,6 +276,30 @@ def test_integrationsladung_nicht_loeschbar(p, erstellt_von):
 
 
 @pytest.mark.parametrize("p", ERFASSER_PROFILE, ids=_ids)
+@pytest.mark.parametrize("herkunft", ["integration", "", None])
+def test_eigene_manuelle_ladung_herkunft_nicht_aenderbar(p, herkunft):
+    """Fail-closed: Aus einer manuellen Ladung darf keine Integrations-Ladung werden,
+    denn Integrations-Ladungen dürfen Erfasser auch nicht anlegen."""
+    vorher = _vorher("ladung", herkunft="manuell", erstellt_von=p.benutzer_id)
+    with pytest.raises(KeinZugriff):
+        _pruefen(p, "ladung", "aendern", vorher, {"herkunft": herkunft})
+
+
+@pytest.mark.parametrize("p", ERFASSER_PROFILE, ids=_ids)
+def test_eigene_manuelle_ladung_herkunft_unveraendert_erlaubt(p):
+    vorher = _vorher("ladung", herkunft="manuell", erstellt_von=p.benutzer_id)
+    werte = {"herkunft": "manuell", "km": 1600}
+    assert _pruefen(p, "ladung", "aendern", vorher, werte) is None
+
+
+@pytest.mark.parametrize("p", ERFASSER_PROFILE, ids=_ids)
+def test_ladung_ohne_herkunft_nicht_anlegbar(p):
+    """Ohne Angabe ist die Herkunft nicht ausdrücklich manuell (fail-closed)."""
+    with pytest.raises(KeinZugriff):
+        _pruefen(p, "ladung", "anlegen", None, {"fahrzeug_id": "fz-1", "km": 1500})
+
+
+@pytest.mark.parametrize("p", ERFASSER_PROFILE, ids=_ids)
 def test_manuelle_ladung_fremd_auch_ergaenzung_gesperrt(p):
     vorher = _vorher("ladung", herkunft="manuell", erstellt_von=FREMD_ID)
     with pytest.raises(KeinZugriff):

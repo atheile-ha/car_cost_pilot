@@ -53,6 +53,14 @@ VERBOTENE_SPALTEN = [
 ]
 
 
+def test_attrappe_ohne_sql_meldet_jede_benutzung():
+    """Voraussetzung: Die Attrappe erkennt ausgeführtes SQL wirklich."""
+    with pytest.raises(AssertionError, match="execute"):
+        _KeineSql().execute("SELECT 1")
+    with pytest.raises(AssertionError):
+        zugriff.schreiben(_KeineSql(), "fahrzeug", "fz-1", {"notiz": "x"}, kontext())
+
+
 @pytest.mark.parametrize("tabelle", UNBEKANNTE_TABELLEN)
 def test_schreiben_unbekannte_tabelle_ohne_sql(tabelle):
     with pytest.raises(UngueltigeDaten):

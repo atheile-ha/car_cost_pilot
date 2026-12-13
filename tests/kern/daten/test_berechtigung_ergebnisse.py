@@ -344,8 +344,9 @@ def test_unbekannte_art_ergibt_none(eingaben, name, art):
 def test_ergebnisfilter_schreibt_kein_log(eingaben, caplog):
     caplog.set_level(logging.DEBUG)
     for p in PROFILE:
-        for art in [*ART_SOLL, "unbekannt"]:
-            B.ergebnis_filtern(art, copy.deepcopy(eingaben["kennzahlen"]), p.rechte)
+        for art in ART_SOLL:
+            B.ergebnis_filtern(art, copy.deepcopy(eingaben[art]), p.rechte)
+        B.ergebnis_filtern("unbekannt", copy.deepcopy(eingaben["kennzahlen"]), p.rechte)
     assert caplog.records == []
 
 

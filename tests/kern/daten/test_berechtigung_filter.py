@@ -371,6 +371,14 @@ def test_filter_schreiben_kein_log(caplog):
     assert caplog.records == []
 
 
+def test_hilfe_datensatz_ohne_metaspalten():
+    """Voraussetzung: Die Hilfe ergänzt Metaspalten nur dort, wo das Schema sie hat."""
+    zeile = datensatz("einstellung")
+    assert "erstellt_von" not in zeile
+    assert "geloescht_am" not in zeile
+    assert datensatz("tankung")["erstellt_von"] == FREMD_ID
+
+
 def test_ids_der_profile_unterschiedlich():
     """Voraussetzung der Tests zu eigenen Datensätzen."""
     assert len({ADMIN_ID, ERFASSER_ID, FINANZ_ID, BEIDE_ID, FREMD_ID}) == 5

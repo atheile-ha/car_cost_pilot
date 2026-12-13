@@ -234,6 +234,14 @@ class _KeineDatenbank:
         raise AssertionError(f"Datenbank gelesen: {name}")
 
 
+def test_attrappe_ohne_datenbank_meldet_jeden_zugriff():
+    """Voraussetzung: Die Attrappe erkennt einen Lesezugriff wirklich."""
+    with pytest.raises(AssertionError, match="execute"):
+        _KeineDatenbank().execute("SELECT 1")
+    with pytest.raises(AssertionError):
+        B.rechte_laden(_KeineDatenbank(), B.Benutzer(ERFASSER_ID, False))
+
+
 def test_rechte_laden_admin_ohne_datenbankzugriff():
     admin = B.Benutzer(ADMIN_ID, True)
     assert B.rechte_laden(_KeineDatenbank(), admin) == B.Rechte(True, True, True)
