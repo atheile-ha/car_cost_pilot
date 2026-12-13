@@ -50,14 +50,20 @@ def jetzt() -> datetime:
 
 
 @contextmanager
-def _verbunden(pfad: Path | str) -> Iterator[sqlite3.Connection]:
+def _fehlergrenze() -> Iterator[None]:
+    """Fehler von Dateisystem und SQLite ohne Pfade als `MigrationsFehler` melden."""
     try:
-        with closing(sqlite3.connect(pfad, isolation_level=None)) as v:
-            v.execute("PRAGMA foreign_keys = ON")
-            yield v
-    except sqlite3.Error as err:
+        yield
+    except (OSError, sqlite3.Error) as err:
         _LOG.error("Datenbankfehler bei der Migration (%s)", type(err).__name__)
         raise MigrationsFehler("Die Migration ist fehlgeschlagen.") from err
+
+
+@contextmanager
+def _verbunden(pfad: Path | str) -> Iterator[sqlite3.Connection]:
+    with _fehlergrenze(), closing(sqlite3.connect(pfad, isolation_level=None)) as v:
+        v.execute("PRAGMA foreign_keys = ON")
+        yield v
 
 
 @contextmanager
@@ -91,12 +97,23 @@ def _version(v: sqlite3.Connection) -> int:
 
 
 def _sperre(v: sqlite3.Connection) -> int | None:
-    """Version, deren Migration angehalten ist."""
+    """Version, deren Migration angehalten ist.
+
+    Eine beschädigte Sperre gilt nicht als fehlende Sperre.
+    """
     zeile = v.execute(
         "SELECT wert FROM einstellung WHERE schluessel = ?",
         (zugriff.SPERRE_MIGRATION,),
     ).fetchone()
-    return None if zeile is None else json.loads(zeile[0])["version"]
+    if zeile is None:
+        return None
+    try:
+        version = json.loads(zeile[0])["version"]
+    except (ValueError, KeyError, TypeError) as err:
+        raise MigrationsFehler("Die Sperre der Migration ist beschädigt.") from err
+    if type(version) is not int:
+        raise MigrationsFehler("Die Sperre der Migration ist beschädigt.")
+    return version
 
 
 def _protokollieren(
@@ -113,7 +130,7 @@ def _protokollieren(
     )
 
 
-def _kopien(pfad: Path) -> list[tuple[int, Path]]:
+def sicherungskopien(pfad: Path) -> list[tuple[int, Path]]:
     """Vorhandene Sicherungskopien, aufsteigend nach Version."""
     muster = re.compile(re.escape(pfad.stem) + r"\.vor_v(\d+)\.db")
     return sorted(
@@ -128,7 +145,7 @@ def _sichern(v: sqlite3.Connection, pfad: Path, version: int) -> None:
     ziel.unlink(missing_ok=True)
     with closing(sqlite3.connect(ziel)) as kopie:
         v.backup(kopie)
-    for _, alte in _kopien(pfad)[:-_HOECHSTENS_KOPIEN]:
+    for _, alte in sicherungskopien(pfad)[:-_HOECHSTENS_KOPIEN]:
         alte.unlink()
 
 
@@ -156,7 +173,10 @@ def migrieren(
         if stand > max((s.version for s in schritte), default=0):
             raise MigrationsFehler("Die Datenbank ist neuer als die Integration.")
         offen = [s for s in schritte if s.version > stand]
-        if offen and stand and _sperre(v) is not None:
+        # Die Sperre wird auch ohne offene Schritte gelesen, damit eine beschädigte
+        # Sperre auffällt.
+        sperre = _sperre(v) if stand else None
+        if offen and sperre is not None:
             raise MigrationAngehalten("Die Migration ist angehalten.")
         for schritt in offen:
             if stand:
@@ -172,35 +192,36 @@ def zuruecksetzen(pfad: Path, uhr: Uhr | None = None) -> int:
     """
     uhr = uhr or jetzt
     pfad = Path(pfad)
-    kopien = _kopien(pfad)
-    if not kopien:
-        raise MigrationsFehler("Es ist keine Sicherungskopie vorhanden.")
-    version, kopie = kopien[-1]
-    # Sperre und Protokoll entstehen in einer Arbeitsdatei, damit die Datenbank in
-    # einem Zug ersetzt wird.
-    arbeit = pfad.with_name(f"{pfad.name}.ruecksetzen")
-    try:
-        with _verbunden(arbeit) as v:
-            with closing(sqlite3.connect(kopie)) as quelle:
-                quelle.backup(v)
-            with _transaktion(v):
-                v.execute(
-                    "INSERT OR REPLACE INTO einstellung"
-                    " (schluessel, wert, geaendert_am) VALUES (?, ?, ?)",
-                    (
-                        zugriff.SPERRE_MIGRATION,
-                        json.dumps({"version": version}),
-                        protokoll.utc_text(uhr()),
-                    ),
-                )
-                _protokollieren(
-                    v, version, {"version": version}, {"version": version - 1}, uhr
-                )
-            with closing(sqlite3.connect(pfad)) as ziel:
-                v.backup(ziel)
-            stand = _version(v)
-    finally:
-        arbeit.unlink(missing_ok=True)
+    with _fehlergrenze():
+        kopien = sicherungskopien(pfad)
+        if not kopien:
+            raise MigrationsFehler("Es ist keine Sicherungskopie vorhanden.")
+        version, kopie = kopien[-1]
+        # Sperre und Protokoll entstehen in einer Arbeitsdatei, damit die Datenbank
+        # in einem Zug ersetzt wird.
+        arbeit = pfad.with_name(f"{pfad.name}.ruecksetzen")
+        try:
+            with _verbunden(arbeit) as v:
+                with closing(sqlite3.connect(kopie)) as quelle:
+                    quelle.backup(v)
+                with _transaktion(v):
+                    v.execute(
+                        "INSERT OR REPLACE INTO einstellung"
+                        " (schluessel, wert, geaendert_am) VALUES (?, ?, ?)",
+                        (
+                            zugriff.SPERRE_MIGRATION,
+                            json.dumps({"version": version}),
+                            protokoll.utc_text(uhr()),
+                        ),
+                    )
+                    _protokollieren(
+                        v, version, {"version": version}, {"version": version - 1}, uhr
+                    )
+                with closing(sqlite3.connect(pfad)) as ziel:
+                    v.backup(ziel)
+                stand = _version(v)
+        finally:
+            arbeit.unlink(missing_ok=True)
     _LOG.warning("Schema auf Version %s zurückgesetzt", stand)
     return stand
 

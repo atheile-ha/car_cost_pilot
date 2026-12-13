@@ -7,7 +7,7 @@ import sqlite3
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import closing, suppress
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,6 +38,10 @@ class Datenbank:
         """Prüfen, migrieren und verbinden (blockierend)."""
         try:
             self._executor.submit(self._starten).result()
+        except (OSError, sqlite3.Error) as err:
+            self._executor.shutdown()
+            fehler = StartpruefungFehler("Die Datenbank kann nicht geöffnet werden.")
+            raise fehler from err
         except BaseException:
             self._executor.shutdown()
             raise
@@ -65,7 +69,14 @@ class Datenbank:
                 raise DatenbankFehler("Die Datenbank ist nicht geöffnet.")
             pruefpunkt = self._executor.submit(self._checkpoint)
             self._executor.submit(self._weiter.wait, hoechstdauer.total_seconds())
-        pruefpunkt.result()
+        try:
+            pruefpunkt.result()
+        except sqlite3.Error as err:
+            # Ohne Prüfpunkt findet keine Sicherung statt: nicht angehalten lassen.
+            self._weiter.set()
+            raise DatenbankFehler(
+                "Die Datenbank konnte nicht für die Sicherung vorbereitet werden."
+            ) from err
 
     def sicherung_beenden(self) -> None:
         """Angehaltene Aufträge weiterlaufen lassen."""
@@ -78,8 +89,14 @@ class Datenbank:
                 return
             self._offen = False
         self._weiter.set()
-        self._executor.submit(self._beenden).result()
-        self._executor.shutdown()
+        try:
+            self._executor.submit(self._beenden).result()
+        except sqlite3.Error as err:
+            raise DatenbankFehler(
+                "Die Datenbank konnte nicht sauber geschlossen werden."
+            ) from err
+        finally:
+            self._executor.shutdown()
 
     # ------------------------------------------------------ im Datenbank-Thread
     def _starten(self) -> None:
@@ -90,21 +107,26 @@ class Datenbank:
             self._pruefen()
         migrationen.migrieren(self._pfad, uhr=self._uhr)
         verbindung = sqlite3.connect(self._pfad, isolation_level=None)
-        verbindung.execute("PRAGMA foreign_keys = ON")
-        verbindung.execute("PRAGMA journal_mode = WAL").fetchall()
+        try:
+            verbindung.execute("PRAGMA foreign_keys = ON")
+            verbindung.execute("PRAGMA journal_mode = WAL").fetchall()
+        except BaseException:
+            verbindung.close()
+            raise
         self._verbindung = verbindung
 
     def _pruefen(self) -> None:
         ergebnis: list = []
+        ursache: sqlite3.DatabaseError | None = None
         adresse = f"{self._pfad.resolve().as_uri()}?mode=rw"
-        with (
-            suppress(sqlite3.DatabaseError),
-            closing(sqlite3.connect(adresse, uri=True)) as verbindung,
-        ):
-            ergebnis = verbindung.execute("PRAGMA quick_check").fetchall()
+        try:
+            with closing(sqlite3.connect(adresse, uri=True)) as verbindung:
+                ergebnis = verbindung.execute("PRAGMA quick_check").fetchall()
+        except sqlite3.DatabaseError as err:
+            ursache = err
         if ergebnis != [("ok",)]:
             _LOG.error("Die Prüfung der Datenbank beim Start ist fehlgeschlagen")
-            raise StartpruefungFehler("Die Datenbank ist beschädigt.")
+            raise StartpruefungFehler("Die Datenbank ist beschädigt.") from ursache
 
     def _auftrag(self, funktion: Callable[[sqlite3.Connection], Any]) -> Any:
         verbindung = self._verbindung
@@ -124,5 +146,7 @@ class Datenbank:
         self._verbindung.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     def _beenden(self) -> None:
-        self._checkpoint()
-        self._verbindung.close()
+        try:
+            self._checkpoint()
+        finally:
+            self._verbindung.close()

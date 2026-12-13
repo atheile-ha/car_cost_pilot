@@ -76,7 +76,7 @@ TABELLEN = {
     "regel": _tabelle(
         "start",
         "fahrzeug_id kategorie unterart bezeichnung betraege intervall_monate"
-        " faelligkeitstag start ende modus leistungszeitraum",
+        " faelligkeitstag start ende modus leistungszeitraum erzeugt_bis",
     ),
     "tankung": _tabelle(
         "julianday(zeitpunkt), km",

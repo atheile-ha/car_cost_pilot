@@ -114,6 +114,8 @@ CREATE TABLE regel (
     ende                TEXT CHECK (ende IS NULL OR date(ende) IS ende),
     modus               TEXT NOT NULL CHECK (modus IN ('automatisch','bestaetigung')),
     leistungszeitraum   INTEGER NOT NULL DEFAULT 1 CHECK (leistungszeitraum IN (0, 1)),
+    -- Datum des spätesten gebuchten Termins; frühere Termine werden nicht erneut angelegt
+    erzeugt_bis         TEXT CHECK (erzeugt_bis IS NULL OR date(erzeugt_bis) IS erzeugt_bis),
     erstellt_am TEXT NOT NULL, erstellt_von TEXT, geaendert_am TEXT, geaendert_von TEXT,
     quelle TEXT NOT NULL DEFAULT 'manuell', geloescht_am TEXT
 ) STRICT;

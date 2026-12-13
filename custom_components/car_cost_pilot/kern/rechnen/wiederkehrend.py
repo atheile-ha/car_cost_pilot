@@ -4,8 +4,18 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from .typen import Faelligkeit, Regel
+from .typen import Faelligkeit, Regel, UngueltigeEingabe
 from .zeit import monate_addieren, tag_im_monat
+
+
+def _pruefen(regel: Regel) -> None:
+    """Werte, mit denen die Terminschleife nicht endet oder nicht rechnen kann."""
+    if type(regel.intervall_monate) is not int or regel.intervall_monate < 1:
+        raise UngueltigeEingabe("Unzulässiger Wert in Spalte intervall_monate.")
+    if type(regel.faelligkeitstag) is not int or not 1 <= regel.faelligkeitstag <= 31:
+        raise UngueltigeEingabe("Unzulässiger Wert in Spalte faelligkeitstag.")
+    if not regel.betraege:
+        raise UngueltigeEingabe("Die Spalte betraege enthält keinen Eintrag.")
 
 
 def _betrag(betraege: list[tuple[date, int]], datum: date) -> int:
@@ -16,6 +26,7 @@ def _betrag(betraege: list[tuple[date, int]], datum: date) -> int:
 
 def faelligkeiten(regel: Regel, bis: date) -> list[Faelligkeit]:
     """Alle Termine bis `bis` und bis zum Ende der Regel."""
+    _pruefen(regel)
     grenze = bis if regel.ende is None else min(bis, regel.ende)
     betraege = sorted(regel.betraege)
     monat = regel.start.replace(day=1)
