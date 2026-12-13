@@ -432,13 +432,14 @@ def _kostenposten(
         return
     if not rechte.finanzdetails:
         raise NichtGefunden(NICHT_VORHANDEN)
-    # Offene Posten einer Regel bestätigen
+    # Offene Posten einer Regel bestätigen; jedes Speichern bestätigt
     if not (
         art == "aendern"
         and vorher.get("status") == "offen"
         and vorher.get("erstellt_von") is None
+        and vorher.get("regel_id") is not None
         and werte.keys() <= _BESTAETIGUNG_FELDER
-        and werte.get("status", "gebucht") == "gebucht"
+        and werte.get("status") == "gebucht"
     ):
         raise KeinZugriff
 
