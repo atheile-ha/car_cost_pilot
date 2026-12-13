@@ -115,6 +115,7 @@ SPALTEN = {
         "ende",
         "modus",
         "leistungszeitraum",
+        "erzeugt_bis",
     },
     "tankung": META
     | {
@@ -779,6 +780,7 @@ DATUMSSPALTEN = [
     ("besitz", "ende"),
     ("regel", "start"),
     ("regel", "ende"),
+    ("regel", "erzeugt_bis"),
     ("kostenposten", "datum"),
     ("restwert", "datum"),
     ("bordcomputer", "datum"),
@@ -811,10 +813,54 @@ def test_schalttag_gueltig(db, tabelle, spalte):
 
 @pytest.mark.parametrize(
     ("tabelle", "spalte"),
-    [("besitz", "anmeldedatum"), ("besitz", "ende"), ("regel", "ende")],
+    [
+        ("besitz", "anmeldedatum"),
+        ("besitz", "ende"),
+        ("regel", "ende"),
+        ("regel", "erzeugt_bis"),
+    ],
 )
 def test_optionales_datum_darf_fehlen(db, tabelle, spalte):
     einfuegen(db, tabelle, **{spalte: None})
+
+
+# ------------------------------------------------- AP4 Teil C: regel.erzeugt_bis
+def test_erzeugt_bis_folgt_auf_leistungszeitraum(db):
+    namen = [z[1] for z in db.execute("PRAGMA table_info(regel)")]
+    assert namen[namen.index("leistungszeitraum") + 1] == "erzeugt_bis"
+
+
+def test_erzeugt_bis_ist_text_ohne_standardwert(db):
+    spalte = {z[1]: z for z in db.execute("PRAGMA table_info(regel)")}["erzeugt_bis"]
+    assert spalte[2] == "TEXT"
+    assert spalte[3] == 0
+    assert spalte[4] is None
+
+
+def test_erzeugt_bis_standardmaessig_leer(db):
+    rid = einfuegen(db, "regel")
+    assert lesen(db, "regel", "erzeugt_bis", "id", rid) is None
+
+
+def test_erzeugt_bis_gueltiges_datum(db):
+    rid = einfuegen(db, "regel", erzeugt_bis="2030-03-31")
+    assert lesen(db, "regel", "erzeugt_bis", "id", rid) == "2030-03-31"
+
+
+@pytest.mark.parametrize("wert", ["2030-02-30", "", "2030-1-5"])
+def test_erzeugt_bis_ungueltig(db, wert):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "regel", erzeugt_bis=wert)
+
+
+@pytest.mark.parametrize("wert", ["2030-02-30", "", "2030-1-5", 20300331])
+def test_erzeugt_bis_beim_aendern_geprueft(db, wert):
+    rid = einfuegen(db, "regel", erzeugt_bis="2030-03-31")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE regel SET erzeugt_bis = ? WHERE id = ?", (wert, rid))
+    assert lesen(db, "regel", "erzeugt_bis", "id", rid) == "2030-03-31"
+    db.execute("UPDATE regel SET erzeugt_bis = NULL WHERE id = ?", (rid,))
+    assert lesen(db, "regel", "erzeugt_bis", "id", rid) is None
 
 
 # ---------------------------------------------------------- Datentypen (STRICT)

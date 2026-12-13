@@ -17,3 +17,16 @@ custom_components.__path__[:0] = [EIGENE_INTEGRATIONEN]
 def eigene_integrationen_zulassen(enable_custom_integrations):
     """Integrationen unter custom_components in der Testumgebung laden lassen."""
     return enable_custom_integrations
+
+
+@pytest.fixture(autouse=True)
+def konfigurationsordner(hass, tmp_path):
+    """Eigener, leerer Konfigurationsordner je Test (AP4: die Datenbank liegt dort).
+
+    Ohne diese Fixture läge die Datenbank im Konfigurationsordner der Testumgebung
+    und bliebe zwischen den Tests erhalten.
+    """
+    ordner = tmp_path / "konfiguration"
+    ordner.mkdir()
+    hass.config.config_dir = str(ordner)
+    return ordner

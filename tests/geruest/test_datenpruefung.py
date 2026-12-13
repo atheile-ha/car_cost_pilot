@@ -2,8 +2,8 @@
 
 Die Prüfung muss abbrechen bei Excel-, CSV-, Datenbank-, Import- und Exportdateien,
 bei verfolgten Pfaden, die nur lokal liegen dürfen, bei FIN-ähnlichen Zeichenketten,
-bei Hinweisen auf den Assistenten in Textdateien und Commit-Nachrichten sowie bei
-einem Demodatensatz ohne Kennzeichnung "synthetisch": true.
+bei gesperrten Begriffen in Textdateien und Commit-Nachrichten sowie bei einem
+Demodatensatz ohne Kennzeichnung "synthetisch": true.
 
 Gesperrte Begriffe und FIN-Beispiele werden aus Teilen zusammengesetzt, damit diese
 Datei die Prüfung des Repositorys nicht selbst auslöst.
@@ -203,19 +203,33 @@ def test_fremdbibliothek_mit_verbotenem_dateityp_bricht_ab(repo, pruefung):
         f"Modell von {BEGRIFF_B.capitalize()}\n",
     ],
 )
-def test_hinweis_auf_assistenten_in_textdatei_bricht_ab(repo, pruefung, text):
-    _schreibe(repo, "custom_components/car_cost_pilot/const.py", f"# {text}")
+def test_gesperrter_begriff_in_textdatei_bricht_ab(repo, pruefung, text):
+    pfad = "custom_components/car_cost_pilot/const.py"
+    _schreibe(repo, pfad, f"# {text}")
     fehler = pruefung.pruefe()
-    assert len(_fehler_zu(fehler, "custom_components/car_cost_pilot/const.py")) == 1
+    assert _fehler_zu(fehler, pfad) == [f"{pfad}: enthält einen gesperrten Begriff"]
 
 
-def test_hinweis_auf_assistenten_in_commit_nachricht_bricht_ab(repo, pruefung):
+def test_gesperrter_begriff_in_commit_nachricht_bricht_ab(repo, pruefung):
     _schreibe(repo, "README.md", "Car Cost Pilot\n")
     _git(repo, "add", "README.md")
     _git(repo, "commit", "-q", "-m", f"Gerüst\n\nCo-Authored-By: {BEGRIFF_A}")
     fehler = pruefung.pruefe()
-    assert len(fehler) == 1
-    assert "Commit-Nachricht" in fehler[0]
+    assert fehler == ["letzte Commit-Nachricht: enthält einen gesperrten Begriff"]
+
+
+def test_meldungen_nennen_den_zweck_nicht(repo, pruefung):
+    """AP3 H3: Meldungen und Beschreibung verraten nicht, worauf die Prüfung zielt."""
+    _schreibe(repo, "notiz.md", f"{BEGRIFF_B}\n")
+    _git(repo, "add", "notiz.md")
+    _git(repo, "commit", "-q", "-m", f"Notiz {BEGRIFF_A}")
+    for zeile in [*pruefung.pruefe(), pruefung.__doc__]:
+        for wort in ("K" + "I", "Assis" + "tent", "künst" + "lich"):
+            assert wort not in zeile
+    assert (
+        "bei gesperrten Begriffen in Textdateien und Commit-Nachrichten"
+        in pruefung.__doc__
+    )
 
 
 def test_sachliche_commit_nachricht_besteht(repo, pruefung):

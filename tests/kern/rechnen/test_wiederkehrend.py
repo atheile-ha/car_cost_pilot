@@ -217,6 +217,71 @@ def test_faelligkeit_felder():
     )
 
 
+#  AP4 Teil B (AP2 N2): Prüfung der Regel zu Beginn von `faelligkeiten`.
+#  Ohne Prüfung liefe die Schleife bei einem Abstand ≤ 0 endlos; die Zeitgrenze
+#  begrenzt das auf wenige Sekunden.
+OHNE_ENDLOSSCHLEIFE = pytest.mark.timeout(5)
+
+
+@OHNE_ENDLOSSCHLEIFE
+@pytest.mark.parametrize(
+    ("spalte", "aenderung"),
+    [
+        ("intervall_monate", {"intervall": 0}),
+        ("intervall_monate", {"intervall": -1}),
+        ("intervall_monate", {"intervall": True}),
+        ("intervall_monate", {"intervall": False}),
+        ("intervall_monate", {"intervall": 1.0}),
+        ("intervall_monate", {"intervall": "1"}),
+        ("intervall_monate", {"intervall": None}),
+        ("faelligkeitstag", {"tag": 0}),
+        ("faelligkeitstag", {"tag": 32}),
+        ("faelligkeitstag", {"tag": -5}),
+        ("faelligkeitstag", {"tag": True}),
+        ("faelligkeitstag", {"tag": 15.0}),
+        ("faelligkeitstag", {"tag": "15"}),
+        ("betraege", {"betraege": ()}),
+    ],
+)
+def test_ungueltige_regel_abgelehnt(spalte, aenderung):
+    r = regel(**aenderung)
+    with pytest.raises(typen.UngueltigeEingabe) as fehler:
+        wiederkehrend.faelligkeiten(r, d("2030-12-31"))
+    assert spalte in str(fehler.value)
+
+
+@OHNE_ENDLOSSCHLEIFE
+@pytest.mark.parametrize(
+    ("parameter", "wert"),
+    [("intervall", True), ("intervall", 1.0), ("intervall", -1), ("tag", 32)],
+)
+def test_ungueltige_regel_meldung_ohne_wert(parameter, wert):
+    with pytest.raises(typen.UngueltigeEingabe) as fehler:
+        wiederkehrend.faelligkeiten(regel(**{parameter: wert}), d("2030-12-31"))
+    assert str(wert) not in str(fehler.value)
+
+
+@OHNE_ENDLOSSCHLEIFE
+def test_pruefung_zu_beginn_auch_ohne_termine():
+    """Auch wenn `bis` vor dem Start liegt, wird die Regel geprüft."""
+    with pytest.raises(typen.UngueltigeEingabe):
+        wiederkehrend.faelligkeiten(regel(intervall=0), d("2029-01-01"))
+    with pytest.raises(typen.UngueltigeEingabe):
+        wiederkehrend.faelligkeiten(regel(betraege=()), d("2029-01-01"))
+
+
+@pytest.mark.parametrize(("intervall", "tag"), [(1, 1), (1, 31), (12, 31), (1, 15)])
+def test_grenzwerte_angenommen(intervall, tag):
+    r = regel(start="2030-01-01", intervall=intervall, tag=tag)
+    assert wiederkehrend.faelligkeiten(r, d("2030-03-31"))
+
+
+@OHNE_ENDLOSSCHLEIFE
+def test_ungueltige_eingabe_ist_rechenfehler():
+    with pytest.raises(typen.RechenFehler):
+        wiederkehrend.faelligkeiten(regel(tag=0), d("2030-12-31"))
+
+
 def test_ergebnis_unveraendert_bei_wiederholtem_aufruf():
     r = regel(leistungszeitraum=True)
     assert wiederkehrend.faelligkeiten(r, d("2030-12-31")) == (
