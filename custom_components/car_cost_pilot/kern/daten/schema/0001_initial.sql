@@ -70,7 +70,9 @@ CREATE TABLE besitz (
     sonderzahlung_cent          INTEGER,
     versicherung_inklusive      INTEGER CHECK (versicherung_inklusive IN (0, 1)),
     vereinbarte_laufleistung_km INTEGER,
-    km_modell                   TEXT CHECK (km_modell IN ('staffel','satz')),
+    -- Bezug der vereinbarten Laufleistung: je Vertragsjahr oder für die gesamte Laufzeit
+    laufleistung_bezug          TEXT CHECK (laufleistung_bezug IN ('jahr','laufzeit')),
+    km_modell                  TEXT CHECK (km_modell IN ('staffel','satz')),
     staffel_id                  TEXT REFERENCES staffel(id),
     satz_mehr_eur_km            TEXT,
     satz_minder_eur_km          TEXT,
@@ -81,7 +83,8 @@ CREATE TABLE besitz (
     CHECK (ende IS NULL OR ende >= beginn),
     CHECK (art <> 'kauf' OR kaufpreis_cent IS NOT NULL),
     CHECK (art <> 'leasing_miete' OR rate_cent IS NOT NULL),
-    CHECK (km_modell <> 'staffel' OR staffel_id IS NOT NULL)
+    CHECK (km_modell <> 'staffel' OR staffel_id IS NOT NULL),
+    CHECK ((vereinbarte_laufleistung_km IS NULL) = (laufleistung_bezug IS NULL))
 ) STRICT;
 
 -- Besitzverhältnisse eines Fahrzeugs dürfen sich zeitlich nicht überlappen.

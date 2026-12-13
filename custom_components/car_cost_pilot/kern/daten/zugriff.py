@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from . import protokoll, pruefungen
-from .fehler import NichtGefunden, UngueltigeDaten, regelverstoss
+from .fehler import NICHT_VORHANDEN, NichtGefunden, UngueltigeDaten, regelverstoss
 
 QUELLEN = ("manuell", "import", "sync", "regel")
 META = (
@@ -70,7 +70,7 @@ TABELLEN = {
         "fahrzeug_id art bezugsweg finanzierung beginn anmeldedatum km_beginn ende"
         " ende_geplant kaufpreis_cent verkaufspreis_cent rate_cent"
         " sonderzahlung_cent versicherung_inklusive vereinbarte_laufleistung_km"
-        " km_modell staffel_id satz_mehr_eur_km satz_minder_eur_km"
+        " laufleistung_bezug km_modell staffel_id satz_mehr_eur_km satz_minder_eur_km"
         " bruttolistenpreis_cent zinssatz",
     ),
     "regel": _tabelle(
@@ -167,7 +167,7 @@ def lesen(
             (id,),
         ).fetchone()
     if zeile is None:
-        raise NichtGefunden("Der Datensatz ist nicht vorhanden.")
+        raise NichtGefunden(NICHT_VORHANDEN)
     return _als_datensatz(spalten, zeile)
 
 
@@ -255,7 +255,12 @@ def schreiben(
     zeile: Mapping[str, Any],
     kontext: Kontext,
 ) -> None:
-    """Geprüfte Spalten eines vorhandenen Datensatzes mit Änderungsvermerk setzen."""
+    """Geprüfte Spalten eines vorhandenen Datensatzes mit Änderungsvermerk setzen.
+
+    Rein intern, für `aendern` und den Papierkorb: ohne Regelprüfung und ohne
+    Protokoll. Nie mit Eingaben von außen aufrufen.
+    """
+    tabelle_pruefen(tabelle, set(zeile) - {"geloescht_am"})
     zeile = {
         **zeile,
         "geaendert_am": protokoll.utc_text(kontext.zeitpunkt),
@@ -364,7 +369,12 @@ def berechtigung_lesen(v: sqlite3.Connection, benutzer_id: str) -> dict | None:
         f"SELECT {', '.join(spalten)} FROM berechtigung WHERE benutzer_id = ?",
         (benutzer_id,),
     ).fetchone()
-    return None if zeile is None else dict(zip(spalten, zeile, strict=True))
+    if zeile is None:
+        return None
+    eintrag = dict(zip(spalten, zeile, strict=True))
+    for recht in ("erfassen", "finanzdetails"):
+        eintrag[recht] = bool(eintrag[recht])
+    return eintrag
 
 
 def berechtigung_setzen(
@@ -375,6 +385,9 @@ def berechtigung_setzen(
     kontext: Kontext,
 ) -> None:
     """Rechte eines Benutzers anlegen oder ändern."""
+    pruefungen.benutzer_id(benutzer_id)
+    if type(erfassen) is not bool or type(finanzdetails) is not bool:
+        raise UngueltigeDaten("Rechte müssen Wahrheitswerte sein.")
     vorher = berechtigung_lesen(v, benutzer_id)
     with regelverstoss():
         v.execute(
@@ -406,7 +419,7 @@ def berechtigung_entfernen(
     """Alle Rechte eines Benutzers entziehen."""
     vorher = berechtigung_lesen(v, benutzer_id)
     if vorher is None:
-        raise NichtGefunden("Der Datensatz ist nicht vorhanden.")
+        raise NichtGefunden(NICHT_VORHANDEN)
     v.execute("DELETE FROM berechtigung WHERE benutzer_id = ?", (benutzer_id,))
     protokoll.eintragen(
         v, "loeschen", "berechtigung", benutzer_id, vorher, None, kontext

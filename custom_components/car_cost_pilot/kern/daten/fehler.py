@@ -34,6 +34,17 @@ class NichtGefunden(DatenbankFehler):
     """Der Datensatz ist nicht vorhanden."""
 
 
+# Eine Meldung für fehlende und für nicht sichtbare Datensätze
+NICHT_VORHANDEN = "Der Datensatz ist nicht vorhanden."
+
+
+class KeinZugriff(DatenbankFehler):
+    """Die Rechte reichen nicht; die Meldung nennt weder Vorgang noch Datensatz."""
+
+    def __init__(self) -> None:
+        super().__init__("Keine Berechtigung.")
+
+
 @contextmanager
 def regelverstoss() -> Iterator[None]:
     """Fehler beim Schreiben von Eingaben als `UngueltigeDaten` melden."""

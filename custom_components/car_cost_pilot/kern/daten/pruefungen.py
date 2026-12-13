@@ -23,6 +23,12 @@ def _ungueltig(spalte: str) -> UngueltigeDaten:
     return UngueltigeDaten(f"Ungültiger Wert in Spalte {spalte}.")
 
 
+def benutzer_id(wert: Any) -> None:
+    """Benutzer-IDs stammen aus Home Assistant: 32 Zeichen aus [0-9a-f]."""
+    if not isinstance(wert, str) or not re.fullmatch(r"[0-9a-f]{32}", wert):
+        raise UngueltigeDaten("Ungültige Benutzer-ID.")
+
+
 def _ganzzahl(wert: Any) -> bool:
     return isinstance(wert, int) and not isinstance(wert, bool)
 
