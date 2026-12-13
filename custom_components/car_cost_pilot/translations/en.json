@@ -55,6 +55,9 @@
     },
     "sicherung_nicht_moeglich": {
       "message": "Car Cost Pilot could not prepare the database for the backup."
+    },
+    "diagnose_nicht_moeglich": {
+      "message": "Car Cost Pilot could not create the diagnostics. The type of error is shown in the Home Assistant log."
     }
   }
 }

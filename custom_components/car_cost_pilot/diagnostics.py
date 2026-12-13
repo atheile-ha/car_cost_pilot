@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.redact import async_redact_data
 
-from .const import SCHWAERZEN
+from .const import DOMAIN, SCHWAERZEN
 from .kern.daten import diagnose
 from .laufzeit import Aufgabenstand, CarCostPilotConfigEntry, datenbank_pfad
 from .repairs import offene_hinweise
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _version() -> str:
@@ -51,9 +55,18 @@ async def async_get_config_entry_diagnostics(
         }
     laufzeit = entry.runtime_data
     pfad = datenbank_pfad(hass)
-    zustand = await asyncio.wrap_future(
-        laufzeit.datenbank.ausfuehren(lambda v: diagnose.zustand(v, pfad))
-    )
+    try:
+        zustand = await asyncio.wrap_future(
+            laufzeit.datenbank.ausfuehren(lambda v: diagnose.zustand(v, pfad))
+        )
+    except Exception as err:
+        # Datenbank- und Dateisystemfehler nennen Pfade und Ursachen.
+        _LOGGER.error(
+            "Die Diagnose konnte nicht erstellt werden (%s)", type(err).__name__
+        )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="diagnose_nicht_moeglich"
+        ) from None
     sicherung = laufzeit.sicherung
     ergebnis = {
         "geladen": True,

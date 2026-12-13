@@ -19,6 +19,11 @@ from .laufzeit import datenbank_pfad
 
 _LOGGER = logging.getLogger(__name__)
 
+_ZUSTAENDE_OHNE_DATENBANK = (
+    ConfigEntryState.SETUP_ERROR,
+    ConfigEntryState.NOT_LOADED,
+)
+
 
 @callback
 def hinweis_anlegen(
@@ -71,7 +76,9 @@ class MigrationFreigebenFlow(RepairsFlow):
     ) -> FlowResult:
         """Freigeben und den Eintrag neu laden."""
         eintraege = self.hass.config_entries.async_entries(DOMAIN)
-        if any(e.state is ConfigEntryState.LOADED for e in eintraege):
+        # In jedem anderen Zustand kann die Integration die Datei geöffnet haben
+        # oder gerade öffnen; eine zweite Verbindung darf nicht entstehen.
+        if any(e.state not in _ZUSTAENDE_OHNE_DATENBANK for e in eintraege):
             return self.async_abort(reason="nicht_noetig")
         if user_input is None:
             return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))

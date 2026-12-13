@@ -55,6 +55,9 @@
     },
     "sicherung_nicht_moeglich": {
       "message": "Car Cost Pilot konnte die Datenbank nicht für die Sicherung vorbereiten."
+    },
+    "diagnose_nicht_moeglich": {
+      "message": "Car Cost Pilot konnte die Diagnose nicht erstellen. Die Fehlerart steht im Protokoll von Home Assistant."
     }
   }
 }
