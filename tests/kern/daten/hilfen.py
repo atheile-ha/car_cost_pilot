@@ -124,6 +124,18 @@ def fahrzeug(db, k=None, **abweichungen) -> str:
     )
 
 
+def _kaufbesitz_sicherstellen(db, fz: str, k=None) -> None:
+    """Restwerte setzen einen Besitz `kauf` voraus (AP05 D5), höchstens einen (D6)."""
+    if not rufe(db, zugriff.auflisten, "besitz", fahrzeug_id=fz):
+        rufe(
+            db,
+            zugriff.anlegen,
+            "besitz",
+            grundwerte("besitz", fz),
+            k or kontext(),
+        )
+
+
 def eintrag(db, tabelle: str, fz: str | None = None, k=None, **abweichungen) -> str:
     """Eintrag anlegen; Kindtabellen erhalten bei Bedarf ein eigenes Fahrzeug."""
     if tabelle not in ("fahrzeug", "staffel") and fz is None:
@@ -132,6 +144,8 @@ def eintrag(db, tabelle: str, fz: str | None = None, k=None, **abweichungen) -> 
         fz = fahrzeug(db, **art)
     if tabelle == "fahrzeug":
         return fahrzeug(db, k, **abweichungen)
+    if tabelle == "restwert":
+        _kaufbesitz_sicherstellen(db, fz, k)
     return rufe(
         db,
         zugriff.anlegen,

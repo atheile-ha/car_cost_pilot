@@ -9,7 +9,7 @@ import pytest
 
 WURZEL = Path(__file__).resolve().parents[2]
 INTEGRATION = WURZEL / "custom_components" / "car_cost_pilot"
-ADAPTER = sorted(INTEGRATION.glob("*.py"))
+ADAPTER = sorted(INTEGRATION.glob("*.py")) + sorted(INTEGRATION.glob("befehle/**/*.py"))
 KERNMODULE = [
     INTEGRATION / "kern" / "daten" / "regelbuchung.py",
     INTEGRATION / "kern" / "daten" / "diagnose.py",
@@ -30,6 +30,11 @@ ERLAUBT = (
     "homeassistant.helpers",
     "homeassistant.util.dt",
     "homeassistant.components.repairs",
+    # AP05 Teile A bis C: WebSocket-Befehle, HTTP-Ansichten, Diagnose-Version (D11)
+    "homeassistant.components.websocket_api",
+    "homeassistant.components.http",
+    "homeassistant.loader",
+    "homeassistant.auth.models",
 )
 
 

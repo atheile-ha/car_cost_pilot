@@ -29,7 +29,7 @@ async def test_integration_wird_als_eigene_integration_gefunden(hass):
     assert integration.name == "Car Cost Pilot"
     assert integration.config_flow is True
     assert integration.is_built_in is False
-    assert integration.dependencies == []
+    assert integration.dependencies == ["http"]
     assert integration.requirements == []
 
 

@@ -42,9 +42,10 @@ def test_version_mindestens_stand_ap03():
     assert version >= AwesomeVersion("0.3.0")
 
 
-def test_keine_abhaengigkeiten():
+def test_nur_abhaengigkeit_zum_webserver():
+    """AP05 Teil C: die HTTP-Ansichten brauchen `http`, sonst nichts."""
     manifest = _manifest()
-    assert manifest.get("dependencies", []) == []
+    assert manifest.get("dependencies", []) == ["http"]
     assert manifest.get("after_dependencies", []) == []
     assert manifest.get("requirements", []) == []
 

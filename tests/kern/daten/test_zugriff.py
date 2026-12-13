@@ -251,29 +251,27 @@ def test_aendern_unbekannte_id(db):
 
 def test_aendern_mit_regelverstoss_bleibt_unveraendert(db):
     fz = fahrzeug(db)
-    eintrag(db, "besitz", fz, beginn="2030-01-01", ende="2030-12-31")
-    zweiter = eintrag(db, "besitz", fz, beginn="2031-01-01")
+    besitz = eintrag(db, "besitz", fz, beginn="2031-01-01")
     with pytest.raises(UngueltigeDaten) as fehler:
         rufe(
             db,
             zugriff.aendern,
             "besitz",
-            zweiter,
-            {"beginn": "2030-06-01"},
+            besitz,
+            {"ende": "2030-06-01"},
             kontext(),
         )
     assert isinstance(fehler.value.__cause__, sqlite3.IntegrityError)
-    assert rufe(db, zugriff.lesen, "besitz", zweiter)["beginn"] == "2031-01-01"
+    assert rufe(db, zugriff.lesen, "besitz", besitz)["ende"] is None
 
 
 # -------------------------------------------------- Datenbankregeln als Fehler
 def test_regelverstoss_als_ungueltige_daten_mit_ursache(db):
     fz = fahrzeug(db)
-    eintrag(db, "besitz", fz, beginn="2030-01-01")
     with pytest.raises(UngueltigeDaten) as fehler:
-        eintrag(db, "besitz", fz, beginn="2030-06-01")
+        eintrag(db, "besitz", fz, beginn="2030-06-01", ende="2030-01-01")
     assert isinstance(fehler.value.__cause__, sqlite3.IntegrityError)
-    assert len(rufe(db, zugriff.auflisten, "besitz", fahrzeug_id=fz)) == 1
+    assert rufe(db, zugriff.auflisten, "besitz", fahrzeug_id=fz) == []
 
 
 def test_fehlermeldung_ohne_sql_und_werte(db):
@@ -377,6 +375,8 @@ ERWARTET = {
 @pytest.mark.parametrize("tabelle", sorted(REIHENFOLGEN))
 def test_reihenfolge_beim_auflisten(db, tabelle):
     fz = fahrzeug(db, **PHEV)
+    if tabelle == "restwert":
+        eintrag(db, "besitz", fz)
     for neue_id, abweichungen in REIHENFOLGEN[tabelle]:
         werte = grundwerte(tabelle, fz, id=neue_id, **abweichungen)
         rufe(db, zugriff.anlegen, tabelle, werte, kontext())
@@ -386,21 +386,22 @@ def test_reihenfolge_beim_auflisten(db, tabelle):
 
 
 def test_reihenfolge_besitz_nach_beginn(db):
-    erstes = fahrzeug(db)
-    zweites = fahrzeug(db)
+    # Höchstens ein Besitz je Fahrzeug (AP05 D6).
     zeilen = [
-        (I3, erstes, "2032-01-01", None),
-        (I2, erstes, "2030-01-01", "2030-12-31"),
-        (I4, erstes, "2031-01-01", "2031-12-31"),
-        (I1, zweites, "2030-01-01", None),
+        (I3, "2032-01-01"),
+        (I2, "2030-01-01"),
+        (I4, "2031-01-01"),
+        (I1, "2030-01-01"),
     ]
-    for neue_id, fz, beginn, ende in zeilen:
-        werte = grundwerte("besitz", fz, id=neue_id, beginn=beginn, ende=ende)
+    fahrzeuge = {}
+    for neue_id, beginn in zeilen:
+        fahrzeuge[neue_id] = fahrzeug(db)
+        werte = grundwerte("besitz", fahrzeuge[neue_id], id=neue_id, beginn=beginn)
         rufe(db, zugriff.anlegen, "besitz", werte, kontext())
     ids = [e["id"] for e in rufe(db, zugriff.auflisten, "besitz")]
     assert ids == [I1, I2, I4, I3]
-    nur_erstes = rufe(db, zugriff.auflisten, "besitz", fahrzeug_id=erstes)
-    assert [e["id"] for e in nur_erstes] == [I2, I4, I3]
+    nur_eines = rufe(db, zugriff.auflisten, "besitz", fahrzeug_id=fahrzeuge[I4])
+    assert [e["id"] for e in nur_eines] == [I4]
 
 
 @pytest.mark.parametrize("tabelle", ["tankung", "kostenposten", "restwert", "regel"])

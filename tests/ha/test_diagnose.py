@@ -14,6 +14,7 @@ from homeassistant.core import CoreState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import async_get_integration
 from homeassistant.setup import async_setup_component
 
 from custom_components.car_cost_pilot import const, diagnostics
@@ -331,7 +332,9 @@ async def test_diagnose_schluessel_und_zaehlwerte(hass, auffaelliger_ordner, fre
 
     assert set(ergebnis) == SCHLUESSEL
     assert ergebnis["geladen"] is True
-    assert ergebnis["integration_version"] == "0.4.0"
+    # AP05 D11: Version der geladenen Integration
+    integration = await async_get_integration(hass, DOMAIN)
+    assert ergebnis["integration_version"] == str(integration.version)
     assert ergebnis["sqlite_version"] == sqlite3.sqlite_version
 
     datenbank = ergebnis["datenbank"]
