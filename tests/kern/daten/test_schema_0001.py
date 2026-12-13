@@ -93,6 +93,7 @@ SPALTEN = {
         "sonderzahlung_cent",
         "versicherung_inklusive",
         "vereinbarte_laufleistung_km",
+        "laufleistung_bezug",
         "km_modell",
         "staffel_id",
         "satz_mehr_eur_km",
@@ -1005,6 +1006,103 @@ def test_besitz_km_beginn_nicht_negativ(db):
     einfuegen(db, "besitz", km_beginn=0)
     with pytest.raises(sqlite3.IntegrityError):
         einfuegen(db, "besitz", km_beginn=-1)
+
+
+# --------------------------------- Bezug der vereinbarten Laufleistung (AP3 Teil C)
+def _leasing(**abweichungen) -> dict:
+    werte = {
+        "art": "leasing_miete",
+        "kaufpreis_cent": None,
+        "rate_cent": 29_900,
+        "vereinbarte_laufleistung_km": 15_000,
+        "laufleistung_bezug": "jahr",
+    }
+    werte.update(abweichungen)
+    return werte
+
+
+def test_laufleistung_bezug_folgt_auf_vereinbarte_laufleistung(db):
+    namen = [z[1] for z in db.execute("PRAGMA table_info(besitz)")]
+    position = namen.index("vereinbarte_laufleistung_km")
+    assert namen[position + 1] == "laufleistung_bezug"
+
+
+def test_laufleistung_bezug_ist_text(db):
+    typen = {z[1]: z[2] for z in db.execute("PRAGMA table_info(besitz)")}
+    assert typen["laufleistung_bezug"] == "TEXT"
+
+
+@pytest.mark.parametrize("bezug", ["jahr", "laufzeit"])
+def test_laufleistung_bezug_gueltig(db, bezug):
+    bid = einfuegen(db, "besitz", **_leasing(laufleistung_bezug=bezug))
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) == bezug
+
+
+@pytest.mark.parametrize("bezug", ["monat", "Jahr", "LAUFZEIT", "", "jahr "])
+def test_laufleistung_bezug_unbekannter_wert(db, bezug):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "besitz", **_leasing(laufleistung_bezug=bezug))
+
+
+def test_laufleistung_ohne_bezug_abgelehnt(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "besitz", **_leasing(laufleistung_bezug=None))
+
+
+def test_bezug_ohne_laufleistung_abgelehnt(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "besitz", **_leasing(vereinbarte_laufleistung_km=None))
+
+
+def test_laufleistung_und_bezug_beide_leer(db):
+    bid = einfuegen(
+        db,
+        "besitz",
+        **_leasing(vereinbarte_laufleistung_km=None, laufleistung_bezug=None),
+    )
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) is None
+    bid = einfuegen(db, "besitz")
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) is None
+
+
+@pytest.mark.parametrize(
+    ("sql", "parameter"),
+    [
+        ("UPDATE besitz SET laufleistung_bezug = ? WHERE id = ?", ("monat",)),
+        ("UPDATE besitz SET laufleistung_bezug = ? WHERE id = ?", (None,)),
+        ("UPDATE besitz SET vereinbarte_laufleistung_km = ? WHERE id = ?", (None,)),
+    ],
+)
+def test_laufleistung_bezug_beim_aendern_geprueft(db, sql, parameter):
+    bid = einfuegen(db, "besitz", **_leasing())
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(sql, (*parameter, bid))
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) == "jahr"
+    assert lesen(db, "besitz", "vereinbarte_laufleistung_km", "id", bid) == 15_000
+
+
+def test_laufleistung_bezug_beim_aendern_ohne_laufleistung_abgelehnt(db):
+    bid = einfuegen(db, "besitz")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute(
+            "UPDATE besitz SET laufleistung_bezug = 'laufzeit' WHERE id = ?", (bid,)
+        )
+
+
+def test_laufleistung_und_bezug_gemeinsam_aenderbar(db):
+    bid = einfuegen(db, "besitz", **_leasing())
+    db.execute(
+        "UPDATE besitz SET vereinbarte_laufleistung_km = ?, laufleistung_bezug = ?"
+        " WHERE id = ?",
+        (60_000, "laufzeit", bid),
+    )
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) == "laufzeit"
+    db.execute(
+        "UPDATE besitz SET vereinbarte_laufleistung_km = NULL,"
+        " laufleistung_bezug = NULL WHERE id = ?",
+        (bid,),
+    )
+    assert lesen(db, "besitz", "laufleistung_bezug", "id", bid) is None
 
 
 def test_besitz_ende_nicht_vor_beginn(db):

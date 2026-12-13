@@ -145,15 +145,22 @@ def test_einstellung_im_protokoll(db):
 
 
 def test_berechtigung_im_protokoll(db):
+    # Benutzer-ID im Format der HA-Benutzer-ID (AP3, F11); Wert erfunden.
+    benutzer_q = "9b" * 16
     k = kontext(benutzer="admin-1")
-    rufe(db, zugriff.berechtigung_setzen, "benutzer-q", True, False, k)
-    rufe(db, zugriff.berechtigung_setzen, "benutzer-q", True, True, k)
-    rufe(db, zugriff.berechtigung_entfernen, "benutzer-q", k)
-    eintraege = _alle(db, "berechtigung", "benutzer-q")
+    rufe(db, zugriff.berechtigung_setzen, benutzer_q, True, False, k)
+    rufe(db, zugriff.berechtigung_setzen, benutzer_q, True, True, k)
+    rufe(db, zugriff.berechtigung_entfernen, benutzer_q, k)
+    eintraege = _alle(db, "berechtigung", benutzer_q)
     assert len(eintraege) == 3
     assert eintraege[1]["aktion"] == "aendern"
     assert eintraege[2]["aktion"] == "loeschen"
     assert all(e["benutzer"] == "admin-1" for e in eintraege)
+    # Rechtewerte im Protokoll als true/false (AP3, AP1 N4).
+    assert eintraege[0]["nachher"]["erfassen"] is True
+    assert eintraege[0]["nachher"]["finanzdetails"] is False
+    assert eintraege[1]["nachher"]["finanzdetails"] is True
+    assert eintraege[2]["vorher"]["erfassen"] is True
 
 
 # ------------------------------------------------------- Eintragen und Lesen

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -675,34 +674,40 @@ def test_migrationssperre_nicht_ueber_zugriff(db):
 
 
 # -------------------------------------------------------------- Berechtigungen
+# Benutzer-IDs im Format der HA-Benutzer-ID (AP3, F11); Werte erfunden.
+BENUTZER_X = "0c" * 16
+BENUTZER_V = "0d" * 16
+BENUTZER_OHNE = "0e" * 16
+BENUTZER_Y = "1f" * 16
+BENUTZER_Z = "2a" * 16
+
+
 def _berechtigung(db, benutzer_id):
-    ergebnis = None
-    with contextlib.suppress(NichtGefunden):
-        ergebnis = rufe(db, zugriff.berechtigung_lesen, benutzer_id)
-    return ergebnis
+    # Ohne Eintrag liefert `berechtigung_lesen` None (AP3, AP1 N4).
+    return rufe(db, zugriff.berechtigung_lesen, benutzer_id)
 
 
 def test_berechtigung_setzen_lesen_entfernen(db):
-    assert _berechtigung(db, "benutzer-x") is None
-    rufe(db, zugriff.berechtigung_setzen, "benutzer-x", True, False, kontext())
-    gelesen = rufe(db, zugriff.berechtigung_lesen, "benutzer-x")
-    assert bool(gelesen["erfassen"]) is True
-    assert bool(gelesen["finanzdetails"]) is False
-    rufe(db, zugriff.berechtigung_setzen, "benutzer-x", False, True, kontext())
-    gelesen = rufe(db, zugriff.berechtigung_lesen, "benutzer-x")
-    assert bool(gelesen["erfassen"]) is False
-    assert bool(gelesen["finanzdetails"]) is True
-    rufe(db, zugriff.berechtigung_entfernen, "benutzer-x", kontext())
-    assert _berechtigung(db, "benutzer-x") is None
+    assert _berechtigung(db, BENUTZER_X) is None
+    rufe(db, zugriff.berechtigung_setzen, BENUTZER_X, True, False, kontext())
+    gelesen = rufe(db, zugriff.berechtigung_lesen, BENUTZER_X)
+    assert gelesen["erfassen"] is True
+    assert gelesen["finanzdetails"] is False
+    rufe(db, zugriff.berechtigung_setzen, BENUTZER_X, False, True, kontext())
+    gelesen = rufe(db, zugriff.berechtigung_lesen, BENUTZER_X)
+    assert gelesen["erfassen"] is False
+    assert gelesen["finanzdetails"] is True
+    rufe(db, zugriff.berechtigung_entfernen, BENUTZER_X, kontext())
+    assert _berechtigung(db, BENUTZER_X) is None
 
 
 def test_berechtigung_entfernen_ohne_eintrag(db):
-    rufe(db, zugriff.berechtigung_setzen, "benutzer-v", True, True, kontext())
+    rufe(db, zugriff.berechtigung_setzen, BENUTZER_V, True, True, kontext())
     vorher = rufe(db, protokoll.lesen, "berechtigung")
     with pytest.raises(NichtGefunden):
-        rufe(db, zugriff.berechtigung_entfernen, "benutzer-ohne", kontext())
+        rufe(db, zugriff.berechtigung_entfernen, BENUTZER_OHNE, kontext())
     assert rufe(db, protokoll.lesen, "berechtigung") == vorher
-    assert _berechtigung(db, "benutzer-v") is not None
+    assert _berechtigung(db, BENUTZER_V) is not None
 
 
 def test_berechtigung_mit_zeit_und_bearbeiter(db):
@@ -710,25 +715,28 @@ def test_berechtigung_mit_zeit_und_bearbeiter(db):
     rufe(
         db,
         zugriff.berechtigung_setzen,
-        "benutzer-y",
+        BENUTZER_Y,
         True,
         True,
         kontext(benutzer="admin-1", zeitpunkt=zeitpunkt),
     )
-    gelesen = rufe(db, zugriff.berechtigung_lesen, "benutzer-y")
+    gelesen = rufe(db, zugriff.berechtigung_lesen, BENUTZER_Y)
     assert gelesen["geaendert_von"] == "admin-1"
     assert als_utc(gelesen["geaendert_am"]) == zeitpunkt
 
 
-@pytest.mark.parametrize(("erfassen", "finanzdetails"), [(2, False), (True, -1)])
+@pytest.mark.parametrize(
+    ("erfassen", "finanzdetails"),
+    [(2, False), (True, -1), (1, True), (True, 0), ("ja", True), (None, False)],
+)
 def test_berechtigung_nur_ja_nein(db, erfassen, finanzdetails):
     with pytest.raises(UngueltigeDaten):
         rufe(
             db,
             zugriff.berechtigung_setzen,
-            "benutzer-z",
+            BENUTZER_Z,
             erfassen,
             finanzdetails,
             kontext(),
         )
-    assert _berechtigung(db, "benutzer-z") is None
+    assert _berechtigung(db, BENUTZER_Z) is None

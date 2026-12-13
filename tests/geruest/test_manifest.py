@@ -36,6 +36,12 @@ def test_version_ist_gueltig():
     assert version.strategy is not AwesomeVersionStrategy.UNKNOWN
 
 
+def test_version_mindestens_stand_ap03():
+    """Umsetzungsplan §5.2: AP3 bis AP11 tragen die Versionen 0.3.0 bis 0.11.0."""
+    version = AwesomeVersion(_manifest()["version"])
+    assert version >= AwesomeVersion("0.3.0")
+
+
 def test_keine_abhaengigkeiten():
     manifest = _manifest()
     assert manifest.get("dependencies", []) == []
