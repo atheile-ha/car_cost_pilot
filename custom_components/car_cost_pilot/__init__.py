@@ -2,15 +2,80 @@
 
 from __future__ import annotations
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+import logging
+
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
+
+from .aufgaben import async_einplanen
+from .const import DOMAIN
+from .kern.daten.fehler import DatenbankFehler, MigrationAngehalten, MigrationsFehler
+from .kern.daten.verbindung import Datenbank
+from .laufzeit import CarCostPilotConfigEntry, Laufzeit, datenbank_pfad
+from .repairs import hinweis_anlegen, hinweis_entfernen
+
+_LOGGER = logging.getLogger(__name__)
+
+# Fehler beim Öffnen: (Ausnahme, Hinweis, Schwere, behebbar); der erste Treffer gilt.
+_STARTFEHLER = (
+    (MigrationAngehalten, "migration_angehalten", ir.IssueSeverity.WARNING, True),
+    (MigrationsFehler, "migration_fehlgeschlagen", ir.IssueSeverity.ERROR, False),
+    (DatenbankFehler, "startpruefung_fehlgeschlagen", ir.IssueSeverity.ERROR, False),
+)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Eintrag laden."""
+async def _schliessen(hass: HomeAssistant, laufzeit: Laufzeit) -> None:
+    """Tägliche Aufgaben beenden und die Datenbank schließen."""
+    laufzeit.aufgaben.beendet = True
+    try:
+        await hass.async_add_executor_job(laufzeit.datenbank.schliessen)
+    except DatenbankFehler as err:
+        _LOGGER.error(
+            "Die Datenbank konnte nicht sauber geschlossen werden (%s)",
+            type(err).__name__,
+        )
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: CarCostPilotConfigEntry
+) -> bool:
+    """Datenbank öffnen und die täglichen Aufgaben einplanen."""
+    datenbank = Datenbank(datenbank_pfad(hass), uhr=dt_util.utcnow)
+    try:
+        await hass.async_add_executor_job(datenbank.oeffnen)
+    except DatenbankFehler as err:
+        kennung, schwere, behebbar = next(
+            fall[1:] for fall in _STARTFEHLER if isinstance(err, fall[0])
+        )
+        # Nur der Klassenname: Meldung und Ursache können einen Pfad enthalten.
+        _LOGGER.error(
+            "Die Datenbank kann nicht geöffnet werden (%s)", type(err).__name__
+        )
+        hinweis_anlegen(hass, kennung, schwere, behebbar=behebbar)
+        raise ConfigEntryError(
+            translation_domain=DOMAIN, translation_key=kennung
+        ) from None
+
+    for fall in _STARTFEHLER:
+        hinweis_entfernen(hass, fall[1])
+    laufzeit = entry.runtime_data = Laufzeit(datenbank)
+    async_einplanen(hass, entry)
+
+    async def beim_beenden(event: Event) -> None:
+        await _schliessen(hass, laufzeit)
+
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, beim_beenden)
+    )
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Eintrag entladen."""
+async def async_unload_entry(
+    hass: HomeAssistant, entry: CarCostPilotConfigEntry
+) -> bool:
+    """Eintrag entladen; die Daten bleiben erhalten."""
+    await _schliessen(hass, entry.runtime_data)
     return True

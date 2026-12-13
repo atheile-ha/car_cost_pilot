@@ -3,11 +3,58 @@
     "step": {
       "user": {
         "title": "Car Cost Pilot",
-        "description": "Car Cost Pilot einrichten?"
+        "description": "Car Cost Pilot einrichten? Die Daten werden im Konfigurationsordner unter car_cost_pilot gespeichert und beim Entfernen der Integration nicht gelöscht."
       }
     },
     "abort": {
       "single_instance_allowed": "Car Cost Pilot ist bereits eingerichtet."
+    }
+  },
+  "issues": {
+    "startpruefung_fehlgeschlagen": {
+      "title": "Car Cost Pilot: Datenbank kann nicht geöffnet werden",
+      "description": "Die Prüfung der Datenbank beim Start ist fehlgeschlagen. Car Cost Pilot bleibt inaktiv, bis die Ursache behoben ist. Stelle die Datenbank aus einer Home-Assistant-Sicherung wieder her und lade die Integration danach neu. Die Fehlerart steht im Protokoll von Home Assistant."
+    },
+    "migration_fehlgeschlagen": {
+      "title": "Car Cost Pilot: Datenbank konnte nicht aktualisiert werden",
+      "description": "Die Datenbank konnte nicht auf den Stand dieser Version gebracht werden und ist unverändert. Installiere wieder die vorherige Version von Car Cost Pilot und melde den Fehler."
+    },
+    "migration_angehalten": {
+      "title": "Car Cost Pilot: Aktualisierung der Datenbank angehalten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Car Cost Pilot: Aktualisierung der Datenbank angehalten",
+            "description": "Die letzte Aktualisierung der Datenbank wurde zurückgesetzt und ist deshalb angehalten. Installiere die vorherige Version von Car Cost Pilot oder gib die Aktualisierung frei, wenn die Ursache behoben ist.\n\nAktualisierung freigeben? Car Cost Pilot wird danach neu geladen und aktualisiert die Datenbank. Vorher wird eine Sicherungskopie angelegt."
+          }
+        },
+        "abort": {
+          "nicht_noetig": "Car Cost Pilot ist bereits geladen.",
+          "freigabe_fehlgeschlagen": "Die Aktualisierung konnte nicht freigegeben werden. Die Fehlerart steht im Protokoll von Home Assistant."
+        }
+      }
+    },
+    "tagesaufgaben_fehlgeschlagen": {
+      "title": "Car Cost Pilot: Tägliche Aufgaben fehlgeschlagen",
+      "description": "Mindestens eine tägliche Aufgabe (Buchung wiederkehrender Kosten, Leeren des Papierkorbs, Bereinigung des Änderungsprotokolls) ist fehlgeschlagen. Sie wird beim nächsten Lauf wiederholt. Welche Aufgabe betroffen ist, steht in der Diagnose der Integration."
+    },
+    "regel_ungueltig": {
+      "title": "Car Cost Pilot: Wiederkehrende Kosten nicht gebucht",
+      "description": "{anzahl} wiederkehrende Regel(n) konnten nicht verarbeitet werden. Für diese Regeln wurden keine Kostenposten angelegt. Prüfe Intervall, Fälligkeitstag und Beträge der Regeln."
+    }
+  },
+  "exceptions": {
+    "startpruefung_fehlgeschlagen": {
+      "message": "Die Datenbank von Car Cost Pilot kann nicht geöffnet werden. Einzelheiten unter Einstellungen → Reparaturen."
+    },
+    "migration_fehlgeschlagen": {
+      "message": "Die Datenbank von Car Cost Pilot kann nicht geöffnet werden. Einzelheiten unter Einstellungen → Reparaturen."
+    },
+    "migration_angehalten": {
+      "message": "Die Datenbank von Car Cost Pilot kann nicht geöffnet werden. Einzelheiten unter Einstellungen → Reparaturen."
+    },
+    "sicherung_nicht_moeglich": {
+      "message": "Car Cost Pilot konnte die Datenbank nicht für die Sicherung vorbereiten."
     }
   }
 }

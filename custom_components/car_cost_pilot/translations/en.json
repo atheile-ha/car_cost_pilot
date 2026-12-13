@@ -3,11 +3,58 @@
     "step": {
       "user": {
         "title": "Car Cost Pilot",
-        "description": "Set up Car Cost Pilot?"
+        "description": "Set up Car Cost Pilot? The data is stored in the configuration folder under car_cost_pilot and is not deleted when the integration is removed."
       }
     },
     "abort": {
       "single_instance_allowed": "Car Cost Pilot is already configured."
+    }
+  },
+  "issues": {
+    "startpruefung_fehlgeschlagen": {
+      "title": "Car Cost Pilot: The database cannot be opened",
+      "description": "The database check at startup failed. Car Cost Pilot stays inactive until the cause is resolved. Restore the database from a Home Assistant backup and reload the integration afterwards. The type of error is shown in the Home Assistant log."
+    },
+    "migration_fehlgeschlagen": {
+      "title": "Car Cost Pilot: The database could not be updated",
+      "description": "The database could not be brought to the state of this version and is unchanged. Install the previous version of Car Cost Pilot again and report the error."
+    },
+    "migration_angehalten": {
+      "title": "Car Cost Pilot: Database update is on hold",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Car Cost Pilot: Database update is on hold",
+            "description": "The last database update was reverted and is therefore on hold. Install the previous version of Car Cost Pilot or release the update once the cause is resolved.\n\nRelease the update? Car Cost Pilot is then reloaded and updates the database. A copy of the database is made first."
+          }
+        },
+        "abort": {
+          "nicht_noetig": "Car Cost Pilot is already loaded.",
+          "freigabe_fehlgeschlagen": "The update could not be released. The type of error is shown in the Home Assistant log."
+        }
+      }
+    },
+    "tagesaufgaben_fehlgeschlagen": {
+      "title": "Car Cost Pilot: Daily tasks failed",
+      "description": "At least one daily task (booking recurring costs, emptying the recycle bin, cleaning up the change log) failed. It is repeated at the next run. The diagnostics of the integration show which task is affected."
+    },
+    "regel_ungueltig": {
+      "title": "Car Cost Pilot: Recurring costs not booked",
+      "description": "{anzahl} recurring rule(s) could not be processed. No cost entries were created for these rules. Check the interval, due day and amounts of the rules."
+    }
+  },
+  "exceptions": {
+    "startpruefung_fehlgeschlagen": {
+      "message": "The Car Cost Pilot database cannot be opened. See Settings → Repairs for details."
+    },
+    "migration_fehlgeschlagen": {
+      "message": "The Car Cost Pilot database cannot be opened. See Settings → Repairs for details."
+    },
+    "migration_angehalten": {
+      "message": "The Car Cost Pilot database cannot be opened. See Settings → Repairs for details."
+    },
+    "sicherung_nicht_moeglich": {
+      "message": "Car Cost Pilot could not prepare the database for the backup."
     }
   }
 }
