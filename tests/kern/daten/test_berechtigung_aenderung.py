@@ -402,8 +402,7 @@ BESTAETIGUNG_ERLAUBT = [
     {"status": "gebucht", "betrag_cent": 51_200},
     {"status": "gebucht", "betrag_cent": 51_200, "datum": "2030-03-03"},
     {"status": "gebucht", "betrag_cent": 1, "datum": "2030-03-03", "bemerkung": "ok"},
-    {"betrag_cent": 51_200},
-    {"datum": "2030-03-04", "bemerkung": "Termin verschoben"},
+    {"status": "gebucht", "datum": "2030-03-04", "bemerkung": "Termin verschoben"},
 ]
 BESTAETIGUNG_VERBOTEN = [
     {"status": "offen"},
@@ -459,6 +458,101 @@ def test_gebuchter_regelposten_nicht_aenderbar():
     vorher["status"] = "gebucht"
     with pytest.raises(KeinZugriff):
         _pruefen(BEIDE, "kostenposten", "aendern", vorher, {"betrag_cent": 1})
+
+
+# ------------------------- Regression AP3 N1/N2: Speichern bestätigt, Regelbezug
+# AP03.md F5 und „Ausnahme Bestätigen offener Posten“ (Auftraggeber, 13.12.2026):
+# N1: `werte` muss `status = 'gebucht'` enthalten, jedes Speichern bestätigt.
+# N2: Als Posten einer Regel gilt nur ein Posten ohne Erfasser mit `regel_id`.
+SPEICHERN_OHNE_BESTAETIGUNG = [
+    {},
+    {"betrag_cent": 51_200},
+    {"datum": "2030-03-04"},
+    {"bemerkung": "Termin verschoben"},
+    {"datum": "2030-03-04", "bemerkung": "Termin verschoben"},
+    {"betrag_cent": 51_200, "datum": "2030-03-03", "bemerkung": "ok"},
+    {"status": None},
+    {"status": ""},
+    {"status": "Gebucht"},
+    {"status": "GEBUCHT"},
+    {"status": "gebucht "},
+    {"status": " gebucht"},
+    {"status": True},
+    {"status": 1},
+    {"status": None, "betrag_cent": 51_200},
+]
+
+
+@pytest.mark.parametrize("werte", SPEICHERN_OHNE_BESTAETIGUNG)
+def test_ap3_n1_offener_posten_ohne_status_gebucht_abgelehnt(werte):
+    with pytest.raises(KeinZugriff):
+        _pruefen(BEIDE, "kostenposten", "aendern", _offen(), werte)
+
+
+@pytest.mark.parametrize("werte", SPEICHERN_OHNE_BESTAETIGUNG)
+def test_ap3_n1_admin_darf_offenen_posten_ohne_bestaetigung_aendern(werte):
+    """Admins ändern alles; die Pflicht zum Bestätigen gilt der Ausnahme F5."""
+    assert _pruefen(ADMIN, "kostenposten", "aendern", _offen(), werte) is None
+
+
+@pytest.mark.parametrize("werte", SPEICHERN_OHNE_BESTAETIGUNG)
+def test_ap3_n1_nur_erfassen_bleibt_nicht_gefunden(werte):
+    with pytest.raises(NichtGefunden):
+        _pruefen(ERFASSER, "kostenposten", "aendern", _offen(), werte)
+
+
+def _offen_ohne_regel(**abweichungen) -> dict:
+    vorher = _offen()
+    vorher.update(abweichungen)
+    return vorher
+
+
+OHNE_REGELBEZUG = [
+    pytest.param({"regel_id": None}, id="regel_id_leer"),
+    pytest.param({"regel_id": None, "regel_faellig_am": None}, id="beides_leer"),
+    pytest.param({"regel_id": None, "quelle": "import"}, id="import"),
+    pytest.param({"regel_id": None, "quelle": "migration"}, id="migration"),
+]
+
+
+@pytest.mark.parametrize("abweichung", OHNE_REGELBEZUG)
+@pytest.mark.parametrize("werte", BESTAETIGUNG_ERLAUBT)
+def test_ap3_n2_offener_posten_ohne_regel_id_bleibt_fremd(abweichung, werte):
+    """Ohne `regel_id` ist ein offener Posten ohne Erfasser kein Regelposten."""
+    vorher = _offen_ohne_regel(**abweichung)
+    with pytest.raises(KeinZugriff):
+        _pruefen(BEIDE, "kostenposten", "aendern", vorher, werte)
+    with pytest.raises(NichtGefunden):
+        _pruefen(ERFASSER, "kostenposten", "aendern", vorher, werte)
+    assert _pruefen(ADMIN, "kostenposten", "aendern", vorher, werte) is None
+
+
+@pytest.mark.parametrize("werte", BESTAETIGUNG_ERLAUBT)
+def test_ap3_n2_offener_posten_ohne_schluessel_regel_id_bleibt_fremd(werte):
+    vorher = _offen()
+    del vorher["regel_id"]
+    with pytest.raises(KeinZugriff):
+        _pruefen(BEIDE, "kostenposten", "aendern", vorher, werte)
+    with pytest.raises(NichtGefunden):
+        _pruefen(ERFASSER, "kostenposten", "aendern", vorher, werte)
+    assert _pruefen(ADMIN, "kostenposten", "aendern", vorher, werte) is None
+
+
+def test_ap3_n2_offener_posten_ohne_regel_id_nicht_loeschbar():
+    vorher = _offen_ohne_regel(regel_id=None)
+    with pytest.raises(KeinZugriff):
+        _pruefen(BEIDE, "kostenposten", "loeschen", vorher, {})
+    with pytest.raises(NichtGefunden):
+        _pruefen(ERFASSER, "kostenposten", "loeschen", vorher, {})
+
+
+def test_ap3_n1_n2_regelposten_mit_bestaetigung_erlaubt():
+    """Gegenprobe: Regelposten mit `regel_id` und `status = 'gebucht'` bleibt bestätigbar."""
+    vorher = _offen()
+    assert vorher["erstellt_von"] is None
+    assert vorher["regel_id"] == "rg-1"
+    werte = {"status": "gebucht", "betrag_cent": 51_200}
+    assert _pruefen(BEIDE, "kostenposten", "aendern", vorher, werte) is None
 
 
 # --------------------------------------------------------- Unbekannte Tabelle
