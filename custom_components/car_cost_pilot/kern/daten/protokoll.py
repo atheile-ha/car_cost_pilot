@@ -62,15 +62,21 @@ def eintragen(
         )
 
 
+_FILTER = " WHERE (? IS NULL OR tabelle = ?) AND (? IS NULL OR eintrag_id = ?)"
+
+
 def lesen(
-    v: sqlite3.Connection, tabelle: str | None = None, eintrag_id: str | None = None
+    v: sqlite3.Connection,
+    tabelle: str | None = None,
+    eintrag_id: str | None = None,
+    anzahl: int = -1,
+    ab: int = 0,
 ) -> list[dict]:
-    """Einträge in der Reihenfolge ihrer Entstehung."""
+    """Einträge in der Reihenfolge ihrer Entstehung; `anzahl` -1 liefert alle."""
     zeilen = v.execute(
-        f"SELECT {', '.join(_SPALTEN)} FROM protokoll"
-        " WHERE (? IS NULL OR tabelle = ?) AND (? IS NULL OR eintrag_id = ?)"
-        " ORDER BY id",
-        (tabelle, tabelle, eintrag_id, eintrag_id),
+        f"SELECT {', '.join(_SPALTEN)} FROM protokoll{_FILTER}"
+        " ORDER BY id LIMIT ? OFFSET ?",
+        (tabelle, tabelle, eintrag_id, eintrag_id, anzahl, ab),
     ).fetchall()
     eintraege = []
     for zeile in zeilen:
@@ -80,6 +86,16 @@ def lesen(
                 eintrag[spalte] = json.loads(eintrag[spalte])
         eintraege.append(eintrag)
     return eintraege
+
+
+def zaehlen(
+    v: sqlite3.Connection, tabelle: str | None = None, eintrag_id: str | None = None
+) -> int:
+    """Anzahl der Einträge zum selben Filter wie `lesen`."""
+    return v.execute(
+        f"SELECT count(*) FROM protokoll{_FILTER}",
+        (tabelle, tabelle, eintrag_id, eintrag_id),
+    ).fetchone()[0]
 
 
 def schwaerzen(v: sqlite3.Connection, tabelle: str, eintrag_id: str) -> int:

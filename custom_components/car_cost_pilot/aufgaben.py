@@ -10,15 +10,25 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, TAGESLAUF_MINUTE, TAGESLAUF_STUNDE
+from .const import (
+    DOMAIN,
+    TAGESLAUF_MINUTE,
+    TAGESLAUF_STUNDE,
+    TAGESLAUF_WIEDERHOLUNG_MINUTEN,
+)
 from .kern.daten import papierkorb, protokoll, regelbuchung, zugriff
-from .kern.daten.fehler import NichtGefunden, UngueltigeDaten
+from .kern.daten.fehler import NichtGefunden, SicherungLaeuft, UngueltigeDaten
 from .kern.rechnen.typen import RechenFehler
-from .laufzeit import Aufgabenergebnis, CarCostPilotConfigEntry, Laufzeit
+from .laufzeit import (
+    Aufgabenergebnis,
+    Aufgabenstand,
+    CarCostPilotConfigEntry,
+    Laufzeit,
+)
 from .repairs import hinweis_anlegen, hinweis_entfernen
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,7 +42,12 @@ async def _auftrag(laufzeit: Laufzeit, funktion: Callable[[Any], Any]) -> Any:
     """`funktion(verbindung)` im Datenbank-Thread, solange der Eintrag geladen ist."""
     if laufzeit.aufgaben.beendet:
         raise _Abbruch
-    return await asyncio.wrap_future(laufzeit.datenbank.ausfuehren(funktion))
+    # Während einer Sicherungspause geht nichts an den Datenbank-Thread.
+    if laufzeit.datenbank.pausiert:
+        raise SicherungLaeuft
+    return await asyncio.wrap_future(
+        laufzeit.datenbank.ausfuehren(funktion, nicht_warten=True)
+    )
 
 
 async def _regeln(laufzeit: Laufzeit, heute: date, jetzt: datetime) -> Aufgabenergebnis:
@@ -56,7 +71,7 @@ async def _regeln(laufzeit: Laufzeit, heute: date, jetzt: datetime) -> Aufgabene
             )
         except NichtGefunden:
             continue
-        except _Abbruch:
+        except (_Abbruch, SicherungLaeuft):
             raise
         except Exception as err:
             fehlerart = type(err).__name__
@@ -107,8 +122,21 @@ def _hinweise_abgleichen(
         hinweis_entfernen(hass, "tagesaufgaben_fehlgeschlagen")
 
 
-async def _lauf(hass: HomeAssistant, laufzeit: Laufzeit) -> None:
-    """Alle Aufgaben nacheinander; eine fehlgeschlagene hält die übrigen nicht auf."""
+@callback
+def _wiederholung_abbestellen(stand: Aufgabenstand) -> None:
+    if stand.wiederholung is not None:
+        stand.wiederholung()
+        stand.wiederholung = None
+
+
+async def _lauf(
+    hass: HomeAssistant, laufzeit: Laufzeit, spaeter: Callable[[], None]
+) -> None:
+    """Alle Aufgaben nacheinander; eine fehlgeschlagene hält die übrigen nicht auf.
+
+    In einer Sicherungspause wird nicht gewartet, sondern der Lauf mit `spaeter`
+    verschoben.
+    """
     stand = laufzeit.aufgaben
     stand.laeuft = True
     try:
@@ -119,6 +147,12 @@ async def _lauf(hass: HomeAssistant, laufzeit: Laufzeit) -> None:
             try:
                 ergebnis = await aufgabe(laufzeit, heute, jetzt)
             except _Abbruch:
+                return
+            except SicherungLaeuft:
+                stand.ergebnisse = {
+                    name: Aufgabenergebnis("verschoben", 0) for name, _ in _AUFGABEN
+                }
+                spaeter()
                 return
             except Exception as err:
                 ergebnis = Aufgabenergebnis("fehler", 0, fehlerart=type(err).__name__)
@@ -131,6 +165,8 @@ async def _lauf(hass: HomeAssistant, laufzeit: Laufzeit) -> None:
             ergebnisse[name] = ergebnis
         stand.ergebnisse = ergebnisse
         stand.letzter_lauf = jetzt
+        # Kennzahlen vergangener Tage werden nicht mehr gebraucht.
+        laufzeit.kennzahlen.clear()
         _hinweise_abgleichen(hass, ergebnisse)
     finally:
         stand.laeuft = False
@@ -145,9 +181,23 @@ def async_einplanen(hass: HomeAssistant, entry: CarCostPilotConfigEntry) -> None
         stand = entry.runtime_data.aufgaben
         if stand.laeuft or stand.beendet:
             return
+        _wiederholung_abbestellen(stand)
         entry.async_create_background_task(
-            hass, _lauf(hass, entry.runtime_data), f"{DOMAIN}_tagesaufgaben"
+            hass,
+            _lauf(hass, entry.runtime_data, spaeter),
+            f"{DOMAIN}_tagesaufgaben",
         )
+
+    @callback
+    def spaeter() -> None:
+        stand = entry.runtime_data.aufgaben
+        _wiederholung_abbestellen(stand)
+        stand.wiederholung = async_call_later(
+            hass, TAGESLAUF_WIEDERHOLUNG_MINUTEN * 60, starten
+        )
+
+    stand = entry.runtime_data.aufgaben
+    entry.async_on_unload(lambda: _wiederholung_abbestellen(stand))
 
     entry.async_on_unload(async_at_started(hass, starten))
     entry.async_on_unload(

@@ -27,7 +27,15 @@ class MigrationAngehalten(MigrationsFehler):
 
 
 class UngueltigeDaten(DatenbankFehler):
-    """Eingaben verletzen eine Regel."""
+    """Eingaben verletzen eine Regel; `spalte` nennt die Angabe, wenn bekannt."""
+
+    def __init__(self, meldung: str, spalte: str | None = None) -> None:
+        super().__init__(meldung)
+        self.spalte = spalte
+
+
+class SicherungLaeuft(DatenbankFehler):
+    """Während einer Sicherungspause wird nicht gewartet."""
 
 
 class NichtGefunden(DatenbankFehler):
@@ -55,5 +63,6 @@ def regelverstoss() -> Iterator[None]:
         sqlite3.ProgrammingError,
         OverflowError,
         TypeError,
+        UnicodeError,
     ) as err:
         raise UngueltigeDaten("Die Daten verletzen eine Regel.") from err

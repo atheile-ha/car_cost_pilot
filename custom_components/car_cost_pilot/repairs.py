@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .kern.daten import migrationen
 from .kern.daten.fehler import MigrationsFehler
-from .laufzeit import datenbank_pfad
+from .laufzeit import datenbank_pfad, lebenszyklus_sperre
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +75,9 @@ class MigrationFreigebenFlow(RepairsFlow):
         self, user_input: dict[str, str] | None = None
     ) -> FlowResult:
         """Freigeben und den Eintrag neu laden."""
+        sperre = lebenszyklus_sperre(self.hass)
+        if sperre.locked():
+            return self.async_abort(reason="nicht_bereit")
         eintraege = self.hass.config_entries.async_entries(DOMAIN)
         # In jedem anderen Zustand kann die Integration die Datei geöffnet haben
         # oder gerade öffnen; eine zweite Verbindung darf nicht entstehen.
@@ -82,21 +85,22 @@ class MigrationFreigebenFlow(RepairsFlow):
             return self.async_abort(reason="nicht_noetig")
         if user_input is None:
             return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
-        try:
-            # Die Datenbank ist in diesem Zustand geschlossen.
-            await self.hass.async_add_executor_job(
-                migrationen.migration_freigeben,
-                datenbank_pfad(self.hass),
-                dt_util.utcnow,
-            )
-        except MigrationsFehler as err:
-            _LOGGER.error(
-                "Die Migration konnte nicht freigegeben werden (%s)",
-                type(err).__name__,
-            )
-            return self.async_abort(reason="freigabe_fehlgeschlagen")
-        for eintrag in eintraege:
-            self.hass.config_entries.async_schedule_reload(eintrag.entry_id)
+        async with sperre:
+            try:
+                # Die Datenbank ist in diesem Zustand geschlossen.
+                await self.hass.async_add_executor_job(
+                    migrationen.migration_freigeben,
+                    datenbank_pfad(self.hass),
+                    dt_util.utcnow,
+                )
+            except MigrationsFehler as err:
+                _LOGGER.error(
+                    "Die Migration konnte nicht freigegeben werden (%s)",
+                    type(err).__name__,
+                )
+                return self.async_abort(reason="freigabe_fehlgeschlagen")
+            for eintrag in eintraege:
+                await self.hass.config_entries.async_reload(eintrag.entry_id)
         return self.async_create_entry(data={})
 
 

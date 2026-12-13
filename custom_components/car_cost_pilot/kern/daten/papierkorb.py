@@ -51,9 +51,7 @@ def wiederherstellen(
 ) -> None:
     """Aus dem Papierkorb zurückholen, sofern keine Regel dagegen spricht."""
     vorher = _im_papierkorb(v, tabelle, id)
-    pruefungen.verweise(v, vorher)
-    if tabelle == "bordcomputer":
-        pruefungen.eco_coach(v, vorher, id)
+    pruefungen.wiederherstellen(v, tabelle, vorher, id)
     zugriff.schreiben(v, tabelle, id, {"geloescht_am": None}, kontext)
     nachher = zugriff.lesen(v, tabelle, id)
     protokoll.eintragen(v, "wiederherstellen", tabelle, id, vorher, nachher, kontext)

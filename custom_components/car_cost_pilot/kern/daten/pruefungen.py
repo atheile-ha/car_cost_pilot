@@ -20,7 +20,10 @@ _STUFE_MIT_SCHRITT = _STUFE | {"schritt_ueber_km", "schritt_cent", "schritt_km"}
 
 
 def _ungueltig(spalte: str) -> UngueltigeDaten:
-    return UngueltigeDaten(f"Ungültiger Wert in Spalte {spalte}.")
+    return UngueltigeDaten(f"Ungültiger Wert in Spalte {spalte}.", spalte)
+
+
+ungueltig = _ungueltig
 
 
 def benutzer_id(wert: Any) -> None:
@@ -112,6 +115,14 @@ def _betraege(wert: Any) -> bool:
     )
 
 
+def _schritte_gueltig(stufe: Mapping[str, int]) -> bool:
+    return "schritt_km" not in stufe or (
+        stufe["schritt_km"] > 0
+        and stufe["schritt_ueber_km"] >= 0
+        and stufe["schritt_cent"] >= 0
+    )
+
+
 def _stufen(wert: Any) -> bool:
     return (
         isinstance(wert, list)
@@ -119,6 +130,7 @@ def _stufen(wert: Any) -> bool:
             isinstance(stufe, dict)
             and stufe.keys() in (_STUFE, _STUFE_MIT_SCHRITT)
             and all(_ganzzahl(zahl) for zahl in stufe.values())
+            and _schritte_gueltig(stufe)
             for stufe in wert
         )
         and _aufsteigend([stufe["ab_km"] for stufe in wert])
@@ -140,6 +152,38 @@ def _objekt(wert: Any) -> bool:
 
 
 _WAEHRUNG = _muster("[A-Z]{3}")
+
+# Kategorien laut Schema, je eine Liste von Unterarten
+_KATEGORIEN = frozenset(
+    {
+        "behoerde",
+        "versicherung",
+        "leasing_miete",
+        "pflege",
+        "wartung",
+        "sonstiges",
+        "dienstwagen",
+        "einnahme",
+        "einnahme_energie",
+    }
+)
+
+
+def auswahlliste(schluessel: str, wert: Any) -> None:
+    """Listen aus eindeutigen, nicht leeren Texten; Unterarten je Kategorie."""
+    if schluessel in ("auswahl_tags", "auswahl_kraftstoffsorten"):
+        gueltig = _tags(wert)
+    elif schluessel == "auswahl_unterarten":
+        gueltig = (
+            isinstance(wert, dict)
+            and wert.keys() <= _KATEGORIEN
+            and all(_tags(liste) for liste in wert.values())
+        )
+    else:
+        return
+    if not gueltig:
+        raise _ungueltig("werte")
+
 
 _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("fahrzeug", "quelle_kraftstoff"): _energiequelle,
@@ -164,6 +208,9 @@ _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("ladung", "merker"): _merker(_MERKER_LADUNG),
     ("kostenposten", "tags"): _tags,
     ("kostenposten", "positionen"): _positionen,
+    ("kostenposten", "leistung_von"): _datum,
+    ("kostenposten", "leistung_bis"): _datum,
+    ("kostenposten", "regel_faellig_am"): _datum,
     ("bordcomputer", "verbrauch"): _dezimal,
     ("bordcomputer", "drive_score"): _dezimal,
 }
@@ -217,14 +264,90 @@ def _antrieb_passt(
         raise _ungueltig("fahrzeug_id")
 
 
+def _hat_belege(v: sqlite3.Connection, tabelle: str, fahrzeug_id: str) -> bool:
+    """Ob es Einträge außerhalb des Papierkorbs gibt; `tabelle` ist fest."""
+    return (
+        v.execute(
+            f"SELECT 1 FROM {tabelle} WHERE fahrzeug_id = ? AND geloescht_am IS NULL",
+            (fahrzeug_id,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _antrieb_aendern(
+    v: sqlite3.Connection,
+    datensatz: Mapping[str, Any],
+    werte: Mapping[str, Any],
+    fahrzeug_id: str,
+) -> None:
+    """Vorhandene Tankungen und Ladungen müssen zum neuen Antrieb passen."""
+    if not {"antrieb", "kraftstoffart"} & werte.keys():
+        return
+    if datensatz.get("kraftstoffart") == "strom" and _hat_belege(
+        v, "tankung", fahrzeug_id
+    ):
+        raise _ungueltig("kraftstoffart" if "kraftstoffart" in werte else "antrieb")
+    if datensatz.get("antrieb") not in ("elektro", "phev") and _hat_belege(
+        v, "ladung", fahrzeug_id
+    ):
+        raise _ungueltig("antrieb")
+
+
+def _ein_besitz(
+    v: sqlite3.Connection, datensatz: Mapping[str, Any], eintrag_id: str
+) -> None:
+    """Höchstens ein Besitz außerhalb des Papierkorbs je Fahrzeug."""
+    if v.execute(
+        "SELECT 1 FROM besitz"
+        " WHERE fahrzeug_id = ? AND geloescht_am IS NULL AND id <> ?",
+        (datensatz.get("fahrzeug_id"), eintrag_id),
+    ).fetchone():
+        raise _ungueltig("fahrzeug_id")
+
+
+def hat_kauf(v: sqlite3.Connection, fahrzeug_id: Any) -> bool:
+    """Ob das Fahrzeug einen Besitz durch Kauf außerhalb des Papierkorbs hat."""
+    return (
+        v.execute(
+            "SELECT 1 FROM besitz"
+            " WHERE fahrzeug_id = ? AND art = 'kauf' AND geloescht_am IS NULL",
+            (fahrzeug_id,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _nur_bei_kauf(v: sqlite3.Connection, datensatz: Mapping[str, Any]) -> None:
+    if not hat_kauf(v, datensatz.get("fahrzeug_id")):
+        raise _ungueltig("fahrzeug_id")
+
+
+def _art_mit_restwerten(
+    v: sqlite3.Connection, datensatz: Mapping[str, Any], werte: Mapping[str, Any]
+) -> None:
+    """Die Besitzart bleibt Kauf, solange es Restwerte gibt."""
+    if (
+        "art" in werte
+        and datensatz.get("art") != "kauf"
+        and _hat_belege(v, "restwert", datensatz.get("fahrzeug_id"))
+    ):
+        raise _ungueltig("art")
+
+
 def pruefen(
     v: sqlite3.Connection,
     tabelle: str,
     datensatz: Mapping[str, Any],
     werte: Mapping[str, Any],
     eintrag_id: str,
+    neue_verweise: Mapping[str, Any] | None = None,
 ) -> None:
-    """`werte` sind die neuen Angaben, `datensatz` der Stand nach der Änderung."""
+    """`werte` sind die neuen Angaben, `datensatz` der Stand nach der Änderung.
+
+    Beim Ändern enthält `neue_verweise` nur die geänderten Angaben: Ein
+    bestehender Verweis auf einen Eintrag im Papierkorb bleibt erlaubt.
+    """
     for spalte, wert in werte.items():
         regel = _REGELN.get((tabelle, spalte))
         if regel is not None and wert is not None and not regel(wert):
@@ -252,8 +375,33 @@ def pruefen(
 
     if tabelle in ("tankung", "ladung"):
         _antrieb_passt(v, tabelle, datensatz)
+    elif tabelle == "fahrzeug":
+        _antrieb_aendern(v, datensatz, werte, eintrag_id)
+    elif tabelle == "besitz":
+        _ein_besitz(v, datensatz, eintrag_id)
+        _art_mit_restwerten(v, datensatz, werte)
+    elif tabelle == "restwert":
+        _nur_bei_kauf(v, datensatz)
 
-    verweise(v, datensatz)
+    verweise(v, datensatz if neue_verweise is None else neue_verweise)
 
     if tabelle == "bordcomputer":
+        eco_coach(v, datensatz, eintrag_id)
+
+
+def wiederherstellen(
+    v: sqlite3.Connection,
+    tabelle: str,
+    datensatz: Mapping[str, Any],
+    eintrag_id: str,
+) -> None:
+    """Regeln, die ein Eintrag aus dem Papierkorb wieder erfüllen muss."""
+    verweise(v, datensatz)
+    if tabelle in ("tankung", "ladung"):
+        _antrieb_passt(v, tabelle, datensatz)
+    elif tabelle == "besitz":
+        _ein_besitz(v, datensatz, eintrag_id)
+    elif tabelle == "restwert":
+        _nur_bei_kauf(v, datensatz)
+    elif tabelle == "bordcomputer":
         eco_coach(v, datensatz, eintrag_id)

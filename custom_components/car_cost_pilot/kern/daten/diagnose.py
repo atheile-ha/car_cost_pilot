@@ -19,6 +19,11 @@ def _kib(datei: Path) -> int:
     return round(datei.stat().st_size / 1024) if datei.exists() else 0
 
 
+def sqlite_version() -> str:
+    """Version der SQLite-Bibliothek; braucht keine Verbindung."""
+    return sqlite3.sqlite_version
+
+
 def zustand(v: sqlite3.Connection, pfad: Path) -> dict:
     """Kennzahlen zu Datei, Tabellen, Regeln und Einstellungen."""
     regeln = zugriff.auflisten(v, "regel")
@@ -27,7 +32,7 @@ def zustand(v: sqlite3.Connection, pfad: Path) -> dict:
         (zugriff.SPERRE_MIGRATION,),
     ).fetchone()[0]
     return {
-        "sqlite_version": sqlite3.sqlite_version,
+        "sqlite_version": sqlite_version(),
         "datenbank": {
             "schema_version": v.execute("PRAGMA user_version").fetchone()[0],
             "journal_mode": v.execute("PRAGMA journal_mode").fetchone()[0],

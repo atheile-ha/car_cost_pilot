@@ -13,7 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from . import migrationen
-from .fehler import DatenbankFehler, StartpruefungFehler, UngueltigeDaten
+from .fehler import (
+    DatenbankFehler,
+    SicherungLaeuft,
+    StartpruefungFehler,
+    UngueltigeDaten,
+)
 
 _LOG = logging.getLogger(__name__)
 _MINDESTVERSION = (3, 37, 0)
@@ -32,6 +37,8 @@ class Datenbank:
         self._offen = False
         self._schloss = threading.Lock()
         self._weiter = threading.Event()
+        self._weiter.set()
+        self._aenderungen = 0
 
     # ------------------------------------------------------------ im Aufrufer
     def oeffnen(self) -> None:
@@ -47,14 +54,35 @@ class Datenbank:
             raise
         self._offen = True
 
-    def ausfuehren(self, funktion: Callable[[sqlite3.Connection], Any]) -> Future:
-        """`funktion(verbindung)` als eine Transaktion im Datenbank-Thread."""
+    def ausfuehren(
+        self,
+        funktion: Callable[[sqlite3.Connection], Any],
+        nicht_warten: bool = False,
+    ) -> Future:
+        """`funktion(verbindung)` als eine Transaktion im Datenbank-Thread.
+
+        Mit `nicht_warten` wird während einer Sicherungspause sofort abgelehnt.
+        """
         with self._schloss:
-            if self._offen:
+            if not self._offen:
+                fehler = DatenbankFehler("Die Datenbank ist nicht geöffnet.")
+            elif nicht_warten and self.pausiert:
+                fehler = SicherungLaeuft("Eine Sicherung läuft.")
+            else:
                 return self._executor.submit(self._auftrag, funktion)
         abgelehnt: Future = Future()
-        abgelehnt.set_exception(DatenbankFehler("Die Datenbank ist nicht geöffnet."))
+        abgelehnt.set_exception(fehler)
         return abgelehnt
+
+    @property
+    def pausiert(self) -> bool:
+        """Ob eine Sicherungspause läuft."""
+        return not self._weiter.is_set()
+
+    @property
+    def aenderungen(self) -> int:
+        """Wächst mit jedem Auftrag, der Zeilen geändert hat."""
+        return self._aenderungen
 
     def sicherung_vorbereiten(
         self, hoechstdauer: timedelta = timedelta(minutes=30)
@@ -63,12 +91,15 @@ class Datenbank:
 
         Endet mit `sicherung_beenden` oder nach `hoechstdauer`; nicht schachtelbar.
         """
-        self._weiter.clear()
         with self._schloss:
             if not self._offen:
                 raise DatenbankFehler("Die Datenbank ist nicht geöffnet.")
+            # Je Pause ein eigenes Ereignis: Der Auftrag einer früheren Pause
+            # kann eine neue so nicht vorzeitig beenden.
+            self._weiter.set()
+            self._weiter = weiter = threading.Event()
             pruefpunkt = self._executor.submit(self._checkpoint)
-            self._executor.submit(self._weiter.wait, hoechstdauer.total_seconds())
+            self._executor.submit(self._pausieren, weiter, hoechstdauer.total_seconds())
         try:
             pruefpunkt.result()
         except sqlite3.Error as err:
@@ -131,6 +162,7 @@ class Datenbank:
     def _auftrag(self, funktion: Callable[[sqlite3.Connection], Any]) -> Any:
         verbindung = self._verbindung
         verbindung.execute("BEGIN IMMEDIATE")
+        vorher = verbindung.total_changes
         try:
             ergebnis = funktion(verbindung)
             verbindung.commit()
@@ -140,7 +172,15 @@ class Datenbank:
         except BaseException:
             verbindung.rollback()
             raise
+        finally:
+            if verbindung.total_changes != vorher:
+                self._aenderungen += 1
         return ergebnis
+
+    def _pausieren(self, weiter: threading.Event, sekunden: float) -> None:
+        weiter.wait(sekunden)
+        # Auch nach Ablauf der Höchstdauer ist die Pause beendet.
+        weiter.set()
 
     def _checkpoint(self) -> None:
         self._verbindung.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()

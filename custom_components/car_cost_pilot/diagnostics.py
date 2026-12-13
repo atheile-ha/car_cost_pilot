@@ -3,29 +3,23 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.redact import async_redact_data
+from homeassistant.loader import async_get_integration
 
 from .const import DOMAIN, SCHWAERZEN
 from .kern.daten import diagnose
+from .kern.daten.fehler import SicherungLaeuft
 from .laufzeit import Aufgabenstand, CarCostPilotConfigEntry, datenbank_pfad
 from .repairs import offene_hinweise
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _version() -> str:
-    """Version aus dem Manifest (blockierend)."""
-    manifest = Path(__file__).with_name("manifest.json")
-    return json.loads(manifest.read_text(encoding="utf-8"))["version"]
 
 
 def _als_text(zeitpunkt: datetime | None) -> str | None:
@@ -55,10 +49,23 @@ async def async_get_config_entry_diagnostics(
         }
     laufzeit = entry.runtime_data
     pfad = datenbank_pfad(hass)
+    # Während einer Sicherung ohne Datenbankzugriff
+    pausiert = {
+        "sqlite_version": diagnose.sqlite_version(),
+        "datenbank": "sicherung_laeuft",
+    }
     try:
-        zustand = await asyncio.wrap_future(
-            laufzeit.datenbank.ausfuehren(lambda v: diagnose.zustand(v, pfad))
-        )
+        integration = await async_get_integration(hass, DOMAIN)
+        if laufzeit.datenbank.pausiert:
+            zustand = pausiert
+        else:
+            zustand = await asyncio.wrap_future(
+                laufzeit.datenbank.ausfuehren(
+                    lambda v: diagnose.zustand(v, pfad), nicht_warten=True
+                )
+            )
+    except SicherungLaeuft:
+        zustand = pausiert
     except Exception as err:
         # Datenbank- und Dateisystemfehler nennen Pfade und Ursachen.
         _LOGGER.error(
@@ -70,7 +77,7 @@ async def async_get_config_entry_diagnostics(
     sicherung = laufzeit.sicherung
     ergebnis = {
         "geladen": True,
-        "integration_version": await hass.async_add_executor_job(_version),
+        "integration_version": str(integration.version),
         **zustand,
         "tagesaufgaben": _tagesaufgaben(laufzeit.aufgaben),
         "sicherung": {

@@ -7,17 +7,27 @@ import logging
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
+from . import http, services, websocket
 from .aufgaben import async_einplanen
 from .const import DOMAIN
 from .kern.daten.fehler import DatenbankFehler, MigrationAngehalten, MigrationsFehler
 from .kern.daten.verbindung import Datenbank
-from .laufzeit import CarCostPilotConfigEntry, Laufzeit, datenbank_pfad
+from .laufzeit import (
+    CarCostPilotConfigEntry,
+    Laufzeit,
+    datenbank_pfad,
+    lebenszyklus_sperre,
+)
 from .repairs import hinweis_anlegen, hinweis_entfernen
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 # Fehler beim Öffnen: (Ausnahme, Hinweis, Schwere, behebbar); der erste Treffer gilt.
 _STARTFEHLER = (
@@ -37,6 +47,15 @@ async def _schliessen(hass: HomeAssistant, laufzeit: Laufzeit) -> None:
             "Die Datenbank konnte nicht sauber geschlossen werden (%s)",
             type(err).__name__,
         )
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Befehle, Ansichten und Aktionen einmalig anmelden."""
+    lebenszyklus_sperre(hass)
+    websocket.async_registrieren(hass)
+    http.async_registrieren(hass)
+    services.async_registrieren(hass)
+    return True
 
 
 async def async_setup_entry(

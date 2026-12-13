@@ -146,9 +146,16 @@ def _als_datensatz(spalten: tuple[str, ...], zeile: tuple) -> dict:
     return datensatz
 
 
+def _als_json(wert: Any, spalte: str) -> str:
+    try:
+        return json.dumps(wert, ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError) as err:
+        raise pruefungen.ungueltig(spalte) from err
+
+
 def _zum_speichern(spalte: str, wert: Any) -> Any:
     if spalte in JSON_SPALTEN and wert is not None:
-        return json.dumps(wert, ensure_ascii=False)
+        return _als_json(wert, spalte)
     return wert
 
 
@@ -284,8 +291,9 @@ def aendern(
     """Nur die übergebenen Spalten ändern."""
     tabelle_pruefen(tabelle, werte)
     vorher = lesen(v, tabelle, id)
+    geaendert = {name: w for name, w in werte.items() if vorher[name] != w}
     with regelverstoss():
-        pruefungen.pruefen(v, tabelle, {**vorher, **werte}, werte, id)
+        pruefungen.pruefen(v, tabelle, {**vorher, **werte}, werte, id, geaendert)
         zeile = {spalte: _zum_speichern(spalte, w) for spalte, w in werte.items()}
     schreiben(v, tabelle, id, zeile, kontext)
     protokoll.eintragen(
@@ -331,15 +339,19 @@ def einstellung_setzen(
     if grenzen is not None and (
         type(wert) is not int or not grenzen[0] <= wert <= grenzen[1]
     ):
-        raise UngueltigeDaten("Der Wert der Einstellung liegt außerhalb der Grenzen.")
+        raise UngueltigeDaten(
+            "Der Wert der Einstellung liegt außerhalb der Grenzen.", schluessel
+        )
+    pruefungen.auswahlliste(schluessel, wert)
     vorher = _einstellung(v, schluessel)
+    text = _als_json(wert, "wert")
     with regelverstoss():
         v.execute(
             "INSERT OR REPLACE INTO einstellung"
             " (schluessel, wert, geaendert_am, geaendert_von) VALUES (?, ?, ?, ?)",
             (
                 schluessel,
-                json.dumps(wert, ensure_ascii=False),
+                text,
                 protokoll.utc_text(kontext.zeitpunkt),
                 kontext.benutzer,
             ),
@@ -375,6 +387,14 @@ def berechtigung_lesen(v: sqlite3.Connection, benutzer_id: str) -> dict | None:
     for recht in ("erfassen", "finanzdetails"):
         eintrag[recht] = bool(eintrag[recht])
     return eintrag
+
+
+def berechtigungen_auflisten(v: sqlite3.Connection) -> list[dict]:
+    """Alle Einträge, nach Benutzer-ID."""
+    zeilen = v.execute(
+        "SELECT benutzer_id FROM berechtigung ORDER BY benutzer_id"
+    ).fetchall()
+    return [berechtigung_lesen(v, zeile[0]) for zeile in zeilen]
 
 
 def berechtigung_setzen(

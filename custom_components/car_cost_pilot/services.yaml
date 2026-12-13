@@ -1,0 +1,10 @@
+import_ausfuehren:
+  fields:
+    import_id:
+      required: true
+      selector:
+        text:
+
+migration_zuruecksetzen:
+
+migration_freigeben:

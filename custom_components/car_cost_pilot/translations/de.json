@@ -30,7 +30,8 @@
         },
         "abort": {
           "nicht_noetig": "Car Cost Pilot ist bereits geladen.",
-          "freigabe_fehlgeschlagen": "Die Aktualisierung konnte nicht freigegeben werden. Die Fehlerart steht im Protokoll von Home Assistant."
+          "freigabe_fehlgeschlagen": "Die Aktualisierung konnte nicht freigegeben werden. Die Fehlerart steht im Protokoll von Home Assistant.",
+          "nicht_bereit": "Ein anderer Vorgang läuft gerade. Bitte in einigen Augenblicken erneut versuchen."
         }
       }
     },
@@ -58,6 +59,50 @@
     },
     "diagnose_nicht_moeglich": {
       "message": "Car Cost Pilot konnte die Diagnose nicht erstellen. Die Fehlerart steht im Protokoll von Home Assistant."
+    },
+    "nicht_bereit": {
+      "message": "Car Cost Pilot ist nicht geladen."
+    },
+    "sicherung_laeuft": {
+      "message": "Eine Sicherung läuft. Bitte in einigen Minuten erneut versuchen."
+    },
+    "vorschau_ungueltig": {
+      "message": "Vorschau ungültig oder abgelaufen."
+    },
+    "ungueltige_eingabe": {
+      "message": "Ungültige Eingabe."
+    },
+    "import_nicht_moeglich": {
+      "message": "Die Daten lassen sich nicht einspielen. Es wurde nichts geändert."
+    },
+    "keine_sicherungskopie": {
+      "message": "Keine Sicherungskopie vorhanden."
+    },
+    "nicht_noetig": {
+      "message": "Car Cost Pilot ist bereits geladen."
+    },
+    "interner_fehler": {
+      "message": "Interner Fehler. Details im Protokoll von Home Assistant."
+    }
+  },
+  "services": {
+    "import_ausfuehren": {
+      "name": "Import ausführen",
+      "description": "Spielt eine hochgeladene und geprüfte Importdatei ein.",
+      "fields": {
+        "import_id": {
+          "name": "Import-ID",
+          "description": "Kennung aus der Antwort beim Hochladen."
+        }
+      }
+    },
+    "migration_zuruecksetzen": {
+      "name": "Migration zurücksetzen",
+      "description": "Stellt die Sicherungskopie vor der letzten Aktualisierung der Datenbank wieder her. Eingaben seitdem gehen verloren."
+    },
+    "migration_freigeben": {
+      "name": "Migration freigeben",
+      "description": "Hebt die Sperre nach einem Zurücksetzen auf."
     }
   }
 }
