@@ -21,3 +21,7 @@ show_missing = true
 
 [tool.mutmut]
 source_paths = ["custom_components/car_cost_pilot/kern/rechnen"]
+# Je Mutant laufen nur die Tests des Rechenkerns; das Paket wird vollständig kopiert,
+# damit die Importe im Arbeitsordner von mutmut auflösen.
+pytest_add_cli_args_test_selection = ["tests/kern/rechnen/"]
+also_copy = ["custom_components/"]
