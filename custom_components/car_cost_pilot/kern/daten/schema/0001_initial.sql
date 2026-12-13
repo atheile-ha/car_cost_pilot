@@ -72,7 +72,7 @@ CREATE TABLE besitz (
     vereinbarte_laufleistung_km INTEGER,
     -- Bezug der vereinbarten Laufleistung: je Vertragsjahr oder für die gesamte Laufzeit
     laufleistung_bezug          TEXT CHECK (laufleistung_bezug IN ('jahr','laufzeit')),
-    km_modell                  TEXT CHECK (km_modell IN ('staffel','satz')),
+    km_modell                   TEXT CHECK (km_modell IN ('staffel','satz')),
     staffel_id                  TEXT REFERENCES staffel(id),
     satz_mehr_eur_km            TEXT,
     satz_minder_eur_km          TEXT,
