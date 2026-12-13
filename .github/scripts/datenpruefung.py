@@ -5,9 +5,8 @@ Bricht mit Fehlercode 1 ab, wenn
   1. Excel-, CSV-, Datenbank-, Import- oder Exportdateien verfolgt werden,
   2. Pfade verfolgt werden, die nur lokal liegen dürfen,
   3. eine Textdatei eine FIN-ähnliche Zeichenkette enthält,
-  4. eine Textdatei oder die letzte Commit-Nachricht Hinweise auf den
-     KI-Assistenten enthält,
-  5. der Demodatensatz nicht als synthetisch gekennzeichnet ist.
+  4. der Demodatensatz nicht als synthetisch gekennzeichnet ist,
+sowie bei gesperrten Begriffen in Textdateien und Commit-Nachrichten.
 
 Geprüft werden verfolgte und noch nicht verfolgte, nicht ignorierte Dateien.
 """
@@ -41,7 +40,7 @@ VERBOTENE_NAMEN = re.compile(
 # Begriffe werden aus Teilen zusammengesetzt, damit dieses Skript sie nicht selbst enthält.
 _A = "clau" + "de"
 _B = "anthro" + "pic"
-KI_BEGRIFFE = re.compile(rf"{_A}|{_B}", re.IGNORECASE)
+GESPERRTE_BEGRIFFE = re.compile(rf"{_A}|{_B}", re.IGNORECASE)
 
 LOKALE_PFADE = ("docs/", "." + _A + "/", "tests/steuerung/")
 LOKALE_DATEIEN = {_A.upper() + ".md", ".mcp.json", "." + _A + "ignore"}
@@ -111,13 +110,11 @@ def pruefe() -> list[str]:
             continue
         if FIN.search(text):
             fehler.append(f"{pfad}: enthält eine FIN-ähnliche Zeichenkette")
-        if KI_BEGRIFFE.search(text):
-            fehler.append(f"{pfad}: enthält einen Hinweis auf den KI-Assistenten")
+        if GESPERRTE_BEGRIFFE.search(text):
+            fehler.append(f"{pfad}: enthält einen gesperrten Begriff")
 
-    if KI_BEGRIFFE.search(letzte_commit_nachricht()):
-        fehler.append(
-            "letzte Commit-Nachricht: enthält einen Hinweis auf den KI-Assistenten"
-        )
+    if GESPERRTE_BEGRIFFE.search(letzte_commit_nachricht()):
+        fehler.append("letzte Commit-Nachricht: enthält einen gesperrten Begriff")
 
     demo = WURZEL / "demodaten" / "demodaten.json"
     if demo.is_file():
