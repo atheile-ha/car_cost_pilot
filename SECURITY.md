@@ -16,6 +16,10 @@ Car Cost Pilot stores vehicle data that can reveal movement patterns (charging l
 - Do not expose scripts that contain vehicle or charging data to voice assistants or AI agents.
 - Protect the repository: two-factor authentication, protected main branch, release tags, installation only from this repository.
 
+## Database copies
+
+Before each database migration, Car Cost Pilot keeps a copy of the database (`car_cost_pilot.vor_v<N>.db`, at most two) in the same folder. These copies also contain records that were permanently deleted later. Delete them manually once the new version works as expected if this matters to you; without a copy, a migration cannot be reset.
+
 ## Access model
 
 - Administrators manage everything.

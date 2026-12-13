@@ -16,6 +16,8 @@ Planned as a HACS custom repository (category: Integration). Installation instru
 
 All data is stored in a local SQLite database inside your Home Assistant configuration directory. Nothing is sent to external services.
 
+The database is stored in `<config>/car_cost_pilot/`. Removing the integration does not delete it; adding the integration again reuses the existing data. To remove all data, delete this folder after removing the integration.
+
 ## Security
 
 See [SECURITY.md](SECURITY.md).
