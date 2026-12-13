@@ -321,6 +321,7 @@ def test_andere_besitzarten(art, km_modell, nachzahlung):
     w = k.kosten.wertverlust
     assert w.restwert_cent is None
     assert w.wertverlust_cent is None
+    assert w.schaetzung is None
     assert k.kosten.unterhalt_cent == 10_000
     assert k.kosten.unterhalt_ohne_wertverlust_cent == 10_000
     assert ("nachzahlung_nicht_berechnet" in codes(k.hinweise)) is nachzahlung
