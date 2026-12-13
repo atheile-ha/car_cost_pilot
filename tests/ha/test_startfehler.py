@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from homeassistant.components.repairs import repairs_flow_manager
@@ -311,6 +312,50 @@ async def test_fix_flow_migrationsfehler_bricht_ab(hass, monkeypatch, caplog):
     for satz in zeilen_der_integration(caplog):
         assert satz.exc_info is None
         assert "Traceback" not in satz.getMessage()
+
+
+@pytest.mark.parametrize(
+    "zustand",
+    [
+        ConfigEntryState.SETUP_IN_PROGRESS,
+        ConfigEntryState.SETUP_RETRY,
+        ConfigEntryState.UNLOAD_IN_PROGRESS,
+        ConfigEntryState.FAILED_UNLOAD,
+    ],
+)
+async def test_ap4_n3_fix_flow_nur_bei_fehlerhaftem_eintrag(hass, monkeypatch, zustand):
+    """AP4 N3: Kein Freigeben, solange die Integration die Datei öffnen könnte.
+
+    Sonst entstünde neben dem Datenbank-Thread eine zweite Verbindung.
+    """
+    eintrag = await _gesperrt_einrichten(hass, monkeypatch)
+    freigeben = mock.Mock(wraps=migrationen.migration_freigeben)
+    monkeypatch.setattr(migrationen, "migration_freigeben", freigeben)
+    eintrag.mock_state(hass, zustand)
+    ergebnis = await _fix_flow(hass)
+    eintrag.mock_state(hass, ConfigEntryState.SETUP_ERROR)
+
+    assert ergebnis["type"] is FlowResultType.ABORT
+    assert ergebnis["reason"] == "nicht_noetig"
+    freigeben.assert_not_called()
+    assert await roh(hass, SPERRE_ZAEHLEN) == [(1,)]
+    assert hinweis(hass, "migration_angehalten") is not None
+
+
+SPERRE_ZAEHLEN = (
+    "SELECT count(*) FROM einstellung WHERE schluessel = 'migration_angehalten'"
+)
+
+
+async def test_ap4_n3_fix_flow_bei_fehlerhaftem_eintrag_weiter_moeglich(
+    hass, monkeypatch
+):
+    """Gegenprobe zu AP4 N3: Im Zustand SETUP_ERROR wird freigegeben."""
+    eintrag = await _gesperrt_einrichten(hass, monkeypatch)
+    assert await roh(hass, SPERRE_ZAEHLEN) == [(1,)]
+    ergebnis = await _fix_flow(hass)
+    assert ergebnis["type"] is FlowResultType.CREATE_ENTRY
+    assert eintrag.state is ConfigEntryState.LOADED
 
 
 async def test_fix_flow_bei_geladenem_eintrag_nicht_noetig(hass):

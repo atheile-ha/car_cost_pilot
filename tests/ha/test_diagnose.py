@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import CoreState
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.setup import async_setup_component
 
 from custom_components.car_cost_pilot import const, diagnostics
-from custom_components.car_cost_pilot.kern.daten import diagnose, papierkorb, zugriff
+from custom_components.car_cost_pilot.kern.daten import (
+    diagnose,
+    migrationen,
+    papierkorb,
+    zugriff,
+)
 from custom_components.car_cost_pilot.kern.daten.fehler import StartpruefungFehler
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank
 
@@ -22,9 +32,11 @@ from .hilfen_ha import (
     db_pfad,
     einrichten,
     eintrag_anlegen,
+    gesamter_logtext,
     kontext,
     roh,
     vorbereiten,
+    zeilen_der_integration,
 )
 
 PFADTEIL = "PFAD-AUFF-21"
@@ -526,3 +538,149 @@ async def test_diagnose_nutzt_die_schwaerzung(hass, monkeypatch):
     )
     assert "NAME-AUFF-01" not in text
     assert str(db_pfad(hass)) not in text
+
+
+# ------------------------------------------- AP4 N2: Fehler bei der Diagnose
+URSACHE_N2 = "URSACHE-AUFF-22"
+
+
+def _kopien_verweigert(monkeypatch, pfad: Path) -> None:
+    """Auflisten der Sicherungskopien scheitert (z. B. fehlende Rechte)."""
+
+    def verweigert(*args, **kwargs):
+        raise PermissionError(13, URSACHE_N2, str(pfad.parent))
+
+    monkeypatch.setattr(migrationen, "sicherungskopien", verweigert)
+
+
+def _wal_verschwunden(monkeypatch, pfad: Path) -> None:
+    """Die WAL-Datei verschwindet zwischen Existenzprüfung und Größenabfrage."""
+    wal = f"{pfad.name}-wal"
+    echt_exists = Path.exists
+    echt_stat = Path.stat
+
+    def exists(selbst, *args, **kwargs):
+        return True if selbst.name == wal else echt_exists(selbst, *args, **kwargs)
+
+    def stat(selbst, *args, **kwargs):
+        if selbst.name == wal:
+            raise FileNotFoundError(2, URSACHE_N2, str(selbst))
+        return echt_stat(selbst, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    monkeypatch.setattr(Path, "stat", stat)
+
+
+def _sqlite_fehler(monkeypatch, pfad: Path) -> None:
+    """Eine Abfrage im Datenbank-Thread scheitert mit einem SQLite-Fehler."""
+
+    def fehler(*args, **kwargs):
+        raise sqlite3.OperationalError(f"{URSACHE_N2} {pfad}")
+
+    monkeypatch.setattr(zugriff, "auflisten", fehler)
+
+
+STOERUNGEN = {
+    "kopien_verweigert": _kopien_verweigert,
+    "wal_verschwunden": _wal_verschwunden,
+    "sqlite_fehler": _sqlite_fehler,
+}
+
+
+def _kette(fehler: BaseException) -> list[BaseException]:
+    """Ausnahme mit allem, was ein Traceback davon zeigen würde."""
+    kette = []
+    while fehler is not None and fehler not in kette:
+        kette.append(fehler)
+        if fehler.__cause__ is not None:
+            fehler = fehler.__cause__
+        elif not fehler.__suppress_context__:
+            fehler = fehler.__context__
+        else:
+            fehler = None
+    return kette
+
+
+def _ohne_interna(text: str, pfad: Path) -> None:
+    for verboten in (PFADTEIL, URSACHE_N2, str(pfad.parent)):
+        assert verboten not in text, verboten
+
+
+@pytest.mark.parametrize("stoerung", list(STOERUNGEN))
+async def test_ap4_n2_diagnosefehler_ohne_pfad_und_ursache(
+    hass, auffaelliger_ordner, monkeypatch, caplog, stoerung
+):
+    """AP4 N2 (G8, Regel 3): nach außen nur ein fester Text, im Log kein Pfad."""
+    caplog.set_level(logging.DEBUG)
+    eintrag = await einrichten(hass)
+    pfad = db_pfad(hass)
+    assert PFADTEIL in str(pfad)
+    caplog.clear()
+    STOERUNGEN[stoerung](monkeypatch, pfad)
+
+    with pytest.raises(HomeAssistantError) as fehler:
+        await diagnostics.async_get_config_entry_diagnostics(hass, eintrag)
+    monkeypatch.undo()
+
+    assert fehler.value.translation_domain == DOMAIN
+    assert fehler.value.translation_key
+    for glied in _kette(fehler.value):
+        _ohne_interna(str(glied), pfad)
+        _ohne_interna(repr(glied.args), pfad)
+    _ohne_interna(gesamter_logtext(caplog), pfad)
+    for satz in zeilen_der_integration(caplog):
+        assert satz.exc_info is None
+    for sprache in ("de", "en"):
+        texte = await async_get_translations(hass, sprache, "exceptions", [DOMAIN])
+        schluessel = f"component.{DOMAIN}.exceptions.{fehler.value.translation_key}"
+        assert f"{schluessel}.message" in texte
+    # Die Datenbank bleibt nutzbar.
+    assert eintrag.state is ConfigEntryState.LOADED
+    ergebnis = await diagnostics.async_get_config_entry_diagnostics(hass, eintrag)
+    assert ergebnis["geladen"] is True
+
+
+async def test_ap4_n2_diagnosefehler_ueber_home_assistant_ohne_pfad(
+    hass, hass_client, auffaelliger_ordner, monkeypatch, caplog
+):
+    """AP4 N2: Abruf über die Diagnose von Home Assistant, Log ohne Pfad."""
+    caplog.set_level(logging.DEBUG)
+    eintrag = await einrichten(hass)
+    assert await async_setup_component(hass, "diagnostics", {})
+    await hass.async_block_till_done()
+    pfad = db_pfad(hass)
+    client = await hass_client()
+    caplog.clear()
+    _kopien_verweigert(monkeypatch, pfad)
+
+    antwort = await client.get(f"/api/diagnostics/config_entry/{eintrag.entry_id}")
+    text = await antwort.text()
+    await hass.async_block_till_done()
+    monkeypatch.undo()
+
+    assert antwort.status != 200
+    _ohne_interna(text, pfad)
+    _ohne_interna(gesamter_logtext(caplog), pfad)
+
+
+def test_hilfe_kette_folgt_ursache_und_kontext():
+    """Selbsttest: `_kette` folgt `__cause__` und nicht unterdrücktem Kontext."""
+    try:
+        try:
+            raise KeyError("innen")
+        except KeyError as innen:
+            raise ValueError("mitte") from innen
+    except ValueError as mitte:
+        try:
+            raise RuntimeError("aussen")
+        except RuntimeError as aussen:
+            assert [type(g) for g in _kette(aussen)] == [
+                RuntimeError,
+                ValueError,
+                KeyError,
+            ]
+            assert _kette(mitte)[-1].args == ("innen",)
+    unterdrueckt = HomeAssistantError("fest")
+    unterdrueckt.__context__ = KeyError("versteckt")
+    unterdrueckt.__suppress_context__ = True
+    assert _kette(unterdrueckt) == [unterdrueckt]
