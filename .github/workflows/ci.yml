@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -12,8 +13,8 @@ jobs:
     name: Datenprüfung
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: python .github/scripts/datenpruefung.py
@@ -27,7 +28,7 @@ jobs:
       integration: ${{ steps.pruefen.outputs.integration }}
       hacs: ${{ steps.pruefen.outputs.hacs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: pruefen
         run: |
           if [ -f pyproject.toml ] && [ -f .python-version ]; then echo "python=true" >> "$GITHUB_OUTPUT"; else echo "python=false" >> "$GITHUB_OUTPUT"; fi
@@ -41,11 +42,11 @@ jobs:
     if: needs.erkennung.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version-file: .python-version
-      - run: pip install -r requirements_test.txt
+      - run: pip install --require-hashes -r requirements_test.lock
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest --cov=custom_components/car_cost_pilot --cov-branch --cov-fail-under=100
@@ -56,10 +57,10 @@ jobs:
     if: needs.erkennung.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "lts/*"
+          node-version: "26.15.0"
       - run: npm ci
       - run: npm test
 
@@ -69,8 +70,8 @@ jobs:
     if: needs.erkennung.outputs.integration == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: home-assistant/actions/hassfest@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master, Stand 13.12.2026
 
   hacs:
     name: HACS-Prüfung
@@ -78,20 +79,20 @@ jobs:
     if: needs.erkennung.outputs.hacs == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: hacs/action@main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration
 
   mutationstests:
-    name: Mutationstests (Rechenkern, nur bei Release-Tags)
+    name: Mutationstests (Rechenkern, bei Release-Tags und manuellem Start)
     needs: [erkennung, python]
-    if: startsWith(github.ref, 'refs/tags/v') && needs.erkennung.outputs.python == 'true'
+    if: (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && needs.erkennung.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version-file: .python-version
-      - run: pip install -r requirements_test.txt
+      - run: pip install --require-hashes -r requirements_test.lock
       - run: bash .github/scripts/mutationstest.sh
