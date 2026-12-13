@@ -102,7 +102,7 @@ class _Auswertung:
 
     def wertverlust(self, stichtag: date) -> Wertverlustwerte:
         if self.kurve is None:
-            return Wertverlustwerte(None, None, False)
+            return Wertverlustwerte(None, None, None)
         return self.kurve.werte_am(stichtag, beendet(self.besitz, stichtag))
 
     def verbrauch(self, stichtag: date):

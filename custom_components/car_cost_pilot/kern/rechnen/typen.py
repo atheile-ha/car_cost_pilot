@@ -182,7 +182,7 @@ class Kilometerwerte:
 class Wertverlustwerte:
     restwert_cent: int | None
     wertverlust_cent: int | None
-    schaetzung: bool
+    schaetzung: bool | None
 
 
 @dataclass(frozen=True, slots=True)
