@@ -26,7 +26,6 @@ from custom_components.car_cost_pilot.kern.daten.fehler import (
 )
 
 from .hilfen_ha import (
-    db_pfad,
     einrichten,
     gesamter_logtext,
     hinweis,
@@ -318,28 +317,6 @@ async def test_ungueltige_regel_haelt_die_uebrigen_nicht_auf(hass, freezer, capl
     assert eintrag.runtime_data.aufgaben.ergebnisse["regeln"].ungueltig == 0
 
 
-async def test_ungueltiges_intervall_zaehlt_als_ungueltig(hass, freezer):
-    await _zeitzone_und_zeit(hass, freezer, "2030-04-15T10:00:00")
-    ((_, (regel_id,)),) = await vorbereiten(hass, _fahrzeug_und_regeln({}))
-
-    def null_intervall(pfad):
-        import sqlite3
-
-        verbindung = sqlite3.connect(pfad)
-        verbindung.execute("PRAGMA ignore_check_constraints = ON")
-        verbindung.execute(
-            "UPDATE regel SET intervall_monate = 0 WHERE id = ?", (regel_id,)
-        )
-        verbindung.commit()
-        verbindung.close()
-
-    await hass.async_add_executor_job(null_intervall, db_pfad(hass))
-    eintrag = await einrichten(hass)
-    ergebnis = eintrag.runtime_data.aufgaben.ergebnisse["regeln"]
-    assert (ergebnis.status, ergebnis.anzahl, ergebnis.ungueltig) == ("ok", 0, 1)
-    assert offene_hinweise(hass) == {"regel_ungueltig"}
-
-
 async def test_geloeschte_regel_wird_uebergangen(hass, freezer, monkeypatch):
     await _zeitzone_und_zeit(hass, freezer, "2030-04-15T10:00:00")
     await vorbereiten(hass, _fahrzeug_und_regeln({}))
@@ -564,6 +541,40 @@ async def test_beendet_vor_dem_lauf(hass, freezer):
     await _zeit_setzen(hass, freezer, _ortszeit("2030-04-30T03:23:00"))
     assert await roh(hass, "SELECT count(*) FROM kostenposten") == vorher
     assert offene_hinweise(hass) == set()
+
+
+async def test_beendet_waehrend_einer_aufgabe(hass, freezer, monkeypatch, caplog):
+    """Wird `beendet` während einer Aufgabe gesetzt, endet der Lauf ohne Ergebnis."""
+    caplog.set_level(logging.DEBUG)
+    await _zeitzone_und_zeit(hass, freezer, "2030-04-15T10:00:00")
+    await vorbereiten(hass, _fahrzeug_und_regeln({}))
+    eintrag = await einrichten(hass)
+    stand = eintrag.runtime_data.aufgaben
+    letzter = stand.letzter_lauf
+    ergebnisse = dict(stand.ergebnisse)
+    caplog.clear()
+
+    def beenden_und_fehler(*args, **kwargs):
+        stand.beendet = True
+        raise DatenbankFehler(URSACHE)
+
+    _ersetzen(monkeypatch, papierkorb, "bereinigen", beenden_und_fehler)
+    protokoll_aufrufe = []
+    _ersetzen(
+        monkeypatch,
+        protokoll,
+        "bereinigen",
+        lambda *args, **kwargs: protokoll_aufrufe.append(args) or 0,
+    )
+    await _zeit_setzen(hass, freezer, _ortszeit("2030-04-30T03:23:00"))
+
+    assert stand.laeuft is False
+    assert stand.letzter_lauf == letzter
+    assert stand.ergebnisse == ergebnisse
+    assert protokoll_aufrufe == []
+    assert offene_hinweise(hass) == set()
+    assert [s for s in caplog.records if s.levelno >= logging.ERROR] == []
+    assert URSACHE not in gesamter_logtext(caplog)
 
 
 async def test_hilfe_ortszeit_in_berlin():

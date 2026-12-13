@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -20,12 +21,14 @@ from .hilfen_ha import (
     db_pfad,
     einrichten,
     eintrag_anlegen,
+    gesamter_logtext,
     im_thread,
     kontext,
     roh,
     zeilen_der_integration,
 )
 
+URSACHE = "URSACHE-AUFFAELLIG-7310"
 INTEGRATIONSORDNER = (
     Path(__file__).resolve().parents[2] / "custom_components" / "car_cost_pilot"
 )
@@ -165,18 +168,41 @@ async def test_stopp_nach_entladen_ohne_wirkung(hass, caplog, monkeypatch):
     eintrag = await einrichten(hass)
     assert await hass.config_entries.async_unload(eintrag.entry_id)
     await hass.async_block_till_done()
-    aufrufe = []
-    echt_schliessen = Datenbank.schliessen
-
-    def schliessen(selbst):
-        aufrufe.append(selbst)
-        return echt_schliessen(selbst)
-
-    monkeypatch.setattr(Datenbank, "schliessen", schliessen)
+    ersatz = mock.create_autospec(Datenbank.schliessen)
+    monkeypatch.setattr(Datenbank, "schliessen", ersatz)
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
-    assert aufrufe == []
+    ersatz.assert_not_called()
     assert [s for s in caplog.records if s.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.parametrize("anlass", ["entladen", "beenden"])
+async def test_fehler_beim_schliessen_wird_ohne_interna_gemeldet(
+    hass, caplog, monkeypatch, anlass
+):
+    """Schlägt das Schließen fehl, steht nur der Klassenname im Log."""
+    caplog.set_level(logging.DEBUG)
+    eintrag = await einrichten(hass)
+    stand = eintrag.runtime_data.aufgaben
+    echt_schliessen = Datenbank.schliessen
+
+    def schliessen_mit_fehler(selbst):
+        echt_schliessen(selbst)
+        raise DatenbankFehler(f"{URSACHE} /pfad/{URSACHE}/car_cost_pilot.db")
+
+    monkeypatch.setattr(Datenbank, "schliessen", schliessen_mit_fehler)
+    if anlass == "entladen":
+        assert await hass.config_entries.async_unload(eintrag.entry_id)
+        assert eintrag.state is ConfigEntryState.NOT_LOADED
+    else:
+        hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
+    await hass.async_block_till_done()
+    assert stand.beendet is True
+    fehler = [s for s in zeilen_der_integration(caplog) if s.levelno >= logging.ERROR]
+    assert len(fehler) == 1
+    assert "DatenbankFehler" in fehler[0].getMessage()
+    assert fehler[0].exc_info is None
+    assert URSACHE not in gesamter_logtext(caplog)
 
 
 async def test_entfernen_laesst_datei_unveraendert_und_neue_einrichtung_nutzt_sie(

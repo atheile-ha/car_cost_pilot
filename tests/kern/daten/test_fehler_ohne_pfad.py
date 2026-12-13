@@ -273,7 +273,8 @@ def test_sperre_mit_wahrheitswert_migriert_nicht(pfad, wert):
 
 def test_beschaedigte_sperre_beim_oeffnen(pfad):
     _vorhanden(pfad)
-    _sperre_roh(pfad, "kein json")
+    # Gültiges JSON (sonst schlägt bereits die Startprüfung an), aber ohne Version.
+    _sperre_roh(pfad, '{"stand": 2}')
     vorher = _dateien(pfad)
     datenbank = Datenbank(pfad, uhr=FesteUhr())
     with pytest.raises(MigrationsFehler) as fehler:
@@ -337,6 +338,44 @@ def test_schliessen_sqlite_fehler(gestoerte_db, pfad):
         gestoerte_db.schliessen()
     _Verbindung.stoeren = False
     _pruefe_fehler(fehler.value, pfad)
+
+
+class _PragmaVerbindung(sqlite3.Connection):
+    """Verbindung, die beim Umschalten auf WAL einen Fehler mit Pfad auslöst."""
+
+    angelegt: list = []
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _PragmaVerbindung.angelegt.append(self)
+
+    def execute(self, sql, *args, **kwargs):
+        if "journal_mode" in sql.lower():
+            _sqlite_fehler()
+        return super().execute(sql, *args, **kwargs)
+
+
+def test_oeffnen_pragma_fehler_schliesst_die_verbindung(pfad, monkeypatch):
+    """Fehler nach dem Verbinden: Meldung ohne Pfad, Verbindung wieder geschlossen."""
+    _vorhanden(pfad)
+    echt = sqlite3.connect
+    _PragmaVerbindung.angelegt = []
+
+    def verbinden(*args, **kwargs):
+        kwargs["factory"] = _PragmaVerbindung
+        return echt(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, "connect", verbinden)
+    datenbank = Datenbank(pfad, uhr=FesteUhr())
+    with pytest.raises(DatenbankFehler) as fehler:
+        datenbank.oeffnen()
+    monkeypatch.undo()
+    datenbank.schliessen()
+    _pruefe_fehler(fehler.value, pfad)
+    assert _PragmaVerbindung.angelegt
+    for verbindung in _PragmaVerbindung.angelegt:
+        with pytest.raises(sqlite3.ProgrammingError):
+            sqlite3.Connection.execute(verbindung, "SELECT 1")
 
 
 def test_gestoerte_verbindung_ohne_stoerung_unauffaellig(gestoerte_db):

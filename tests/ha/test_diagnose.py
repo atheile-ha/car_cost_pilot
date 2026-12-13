@@ -445,6 +445,12 @@ def _kein_zugriff(*args, **kwargs):
     raise AssertionError("Zugriff auf die Datenbank")
 
 
+async def test_hilfe_kein_zugriff_schlaegt_an():
+    """Selbsttest: die Ersatzfunktion meldet jeden Aufruf als Fehler."""
+    with pytest.raises(AssertionError):
+        _kein_zugriff(None)
+
+
 async def test_nicht_geladener_eintrag_kurzform_ohne_dateizugriff(hass, monkeypatch):
     eintrag = eintrag_anlegen(hass)
     monkeypatch.setattr(diagnose, "zustand", _kein_zugriff)

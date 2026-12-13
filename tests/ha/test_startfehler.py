@@ -101,9 +101,8 @@ async def test_startfehler_reparaturhinweis_und_zustand(
     assert eintrag_hinweis.is_fixable is behebbar
     assert eintrag_hinweis.translation_key == kennung
     platzhalter = eintrag_hinweis.translation_placeholders or {}
-    for wert in platzhalter.values():
-        assert PFADTEIL not in str(wert)
-        assert URSACHE not in str(wert)
+    assert PFADTEIL not in str(platzhalter)
+    assert URSACHE not in str(platzhalter)
 
     # Log: genau eine Fehlerzeile mit dem Klassennamen, ohne Traceback und Interna.
     fehler = [s for s in zeilen_der_integration(caplog) if s.levelno >= logging.ERROR]
@@ -114,7 +113,11 @@ async def test_startfehler_reparaturhinweis_und_zustand(
     assert PFADTEIL not in text
     assert URSACHE not in text
     assert str(auffaelliger_ordner) not in text
-    assert "Traceback" not in text
+    # Home Assistant protokolliert den ConfigEntryError selbst; geprüft wird,
+    # dass die Integration keinen Traceback schreibt und nirgends Interna stehen.
+    for satz in zeilen_der_integration(caplog):
+        assert satz.exc_info is None
+        assert "Traceback" not in satz.getMessage()
 
     # Grund des Eintrags und Diagnose ohne Interna.
     assert PFADTEIL not in str(eintrag.reason)
@@ -304,7 +307,10 @@ async def test_fix_flow_migrationsfehler_bricht_ab(hass, monkeypatch, caplog):
     assert "MigrationsFehler" in text
     assert URSACHE not in text
     assert str(pfad) not in text
-    assert "Traceback" not in text
+    # Den Traceback des ConfigEntryError beim Einrichten schreibt Home Assistant.
+    for satz in zeilen_der_integration(caplog):
+        assert satz.exc_info is None
+        assert "Traceback" not in satz.getMessage()
 
 
 async def test_fix_flow_bei_geladenem_eintrag_nicht_noetig(hass):
