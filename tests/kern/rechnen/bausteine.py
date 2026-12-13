@@ -205,3 +205,10 @@ def codes(hinweise) -> set[str]:
 
 def hinweis_paare(hinweise) -> set[tuple[str, str | None]]:
     return {(h.code, h.bezug_id) for h in hinweise}
+
+
+def meldung_als_satz(meldung: str) -> None:
+    """Meldungen sind deutsche Sätze: Großbuchstabe am Anfang, Punkt am Ende."""
+    assert meldung[:1].isupper(), meldung
+    assert meldung.endswith("."), meldung
+    assert not meldung.isupper(), meldung

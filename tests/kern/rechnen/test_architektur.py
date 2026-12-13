@@ -91,10 +91,8 @@ def test_alle_module_vorhanden():
     assert "phev" not in vorhanden  # folgt in Phase 7b
 
 
-@pytest.mark.parametrize("modul", MODULE)
-def test_quelltext_ohne_verbotene_importe_und_aufrufe(modul):
-    pfad = RECHNEN / f"{modul}.py"
-    baum = ast.parse(pfad.read_text(encoding="utf-8"), filename=str(pfad))
+def _quelltext_pruefen(text: str, name: str) -> None:
+    baum = ast.parse(text, filename=name)
     for knoten in ast.walk(baum):
         if isinstance(knoten, ast.Import):
             for alias in knoten.names:
@@ -105,35 +103,54 @@ def test_quelltext_ohne_verbotene_importe_und_aufrufe(modul):
                     knoten.module
                 )
         elif isinstance(knoten, ast.Constant):
-            assert not isinstance(knoten.value, float), f"float-Literal in {modul}"
-            assert not isinstance(knoten.value, complex), f"complex-Literal in {modul}"
+            assert not isinstance(knoten.value, float), f"float-Literal in {name}"
+            assert not isinstance(knoten.value, complex), f"complex-Literal in {name}"
         elif isinstance(knoten, ast.Call) and isinstance(knoten.func, ast.Name):
             assert knoten.func.id not in VERBOTENE_AUFRUFE, knoten.func.id
         elif isinstance(knoten, ast.Attribute):
             assert knoten.attr not in VERBOTENE_ATTRIBUTE, knoten.attr
 
 
+@pytest.mark.parametrize("modul", MODULE)
+def test_quelltext_ohne_verbotene_importe_und_aufrufe(modul):
+    pfad = RECHNEN / f"{modul}.py"
+    _quelltext_pruefen(pfad.read_text(encoding="utf-8"), pfad.name)
+
+
 def test_quelltext_alle_dateien_geprueft():
     """Auch zusätzliche Module unter `kern/rechnen/` unterliegen denselben Regeln."""
     for pfad in _quellen():
-        if pfad.stem in MODULE:
-            continue
-        baum = ast.parse(pfad.read_text(encoding="utf-8"))
-        for knoten in ast.walk(baum):
-            if isinstance(knoten, ast.Constant):
-                assert not isinstance(knoten.value, float), pfad.name
-            if isinstance(knoten, ast.Import | ast.ImportFrom):
-                namen = (
-                    [a.name for a in knoten.names]
-                    if isinstance(knoten, ast.Import)
-                    else [knoten.module or ""]
-                )
-                for name in namen:
-                    assert name.split(".")[0] not in VERBOTENE_IMPORTE, pfad.name
-            if isinstance(knoten, ast.Call) and isinstance(knoten.func, ast.Name):
-                assert knoten.func.id not in VERBOTENE_AUFRUFE, pfad.name
-            if isinstance(knoten, ast.Attribute):
-                assert knoten.attr not in VERBOTENE_ATTRIBUTE, pfad.name
+        _quelltext_pruefen(pfad.read_text(encoding="utf-8"), pfad.name)
+
+
+@pytest.mark.parametrize(
+    "quelltext",
+    [
+        "import sqlite3",
+        "import homeassistant.core",
+        "from homeassistant.core import HomeAssistant",
+        "from time import monotonic",
+        "x = 1.5",
+        "x = 2j",
+        "x = float('1')",
+        "print('x')",
+        "from datetime import date\nx = date.today()",
+        "from datetime import datetime\nx = datetime.now()",
+    ],
+)
+def test_quelltextpruefung_erkennt_verstoesse(quelltext):
+    with pytest.raises(AssertionError):
+        _quelltext_pruefen(quelltext, "beispiel.py")
+
+
+def test_quelltextpruefung_laesst_erlaubtes_zu():
+    _quelltext_pruefen(
+        "from __future__ import annotations\n"
+        "from .typen import Hinweis\n"
+        "from fractions import Fraction\n"
+        "x = Fraction(1, 3).limit_denominator(10)\n",
+        "beispiel.py",
+    )
 
 
 # --------------------------------------------------------------- Ergebnistypen
@@ -279,9 +296,11 @@ def test_reihenfolge_der_eingabe_ohne_einfluss(fall, heute, seed):
 
 
 def test_gleiche_eingabe_gleiches_ergebnis():
-    a = kz.kennzahlen(_rueckkauf(), d("2031-08-01"))
-    b = kz.kennzahlen(_rueckkauf(), d("2031-08-01"))
-    assert a == b
+    eingabe = _rueckkauf()
+    tag = d("2031-08-01")
+    assert kz.kennzahlen(eingabe, tag) == kz.kennzahlen(eingabe, tag)
+    assert kz.verlauf(eingabe, tag) == kz.verlauf(eingabe, tag)
+    assert kz.kalenderjahre(eingabe, tag) == kz.kalenderjahre(eingabe, tag)
 
 
 # ------------------------------------------------------------------ Hinweise

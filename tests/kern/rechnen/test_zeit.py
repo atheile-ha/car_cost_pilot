@@ -58,6 +58,8 @@ def test_besitztage_stichtag_vor_beginn():
         ("2030-01-31", "2030-02-26", (0, 27)),
         ("2032-01-31", "2032-02-28", (1, 0)),  # Schaltjahr: 29.02.
         ("2032-02-29", "2033-02-27", (12, 0)),  # 29.02. + 12 Monate = 28.02.
+        ("2030-03-01", "2032-03-31", (25, 0)),  # über zwei Jahreswechsel
+        ("2030-03-01", "2032-04-15", (25, 15)),
     ],
 )
 def test_besitzmonate(beginn, stichtag, erwartet):

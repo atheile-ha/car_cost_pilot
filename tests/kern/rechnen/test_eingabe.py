@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -9,6 +10,8 @@ import pytest
 
 from custom_components.car_cost_pilot.kern.rechnen import eingabe, kennzahlen, typen
 from custom_components.car_cost_pilot.kern.rechnen.typen import UngueltigeEingabe
+
+from .bausteine import meldung_als_satz
 
 MEZ = timezone(timedelta(hours=1))
 NY = timezone(timedelta(hours=-5))
@@ -340,14 +343,24 @@ def test_ergebnis_als_tupel():
         assert isinstance(getattr(ergebnis, feld), tuple)
 
 
+def _spalte_genannt(meldung: str, spalte: str) -> bool:
+    """Der Spaltenname steht als eigenes Wort in der Meldung."""
+    return re.search(rf"(?<![\w]){re.escape(spalte)}(?![\w])", meldung) is not None
+
+
 def test_szenario_abgelehnt():
     with pytest.raises(UngueltigeEingabe) as fehler:
         umwandeln(fz=fahrzeug_zeile(typ="szenario"))
-    assert "typ" in str(fehler.value)
+    meldung = str(fehler.value)
+    assert _spalte_genannt(meldung, "typ")
+    meldung_als_satz(meldung)
 
 
 FEHLERHAFTE_SPALTEN = [
     ("besitze", besitz_zeile, "beginn", "2030-02-30"),
+    # Datum nur in der Form JJJJ-MM-TT wie im Schema (`date(x) IS x`).
+    ("besitze", besitz_zeile, "beginn", "20300101"),
+    ("kostenposten", posten_zeile, "datum", "2030-W01-1"),
     ("besitze", besitz_zeile, "ende", "31.12.2031"),
     ("tankungen", tankung_zeile, "zeitpunkt", "2030-03-31T23:30:00"),
     ("tankungen", tankung_zeile, "zeitpunkt", "gestern abend"),
@@ -373,8 +386,9 @@ def test_unlesbare_werte_abgelehnt(liste, bauer, spalte, wert):
     with pytest.raises(UngueltigeEingabe) as fehler:
         umwandeln(**{liste: [bauer(**{spalte: wert})]})
     meldung = str(fehler.value)
-    assert spalte in meldung
+    assert _spalte_genannt(meldung, spalte)
     assert wert not in meldung
+    meldung_als_satz(meldung)
 
 
 # ---------------------------------------------------------------------- Regel
@@ -411,7 +425,8 @@ def test_regel_unlesbare_werte(spalte, wert):
     with pytest.raises(UngueltigeEingabe) as fehler:
         eingabe.regel_aus_zeile(regel_zeile(**{spalte: wert}))
     meldung = str(fehler.value)
-    assert spalte in meldung
+    assert _spalte_genannt(meldung, spalte)
+    meldung_als_satz(meldung)
     assert "01.01.2030" not in meldung
     assert "bald" not in meldung
 
