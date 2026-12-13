@@ -238,6 +238,11 @@ def pruefen(
             and datetime.fromisoformat(ende) < datetime.fromisoformat(start)
         ):
             raise _ungueltig("ende")
+        # Bei manuellen Ladungen wird die SOC-Energie zur Laufzeit berechnet.
+        if datensatz.get("wh_soc") is not None and (
+            datensatz.get("herkunft") != "integration"
+        ):
+            raise _ungueltig("wh_soc")
 
     if tabelle in ("tankung", "ladung"):
         _antrieb_passt(v, tabelle, datensatz)

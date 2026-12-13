@@ -61,7 +61,7 @@ TABELLEN = {
         "name",
         "typ name hersteller modell antrieb kraftstoffart kennzeichen fin baujahr"
         " tankvolumen_ml kraftstoffsorte_standard akku_netto_wh quelle_kraftstoff"
-        " quelle_strom pflichtfelder anzeige_bezug eco_coach"
+        " quelle_strom pflichtfelder anzeige_bezug"
         " min_strecke_extremwerte_km mindest_km_verlauf notiz",
     ),
     "staffel": _tabelle("name", "name gueltig_ab basis_tage stufen"),
@@ -86,8 +86,9 @@ TABELLEN = {
     "ladung": _tabelle(
         "julianday(start), km",
         "fahrzeug_id herkunft quelle_domain session_id revision start ende km"
-        " wh_gemessen wh_abgerechnet soc_vor soc_nach betrag_cent waehrung"
-        " kosten_status ladeart ort_typ ort_name leistung_w tags merker kommentar",
+        " wh_gemessen wh_abgerechnet wh_soc akku_netto_wh energie_quelle soc_vor"
+        " soc_nach betrag_cent waehrung kosten_status ladeart ort_typ ort_name"
+        " leistung_w tags merker kommentar",
     ),
     "kostenposten": _tabelle(
         "datum",

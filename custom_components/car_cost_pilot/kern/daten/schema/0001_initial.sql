@@ -32,7 +32,6 @@ CREATE TABLE fahrzeug (
     quelle_strom                TEXT CHECK (quelle_strom IS NULL OR json_valid(quelle_strom)),
     pflichtfelder               TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(pflichtfelder)),
     anzeige_bezug               TEXT NOT NULL DEFAULT 'tankung' CHECK (anzeige_bezug IN ('tankung','reset')),
-    eco_coach                   INTEGER NOT NULL DEFAULT 0 CHECK (eco_coach IN (0, 1)),
     min_strecke_extremwerte_km  INTEGER NOT NULL DEFAULT 100,
     mindest_km_verlauf          INTEGER NOT NULL DEFAULT 2000,
     notiz                       TEXT,
@@ -152,6 +151,10 @@ CREATE TABLE ladung (
     km                  INTEGER NOT NULL CHECK (km >= 0),
     wh_gemessen         INTEGER NOT NULL CHECK (wh_gemessen >= 0),      -- 30,125 kWh = 30125
     wh_abgerechnet      INTEGER,
+    -- Energie laut SOC-Hub: Quellwert der Lade-Integration; bei manuellen Ladungen leer (Berechnung zur Laufzeit)
+    wh_soc              INTEGER CHECK (wh_soc >= 0),
+    akku_netto_wh       INTEGER CHECK (akku_netto_wh > 0),              -- für diese Ladung gültige Kapazität
+    energie_quelle      TEXT CHECK (energie_quelle IN ('gemessen','manuell','berechnet')),  -- Herkunft von wh_gemessen
     soc_vor             REAL CHECK (soc_vor BETWEEN 0 AND 100),
     soc_nach            REAL CHECK (soc_nach BETWEEN 0 AND 100),
     betrag_cent         INTEGER NOT NULL CHECK (betrag_cent >= 0),
@@ -212,7 +215,7 @@ CREATE TABLE restwert (
 ) STRICT;
 
 -- Bordcomputer-Werte: Ablesungen "seit Reset" (Verbrauch in L oder kWh, bei PHEV auch elektrisch
--- gefahrene km) und Eco-Coach-Monatswerte.
+-- gefahrene km) und Eco-Coach-Monatswerte (nur noch Historie, die App endet Ende 2026).
 CREATE TABLE bordcomputer (
     id              TEXT PRIMARY KEY,
     fahrzeug_id     TEXT NOT NULL REFERENCES fahrzeug(id) ON DELETE CASCADE,
