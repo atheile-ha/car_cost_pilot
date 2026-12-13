@@ -70,7 +70,6 @@ SPALTEN = {
         "quelle_strom",
         "pflichtfelder",
         "anzeige_bezug",
-        "eco_coach",
         "min_strecke_extremwerte_km",
         "mindest_km_verlauf",
         "notiz",
@@ -148,6 +147,9 @@ SPALTEN = {
         "km",
         "wh_gemessen",
         "wh_abgerechnet",
+        "wh_soc",
+        "akku_netto_wh",
+        "energie_quelle",
         "soc_vor",
         "soc_nach",
         "betrag_cent",
@@ -557,7 +559,6 @@ STANDARDWERTE = [
     ("fahrzeug", "typ", "real"),
     ("fahrzeug", "pflichtfelder", "{}"),
     ("fahrzeug", "anzeige_bezug", "tankung"),
-    ("fahrzeug", "eco_coach", 0),
     ("fahrzeug", "min_strecke_extremwerte_km", 100),
     ("fahrzeug", "mindest_km_verlauf", 2000),
     ("fahrzeug", "quelle", "manuell"),
@@ -750,7 +751,6 @@ def test_fahrzeug_volumen_und_akku_positiv_gueltig(db):
 
 # ----------------------------------------------------------- Ja/Nein-Werte
 JA_NEIN = [
-    ("fahrzeug", "eco_coach"),
     ("besitz", "ende_geplant"),
     ("besitz", "versicherung_inklusive"),
     ("regel", "leistungszeitraum"),
@@ -1184,6 +1184,57 @@ def test_ladung_wertebereiche(db, spalte, ungueltig, gueltig):
     for wert in ungueltig:
         with pytest.raises(sqlite3.IntegrityError):
             einfuegen(db, "ladung", **{spalte: wert})
+
+
+def test_ladung_wh_soc_nicht_negativ(db):
+    """Änderung Z: Energie laut SOC-Hub ist nie negativ, 0 ist zulässig."""
+    einfuegen(db, "ladung", wh_soc=0)
+    einfuegen(db, "ladung", wh_soc=None)
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "ladung", wh_soc=-1)
+
+
+def test_ladung_akku_netto_wh_positiv(db):
+    einfuegen(db, "ladung", akku_netto_wh=1)
+    einfuegen(db, "ladung", akku_netto_wh=None)
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "ladung", akku_netto_wh=0)
+
+
+@pytest.mark.parametrize("wert", ["gemessen", "manuell", "berechnet", None])
+def test_ladung_energie_quelle_gueltig(db, wert):
+    einfuegen(db, "ladung", energie_quelle=wert)
+
+
+@pytest.mark.parametrize("wert", ["geschaetzt", "Gemessen", ""])
+def test_ladung_energie_quelle_ungueltig(db, wert):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "ladung", energie_quelle=wert)
+
+
+def test_ladung_neue_spalten_ganzzahlig(db):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "ladung", wh_soc="viel")
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "ladung", akku_netto_wh=1.5)
+
+
+def test_fahrzeug_ohne_spalte_eco_coach(db):
+    """Änderung Z: Der Eco-Coach-Schalter am Fahrzeug entfällt."""
+    spalten = {z[1] for z in db.execute("PRAGMA table_info(fahrzeug)")}
+    assert "eco_coach" not in spalten
+    with pytest.raises(sqlite3.OperationalError):
+        einfuegen(db, "fahrzeug", eco_coach=0)
+
+
+def test_neue_ladungsspalten_folgen_auf_wh_abgerechnet(db):
+    namen = [z[1] for z in db.execute("PRAGMA table_info(ladung)")]
+    position = namen.index("wh_abgerechnet")
+    assert namen[position + 1 : position + 4] == [
+        "wh_soc",
+        "akku_netto_wh",
+        "energie_quelle",
+    ]
 
 
 def _integrationsladung(**abweichungen):
