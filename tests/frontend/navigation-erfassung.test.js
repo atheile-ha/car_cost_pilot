@@ -5,13 +5,14 @@ import { ansichtOeffnen, schreibt, TANKEN, TANKUNGEN } from "./hilfen-erfassung.
 
 afterEach(aufraeumen);
 
-const TITEL = ["Tanken", "Tankungen", "Fahrzeuge", "Verwaltung"];
+const TITEL = ["Tanken", "Tankungen", "Kosten", "Offene Posten", "Fahrzeuge", "Verwaltung"];
 
+// C1: Kosten mit erfassen oder finanzdetails, Offene Posten nur mit beiden Rechten.
 const MATRIX = [
-  ["admin", ["Tanken", "Tankungen", "Fahrzeuge", "Verwaltung"]],
-  ["erfassen", ["Tanken", "Tankungen", "Fahrzeuge"]],
-  ["finanz", ["Tankungen", "Fahrzeuge"]],
-  ["beides", ["Tanken", "Tankungen", "Fahrzeuge"]],
+  ["admin", ["Tanken", "Tankungen", "Kosten", "Offene Posten", "Fahrzeuge", "Verwaltung"]],
+  ["erfassen", ["Tanken", "Tankungen", "Kosten", "Fahrzeuge"]],
+  ["finanz", ["Tankungen", "Kosten", "Fahrzeuge"]],
+  ["beides", ["Tanken", "Tankungen", "Kosten", "Offene Posten", "Fahrzeuge"]],
   ["verwalten", ["Verwaltung"]],
   ["ohne", []],
 ];
@@ -27,10 +28,38 @@ describe("Navigation nach Rechten", () => {
     expect(gefunden.map((t) => TITEL.find((x) => t.includes(x)))).toEqual(erwartet);
   });
 
-  it("zeigt keine Einträge für Kosten oder Offene Posten", async () => {
-    const { el } = await ansichtOeffnen("/car_cost_pilot/fahrzeuge", { rechte: RECHTE.admin });
-    const alle = titel(el).join(" | ");
-    expect(alle).not.toMatch(/Kosten|Offene/);
+  it.each([
+    ["kosten", "Kosten"],
+    ["offen", "Offene Posten"],
+  ])("die Adresse %s öffnet die Ansicht und markiert den Eintrag", async (kennung, titelText) => {
+    const { el } = await ansichtOeffnen(`/car_cost_pilot/${kennung}`, { rechte: RECHTE.beides });
+    await ruhe(6);
+    const aktiv = navLinks(el).filter((a) => a.getAttribute("aria-current") === "page");
+    expect(aktiv).toHaveLength(1);
+    expect(aktiv[0].textContent).toContain(titelText);
+  });
+});
+
+describe("Kosten und Offene Posten: Direktaufruf ohne Recht", () => {
+  it.each([
+    ["offen", "erfassen"],
+    ["offen", "finanz"],
+    ["kosten", "verwalten"],
+  ])("%s mit Rechten %s fällt zurück, lädt nichts und schreibt nichts", async (kennung, rechte) => {
+    const { el, aufrufe } = await ansichtOeffnen(`/car_cost_pilot/${kennung}`, { rechte: RECHTE[rechte] });
+    await ruhe(8);
+    const aktiv = navLinks(el).filter((a) => a.getAttribute("aria-current") === "page");
+    expect(aktiv.map((a) => a.textContent)).not.toEqual(expect.arrayContaining([expect.stringContaining("Offene Posten")]));
+    expect(aufrufeVon(aufrufe, "kostenposten")).toEqual([]);
+    expect(schreibt(aufrufe)).toEqual([]);
+  });
+
+  it.each(["kosten", "offen"])("%s ohne Rechte zeigt nur den Hinweis ohne Navigation", async (kennung) => {
+    const { el, aufrufe } = await ansichtOeffnen(`/car_cost_pilot/${kennung}`, { rechte: RECHTE.ohne });
+    await ruhe(6);
+    expect(navLinks(el)).toEqual([]);
+    expect(text(el)).toContain("Kein Zugriff");
+    expect(aufrufeVon(aufrufe, "kostenposten")).toEqual([]);
   });
 });
 
@@ -60,7 +89,7 @@ describe("Startansicht", () => {
 });
 
 describe("Eigenschaften der Ansichten", () => {
-  it.each([TANKEN, TANKUNGEN])("%s erhält rechte, benutzer und zeitzone, nie hass", async (route) => {
+  it.each([TANKEN, TANKUNGEN, "/car_cost_pilot/kosten", "/car_cost_pilot/offen"])("%s erhält rechte, benutzer und zeitzone, nie hass", async (route) => {
     const { el } = await ansichtOeffnen(route, { rechte: RECHTE.beides });
     await ruhe(4);
     const ansichten = alleElemente(el).filter((e) => e.localName.startsWith("ccp-") && "rechte" in e);

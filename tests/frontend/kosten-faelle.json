@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Wartung mit zwei Positionen",
+    "eingabe": {
+      "kategorie": "wartung",
+      "art": "Ausgabe",
+      "bezeichnung": "Inspektion Beispiel",
+      "km": "54321",
+      "positionen": [
+        { "bezeichnung": "Material", "betrag": "100,00" },
+        { "bezeichnung": "Arbeit", "betrag": "150,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "wartung",
+      "bezeichnung": "Inspektion Beispiel",
+      "km": 54321,
+      "betrag_cent": 25000,
+      "positionen": [
+        { "bezeichnung": "Material", "betrag_cent": 10000 },
+        { "bezeichnung": "Arbeit", "betrag_cent": 15000 }
+      ]
+    }
+  },
+  {
+    "name": "Rabatt als negative Position",
+    "eingabe": {
+      "kategorie": "pflege",
+      "art": "Ausgabe",
+      "bezeichnung": "Aufbereitung Beispiel",
+      "positionen": [
+        { "bezeichnung": "Politur", "betrag": "120,00" },
+        { "bezeichnung": "Rabatt", "betrag": "-20,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "pflege",
+      "bezeichnung": "Aufbereitung Beispiel",
+      "betrag_cent": 10000,
+      "positionen": [
+        { "bezeichnung": "Politur", "betrag_cent": 12000 },
+        { "bezeichnung": "Rabatt", "betrag_cent": -2000 }
+      ]
+    }
+  },
+  {
+    "name": "Erstattung mit zwei Positionen wird negativ gespeichert",
+    "eingabe": {
+      "kategorie": "einnahme",
+      "art": "Erstattung/Einnahme",
+      "bezeichnung": "Gutschrift Beispiel",
+      "positionen": [
+        { "bezeichnung": "Gutschrift A", "betrag": "15,00" },
+        { "bezeichnung": "Gutschrift B", "betrag": "5,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "einnahme",
+      "bezeichnung": "Gutschrift Beispiel",
+      "betrag_cent": -2000,
+      "positionen": [
+        { "bezeichnung": "Gutschrift A", "betrag_cent": -1500 },
+        { "bezeichnung": "Gutschrift B", "betrag_cent": -500 }
+      ]
+    }
+  },
+  {
+    "name": "Art gilt für alle Positionen, auch für eine negative Eingabe",
+    "eingabe": {
+      "kategorie": "einnahme_energie",
+      "art": "Erstattung/Einnahme",
+      "bezeichnung": "Erstattung Strom Beispiel",
+      "positionen": [
+        { "bezeichnung": "Strom", "betrag": "20,00" },
+        { "bezeichnung": "Abzug", "betrag": "-5,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "einnahme_energie",
+      "bezeichnung": "Erstattung Strom Beispiel",
+      "betrag_cent": -1500,
+      "positionen": [
+        { "bezeichnung": "Strom", "betrag_cent": -2000 },
+        { "bezeichnung": "Abzug", "betrag_cent": 500 }
+      ]
+    }
+  },
+  {
+    "name": "Position mit Betrag 0",
+    "eingabe": {
+      "kategorie": "sonstiges",
+      "art": "Ausgabe",
+      "bezeichnung": "Kulanz Beispiel",
+      "positionen": [
+        { "bezeichnung": "Kulanz", "betrag": "0" },
+        { "bezeichnung": "Teil", "betrag": "40,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "sonstiges",
+      "bezeichnung": "Kulanz Beispiel",
+      "betrag_cent": 4000,
+      "positionen": [
+        { "bezeichnung": "Kulanz", "betrag_cent": 0 },
+        { "bezeichnung": "Teil", "betrag_cent": 4000 }
+      ]
+    }
+  },
+  {
+    "name": "Gesamtsumme 0 gilt als Ausgabe",
+    "eingabe": {
+      "kategorie": "sonstiges",
+      "art": "Ausgabe",
+      "bezeichnung": "Ausgleich Beispiel",
+      "positionen": [
+        { "bezeichnung": "Teil", "betrag": "10,00" },
+        { "bezeichnung": "Rabatt", "betrag": "-10,00" }
+      ]
+    },
+    "werte": {
+      "kategorie": "sonstiges",
+      "bezeichnung": "Ausgleich Beispiel",
+      "betrag_cent": 0,
+      "positionen": [
+        { "bezeichnung": "Teil", "betrag_cent": 1000 },
+        { "bezeichnung": "Rabatt", "betrag_cent": -1000 }
+      ]
+    }
+  }
+]
