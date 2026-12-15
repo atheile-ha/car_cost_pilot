@@ -195,6 +195,16 @@ def _datensatz(
         vorhanden = zugriff.lesen(v, tabelle, eintrag_id, mit_geloeschten=True)
     except NichtGefunden:
         zugriff.anlegen(v, tabelle, zeile, kontext)
+        if (
+            tabelle == "kostenposten"
+            and zeile.get("status") == "offen"
+            and zeile.get("regel_id") is not None
+        ):
+            # Offene Posten aus Regeln haben keinen Erfasser (Rechteprüfung).
+            v.execute(
+                "UPDATE kostenposten SET erstellt_von = NULL WHERE id = ?",
+                (eintrag_id,),
+            )
         return "neu"
     if vorhanden["geloescht_am"] is not None:
         return "konflikt"

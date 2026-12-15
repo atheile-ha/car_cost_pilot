@@ -2,8 +2,9 @@
 # Spielt den synthetischen Demodatensatz in eine Testinstanz ein: hochladen,
 # Prüfbericht ansehen, nach Rückfrage ausführen.
 #
-# Aufruf:  bash dev/demodaten-einspielen.sh [Datei]
+# Aufruf:  bash dev/demodaten-einspielen.sh [--ja] [Datei]
 #          Standard: demodaten/demodaten.json
+#          --ja: ohne Rückfrage einspielen (sonst Terminal nötig, Frist 60 Sekunden)
 # Token:   Umgebungsvariable HA_TOKEN oder Datei ~/ha-test/token (Admin)
 # Adresse: Umgebungsvariable HA_URL, sonst http://localhost:8123; nur der eigene
 #          Rechner (localhost, 127.0.0.1, [::1]), damit der Token ihn nie verlässt.
@@ -19,12 +20,20 @@ abbruch() {
     exit 1
 }
 
-if [ $# -gt 1 ]; then
-    abbruch "Aufruf: bash dev/demodaten-einspielen.sh [Datei]"
-fi
-if [ $# -eq 1 ]; then
-    DATEI="$1"
-else
+AUFRUF="Aufruf: bash dev/demodaten-einspielen.sh [--ja] [Datei]"
+JA=0
+DATEI=""
+for ARGUMENT in "$@"; do
+    case "$ARGUMENT" in
+    --ja) JA=1 ;;
+    -*) abbruch "$AUFRUF" ;;
+    *)
+        [ -z "$DATEI" ] || abbruch "$AUFRUF"
+        DATEI="$ARGUMENT"
+        ;;
+    esac
+done
+if [ -z "$DATEI" ]; then
     DATEI="$(cd "$(dirname "$0")/.." && pwd)/demodaten/demodaten.json"
 fi
 
@@ -41,6 +50,10 @@ if [ -z "$TOKEN" ] && [ -f "$TOKENDATEI" ]; then
 fi
 [ -n "$TOKEN" ] || abbruch "Kein Token: HA_TOKEN setzen oder $TOKENDATEI anlegen."
 
+if [ "$JA" != "1" ] && [ ! -t 0 ]; then
+    abbruch "Keine Eingabe möglich. Im Ubuntu-Terminal starten oder --ja verwenden."
+fi
+
 ANTWORT="$(mktemp)"
 trap 'rm -f "$ANTWORT"' EXIT
 
@@ -50,9 +63,15 @@ senden() {
     local pfad="$1"
     shift
     local status
+    local ende=0
     status="$(printf 'Authorization: Bearer %s\n' "$TOKEN" |
-        curl -q -sS --noproxy '*' -X POST -H @- -o "$ANTWORT" -w '%{http_code}' "$@" "$ADRESSE/$pfad")" ||
+        curl -q -sS --connect-timeout 5 --max-time 60 --noproxy '*' -X POST -H @- -o "$ANTWORT" -w '%{http_code}' "$@" "$ADRESSE/$pfad")" ||
+        ende=$?
+    if [ "$ende" = "28" ]; then
+        abbruch "Keine Antwort von $ADRESSE innerhalb von 60 Sekunden."
+    elif [ "$ende" != "0" ]; then
         abbruch "Keine Verbindung zu $ADRESSE."
+    fi
     if [ "$status" != "200" ]; then
         cat "$ANTWORT" >&2
         echo >&2
@@ -90,10 +109,13 @@ if [ "$NEU" = "0" ]; then
     exit 0
 fi
 
-read -r -p "$NEU neue Zeilen einspielen? (j/n) " WAHL
-if [ "$WAHL" != "j" ]; then
-    echo "Nichts eingespielt."
-    exit 0
+if [ "$JA" != "1" ]; then
+    WAHL=""
+    read -r -t 60 -p "$NEU neue Zeilen einspielen? (j/n) " WAHL || true
+    if [ "$WAHL" != "j" ]; then
+        echo "Nichts eingespielt."
+        exit 0
+    fi
 fi
 
 senden "api/services/car_cost_pilot/import_ausfuehren?return_response" \

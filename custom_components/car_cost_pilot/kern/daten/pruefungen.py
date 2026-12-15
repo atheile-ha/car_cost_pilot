@@ -147,8 +147,26 @@ def _energiequelle(wert: Any) -> bool:
     )
 
 
-def _objekt(wert: Any) -> bool:
-    return isinstance(wert, dict)
+_KOSTENFELDER = ("unterart", "km", "durchgefuehrt_von", "material", "bemerkung")
+_PROFILFELDER = {
+    "tankung": frozenset({"anzeige_verbrauch", "kraftstoffsorte", "tags", "kommentar"}),
+    "kostenposten": frozenset(_KOSTENFELDER),
+    "wartung": frozenset(_KOSTENFELDER),
+}
+
+
+def _pflichtfelder(wert: Any) -> bool:
+    """Je Schlüssel eine Liste eindeutiger, erlaubter Feldnamen."""
+    return (
+        isinstance(wert, dict)
+        and wert.keys() <= _PROFILFELDER.keys()
+        and all(
+            isinstance(felder, list)
+            and all(isinstance(f, str) and f in _PROFILFELDER[k] for f in felder)
+            and len(set(felder)) == len(felder)
+            for k, felder in wert.items()
+        )
+    )
 
 
 _WAEHRUNG = _muster("[A-Z]{3}")
@@ -188,7 +206,6 @@ def auswahlliste(schluessel: str, wert: Any) -> None:
 _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("fahrzeug", "quelle_kraftstoff"): _energiequelle,
     ("fahrzeug", "quelle_strom"): _energiequelle,
-    ("fahrzeug", "pflichtfelder"): _objekt,
     ("staffel", "stufen"): _stufen,
     ("besitz", "zinssatz"): _dezimal,
     ("besitz", "satz_mehr_eur_km"): _dezimal,
@@ -348,6 +365,12 @@ def pruefen(
     Beim Ändern enthält `neue_verweise` nur die geänderten Angaben: Ein
     bestehender Verweis auf einen Eintrag im Papierkorb bleibt erlaubt.
     """
+    if (
+        tabelle == "fahrzeug"
+        and "pflichtfelder" in werte
+        and not _pflichtfelder(werte["pflichtfelder"])
+    ):
+        raise _ungueltig("pflichtfelder")
     for spalte, wert in werte.items():
         regel = _REGELN.get((tabelle, spalte))
         if regel is not None and wert is not None and not regel(wert):
