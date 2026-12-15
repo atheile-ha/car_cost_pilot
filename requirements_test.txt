@@ -1,7 +1,11 @@
 # Feste Versionen für die automatischen Tests (Test-venv und CI).
-# Das Testpaket bringt Home Assistant 2026.10.4 sowie pytest und pytest-cov in festen Versionen mit.
-# Eine Version für Home Assistant 2026.12.x ist noch nicht veröffentlicht (geprüft am 13.12.2026).
+# `pytest-homeassistant` ist das offizielle Testpaket von Home Assistant (ab 2026.11, gleiche
+# Versionsnummer wie Home Assistant). Es ersetzt `pytest-homeassistant-custom-component`, das nach
+# 2026.10.4 nicht weitergeführt wird; nie beide zusammen installieren.
+# Beide Versionen immer gemeinsam anheben, passend zum produktiven Home Assistant.
 # Installiert wird nur aus requirements_test.lock; nach Änderungen hier die Lock-Datei neu erzeugen.
-pytest-homeassistant-custom-component==0.13.375
+pytest-homeassistant==2026.12.2
+homeassistant==2026.12.2
+pytest-cov==7.1.0
 ruff==0.17.5
 mutmut==3.10.0
