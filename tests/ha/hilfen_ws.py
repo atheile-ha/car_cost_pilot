@@ -14,7 +14,7 @@ import uuid
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
-from pytest_homeassistant_custom_component.common import CLIENT_ID
+from pytest_homeassistant.common import CLIENT_ID
 
 from custom_components.car_cost_pilot.kern.daten import papierkorb, zugriff
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank

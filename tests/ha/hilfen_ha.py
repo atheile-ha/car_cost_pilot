@@ -11,7 +11,7 @@ from pathlib import Path
 
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.json import json_dumps
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank

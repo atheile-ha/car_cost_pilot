@@ -63,15 +63,36 @@ def test_mutmut_mutiert_den_rechenkern():
 
 def test_testwerkzeuge_fest_versioniert():
     anforderungen = _anforderungen()
-    for paket in ("pytest-homeassistant-custom-component", "ruff", "mutmut"):
+    for paket in ("pytest-homeassistant", "ruff", "mutmut"):
         assert paket in anforderungen
 
 
-@pytest.mark.parametrize(
-    "paket", ["pytest-homeassistant-custom-component", "ruff", "mutmut"]
-)
+@pytest.mark.parametrize("paket", ["pytest-homeassistant", "ruff", "mutmut"])
 def test_installierte_version_entspricht_der_festlegung(paket):
     assert importlib.metadata.version(paket) == _anforderungen()[paket]
+
+
+def test_testpaket_home_assistant_und_hacs_haben_dieselbe_version():
+    """AP7a Teil A (J9): Testpaket, Home Assistant und Mindestversion werden gemeinsam angehoben."""
+    hacs = json.loads((WURZEL / "hacs.json").read_text(encoding="utf-8"))
+    testpaket = importlib.metadata.version("pytest-homeassistant")
+    assert testpaket == _anforderungen()["pytest-homeassistant"]
+    assert importlib.metadata.version("homeassistant") == testpaket
+    assert hacs["homeassistant"] == testpaket
+
+
+def test_testpaket_in_der_sperrdatei_entspricht_der_festlegung():
+    sperre = (WURZEL / "requirements_test.lock").read_text(encoding="utf-8")
+    soll = _anforderungen()["pytest-homeassistant"]
+    assert re.search(
+        rf"^pytest-homeassistant=={re.escape(soll)} ", sperre, re.MULTILINE
+    )
+
+
+def test_altes_testpaket_ist_nicht_installiert():
+    with pytest.raises(importlib.metadata.PackageNotFoundError):
+        importlib.metadata.version("pytest-homeassistant-custom-component")
+    assert "pytest-homeassistant-custom-component" not in _anforderungen()
 
 
 @pytest.mark.parametrize("paket", ["pytest", "pytest-cov", "homeassistant"])

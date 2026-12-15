@@ -14,7 +14,7 @@ ein CI-Lauf die Ursache eingrenzt: Reihenfolge der Clients, Grunddaten ja/nein, 
 des HTTP-Clients, Befehl mit und ohne Datenbankzugriff, Einrichtung von
 `websocket_api` nach dem Start des HTTP-Servers, Abruf des signierten Links.
 Ursache (nachgestellt mit `-p no:homeassistant -p
-pytest_homeassistant_custom_component.plugins`): zwei Plugins liefern die Fixture
+pytest_homeassistant.plugins`): zwei Plugins liefern die Fixture
 `aiohttp_client`, und die Ladereihenfolge der Plugins war in der CI umgekehrt. Behoben
 durch die Fixture in `conftest.py`.
 Sollwerte: AP05 Teil B (Befehle, Antwort von `export_vorbereiten`) und Teil C
@@ -119,14 +119,14 @@ async def test_fehler_005_websocket_zuerst_dann_http_client(
 def test_fehler_005_aiohttp_client_unabhaengig_von_der_ladereihenfolge():
     """Ursache des Fehlers: zwei Plugins liefern `aiohttp_client`; es gilt die aus dem Testordner.
 
-    `pytest-aiohttp` und `pytest-homeassistant-custom-component` definieren beide
+    `pytest-aiohttp` und `pytest-homeassistant` definieren beide
     `aiohttp_client`. Ohne Fixture im Testordner gewinnt das später geladene Plugin;
     die Reihenfolge ist je Installation verschieden. Nur die Fassung von Home Assistant
     lässt nach dem Start des Testservers noch Ansichten zu (sonst "Cannot register a
     resource into frozen router"). Die Fixture im Testordner ist die der Fassung von
     Home Assistant; geprüft ohne nicht öffentliche pytest-Schnittstelle.
     """
-    from pytest_homeassistant_custom_component import plugins
+    from pytest_homeassistant import plugins
 
     from . import conftest
 

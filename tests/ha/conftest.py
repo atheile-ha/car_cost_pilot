@@ -3,11 +3,11 @@
 from pathlib import Path
 
 import pytest
-from pytest_homeassistant_custom_component import plugins
+from pytest_homeassistant import plugins
 
 import custom_components
 
-# Fehler 005: Die Pakete `pytest-aiohttp` und `pytest-homeassistant-custom-component`
+# Fehler 005: Die Pakete `pytest-aiohttp` und `pytest-homeassistant`
 # liefern beide eine Fixture `aiohttp_client`. Welche gilt, hängt von der Reihenfolge ab,
 # in der pytest die Plugins lädt (Reihenfolge der Einträge im Paketverzeichnis, je
 # Installation verschieden). Nur die Fassung von Home Assistant erlaubt es, nach dem
@@ -22,12 +22,6 @@ aiohttp_client = plugins.aiohttp_client
 # Integration aus dem Repository findet.
 EIGENE_INTEGRATIONEN = str(Path(__file__).resolve().parents[2] / "custom_components")
 custom_components.__path__[:0] = [EIGENE_INTEGRATIONEN]
-
-
-@pytest.fixture(autouse=True)
-def eigene_integrationen_zulassen(enable_custom_integrations):
-    """Integrationen unter custom_components in der Testumgebung laden lassen."""
-    return enable_custom_integrations
 
 
 @pytest.fixture(autouse=True)
