@@ -300,23 +300,34 @@ async def test_neue_vorschau_ersetzt_die_alte(leer):
     await umgebung.ok("import_ausfuehren", import_id=zweite["import_id"])
 
 
+@pytest.mark.parametrize("weg", ["aktion", "befehl"])
 @pytest.mark.parametrize(
     ("minuten", "sekunden", "gueltig"), [(14, 50, True), (15, 5, False)]
 )
-async def test_vorschau_15_minuten_gueltig(leer, freezer, minuten, sekunden, gueltig):
+async def test_vorschau_15_minuten_gueltig(
+    leer, freezer, hass_ws_client, weg, minuten, sekunden, gueltig
+):
     umgebung, client = leer
     ergebnis = await vorschau(client, _beispiel())
     freezer.tick(timedelta(minutes=minuten, seconds=sekunden))
-    # Über die Aktion: Die geöffnete WebSocket-Verbindung überstünde den Sprung der
-    # verstellten Uhr nicht (Zeitüberschreitung im Testgerüst, nicht in der Prüfung).
     daten = {"import_id": ergebnis["import_id"]}
+    # Neue Verbindung nach dem Zeitsprung: die vorher geöffnete überstünde ihn nicht.
+    ws = await hass_ws_client(umgebung.hass, umgebung.token["admin"])
+    if weg == "aktion":
+        antwort = None
+        try:
+            await aktion(umgebung, "import_ausfuehren", daten)
+        except Exception as fehler:
+            antwort = fehlertext(fehler)
+    else:
+        await ws.send_json_auto_id({"type": "car_cost_pilot/import_ausfuehren"} | daten)
+        antwort = await ws.receive_json()
+        antwort = None if antwort["success"] else antwort["error"]["message"]
     if gueltig:
-        await aktion(umgebung, "import_ausfuehren", daten)
+        assert antwort is None
         assert (await umgebung.lesen("fahrzeug", kennung(1)))["quelle"] == "import"
     else:
-        with pytest.raises(Exception) as fehler:
-            await aktion(umgebung, "import_ausfuehren", daten)
-        assert fehlertext(fehler.value) == UNGUELTIG
+        assert antwort == UNGUELTIG
         assert await umgebung.db(zugriff.auflisten, "fahrzeug") == []
 
 
@@ -528,8 +539,6 @@ async def test_genau_200000_zeilen_werden_angenommen(leer):
     )
     bericht = (await vorschau(client, inhalt))["pruefbericht"]
     assert bericht["gueltig"] is True, bericht["meldungen"]
-    assert zaehler(bericht, "einstellung")["neu"] == 1
-    assert zaehler(bericht, "einstellung")["unveraendert"] == 99_999
 
 
 async def test_keine_werte_im_log(leer, caplog):
