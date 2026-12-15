@@ -63,11 +63,13 @@ def test_mutmut_mutiert_den_rechenkern():
 
 def test_testwerkzeuge_fest_versioniert():
     anforderungen = _anforderungen()
-    for paket in ("pytest-homeassistant", "ruff", "mutmut"):
+    for paket in ("pytest-homeassistant", "pytest-timeout", "ruff", "mutmut"):
         assert paket in anforderungen
 
 
-@pytest.mark.parametrize("paket", ["pytest-homeassistant", "ruff", "mutmut"])
+@pytest.mark.parametrize(
+    "paket", ["pytest-homeassistant", "pytest-timeout", "ruff", "mutmut"]
+)
 def test_installierte_version_entspricht_der_festlegung(paket):
     assert importlib.metadata.version(paket) == _anforderungen()[paket]
 

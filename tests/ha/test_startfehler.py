@@ -88,6 +88,10 @@ def _fehler_beim_oeffnen(monkeypatch, klasse, aufrufe=None):
 async def test_startfehler_reparaturhinweis_und_zustand(
     hass, auffaelliger_ordner, monkeypatch, caplog, klasse, kennung, schwere, behebbar
 ):
+    # HA schreibt auf DEBUG den Konfigpfad beim Speichern seiner eigenen Daten;
+    # diesen Speicher ausblenden, den Gesamtlog sonst weiter prüfen.
+    # Reihenfolge ist wichtig: set_level(DEBUG) auf Wurzel zuletzt.
+    caplog.set_level(logging.INFO, logger="homeassistant.helpers.storage")
     caplog.set_level(logging.DEBUG)
     _fehler_beim_oeffnen(monkeypatch, klasse)
     eintrag = eintrag_anlegen(hass)

@@ -37,7 +37,9 @@ async def test_fix_006_admin_sieht_demofahrzeuge_mit_kaufpreis(instanz):
     assert {e["besitz"]["kaufpreis_cent"] for e in eintraege} == {2150000, 1380000}
 
 
-@pytest.mark.parametrize(("profil", "mit_preis"), [("erfassen", False), ("beide", True)])
+@pytest.mark.parametrize(
+    ("profil", "mit_preis"), [("erfassen", False), ("beide", True)]
+)
 async def test_fix_006_benutzer_mit_rechten_sehen_fahrzeuge(instanz, profil, mit_preis):
     await instanz.db(
         zugriff.berechtigung_setzen,
