@@ -31,6 +31,7 @@ from .hilfen_ha import db_pfad, gesamter_logtext, kontext
 from .hilfen_ws import (
     BESITZ,
     PROFILE,
+    TEXTE,
     Umgebung,
     anlegen,
     benutzer_anlegen,
@@ -790,11 +791,10 @@ async def test_n1_einstellung_unbekannt_oder_ungueltig(leer, fall):
     inhalt = _beispiel()
     inhalt["tabellen"]["einstellung"] = [EINSTELLUNG_ABGELEHNT[fall]]
     koerper = await _abgelehnt(umgebung, client, inhalt)
-    if koerper and "pruefbericht" in koerper:
-        bericht = koerper["pruefbericht"]
-        assert zaehler(bericht, "einstellung")["fehler"] == 1
-        assert any(m["tabelle"] == "einstellung" for m in bericht["meldungen"])
-        assert WERT not in json.dumps(bericht)
+    bericht = koerper["pruefbericht"]
+    assert zaehler(bericht, "einstellung")["fehler"] == 1
+    assert any(m["tabelle"] == "einstellung" for m in bericht["meldungen"])
+    assert WERT not in json.dumps(bericht)
 
 
 async def test_n1_unbekannter_schluessel_wird_nicht_geschrieben(leer):
@@ -894,3 +894,61 @@ async def test_keine_nicht_endlichen_zahlen(leer, konstante):
     inhalt = json.dumps(_beispiel()).encode().replace(b"10500", konstante)
     assert konstante in inhalt
     await _abgelehnt(umgebung, client, inhalt)
+
+
+# ------------------------------------------------- Aktion: Fehlerfälle (Pflicht 4, 9)
+@pytest.mark.parametrize(
+    "daten",
+    [{}, {"import_id": 5}, {"import_id": "x", "weiter": WERT}],
+    ids=["ohne_import_id", "kein_text", "unbekannter_schluessel"],
+)
+async def test_aktion_ungueltige_eingabe(leer, daten):
+    umgebung, _ = leer
+    vorher = await umgebung.dump()
+    with pytest.raises(Exception) as fehler:
+        await aktion(umgebung, "import_ausfuehren", daten)
+    assert WERT not in fehlertext(fehler.value)
+    assert await umgebung.dump() == vorher
+
+
+async def test_aktion_konflikt_nach_der_vorschau(leer):
+    umgebung, client = leer
+    ergebnis = await vorschau(client, _beispiel())
+    await umgebung.db(
+        anlegen, "fahrzeug", fahrzeugzeile(1, id=kennung(50), name="Anderer"), None
+    )
+    await umgebung.db(
+        anlegen,
+        "tankung",
+        {"id": kennung(3)} | tankung(kennung(50), "2025-02-10", 1),
+        None,
+    )
+    vorher = await umgebung.dump()
+    with pytest.raises(Exception) as fehler:
+        await aktion(
+            umgebung, "import_ausfuehren", {"import_id": ergebnis["import_id"]}
+        )
+    assert fehlertext(fehler.value)
+    assert await umgebung.dump() == vorher
+
+
+async def test_aktion_interner_fehler_ohne_interna(leer, monkeypatch, caplog):
+    umgebung, client = leer
+    ergebnis = await vorschau(client, _beispiel())
+    vorher = await umgebung.dump()
+
+    def abbruch(*args, **kwargs):
+        raise RuntimeError(WERT)
+
+    caplog.set_level(logging.DEBUG, logger="custom_components.car_cost_pilot")
+    with monkeypatch.context() as m:
+        m.setattr(protokoll, "eintragen", abbruch)
+        with pytest.raises(Exception) as fehler:
+            await aktion(
+                umgebung, "import_ausfuehren", {"import_id": ergebnis["import_id"]}
+            )
+    assert fehlertext(fehler.value) == TEXTE["unknown_error"]
+    assert WERT not in fehlertext(fehler.value)
+    assert WERT not in gesamter_logtext(caplog)
+    assert "RuntimeError" in gesamter_logtext(caplog)
+    assert await umgebung.dump() == vorher
