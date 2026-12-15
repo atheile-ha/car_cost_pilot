@@ -305,6 +305,42 @@ def test_n5_ausfuehren_ohne_proxy(skriptlauf):
         assert _hat_noproxy(zeilen), zeilen
 
 
+# AP6 B2.3: `~/.curlrc` darf nicht gelesen werden; `-q` muss das erste Argument sein.
+@pytest.mark.parametrize(
+    ("zeilen", "erwartet"),
+    [
+        (["-q", "-sS"], True),
+        (["-sS", "-q"], False),
+        (["-sS"], False),
+        ([], False),
+        (["-qs"], False),
+    ],
+)
+def test_b23_hilfe_erkennt_q_als_erstes_argument(zeilen, erwartet):
+    assert _q_zuerst(zeilen) is erwartet
+
+
+def _q_zuerst(zeilen: list[str]) -> bool:
+    return bool(zeilen) and zeilen[0] == "-q"
+
+
+def test_b23_hochladen_mit_q_als_erstem_argument(skriptlauf):
+    ergebnis, aufrufe = skriptlauf()
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    liste = _curl_aufrufe(aufrufe)
+    assert len(liste) == 1
+    assert _q_zuerst(liste[0]), liste[0]
+
+
+def test_b23_ausfuehren_mit_q_als_erstem_argument(skriptlauf):
+    ergebnis, aufrufe = skriptlauf(neu=3, eingabe="j\n")
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    liste = _curl_aufrufe(aufrufe)
+    assert len(liste) == 2
+    for zeilen in liste:
+        assert _q_zuerst(zeilen), zeilen
+
+
 # ------------------------------------------------------------ Manifest, Schichtung
 def test_manifest():
     manifest = json.loads((INTEGRATION / "manifest.json").read_text(encoding="utf-8"))

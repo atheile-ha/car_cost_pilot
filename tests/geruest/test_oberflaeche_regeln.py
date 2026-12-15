@@ -1,0 +1,230 @@
+"""AP6 Teil C: Sicherheitsregeln und Aufbau der Dateien unter `frontend/` (Pflichtprüfung 5)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+WURZEL = Path(__file__).resolve().parents[2]
+FRONTEND = WURZEL / "custom_components" / "car_cost_pilot" / "frontend"
+ERWARTET = {
+    "panel.js",
+    "api.js",
+    "bruecke.js",
+    "ansichten.js",
+    "format.js",
+    "texte.js",
+    "stile.js",
+    "ansichten/fahrzeuge.js",
+    "ansichten/verwaltung.js",
+    "ansichten/kein-zugriff.js",
+}
+DATEIEN = sorted(
+    p for p in FRONTEND.rglob("*.js") if "vendor" not in p.relative_to(FRONTEND).parts
+)
+
+VERBOTEN_WOERTER = (
+    "innerHTML",
+    "outerHTML",
+    "insertAdjacentHTML",
+    "unsafeHTML",
+    "unsafeSVG",
+    "unsafeStatic",
+    "unsafeCSS",
+    "eval",
+    "fetch",
+    "XMLHttpRequest",
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "console",
+)
+VERBOTEN_MUSTER = {
+    **{wort: re.compile(rf"\b{wort}\b") for wort in VERBOTEN_WOERTER},
+    "document.write": re.compile(r"\bdocument\s*\.\s*write\s*(ln)?\b"),
+    "document.cookie": re.compile(r"\bdocument\s*\.\s*cookie\b"),
+    "new Function": re.compile(r"\bnew\s+Function\b"),
+}
+NUR_IN = {
+    "callWS": ("api.js", re.compile(r"\bcallWS\b")),
+    "window": ("bruecke.js", re.compile(r"\bwindow\b")),
+    "history": ("bruecke.js", re.compile(r"\bhistory\b")),
+    "location-changed": ("bruecke.js", re.compile(r"location-changed")),
+    "hass-toggle-menu": ("bruecke.js", re.compile(r"hass-toggle-menu")),
+}
+
+
+def zerlegen(quelle: str) -> tuple[str, list[str]]:
+    """Code ohne Kommentare und die Inhalte aller Zeichenketten."""
+    code: list[str] = []
+    zeichenketten: list[str] = []
+    i, n = 0, len(quelle)
+    while i < n:
+        zeichen = quelle[i]
+        if quelle.startswith("//", i):
+            i = quelle.find("\n", i)
+            i = n if i < 0 else i
+        elif quelle.startswith("/*", i):
+            ende = quelle.find("*/", i + 2)
+            i = n if ende < 0 else ende + 2
+        elif zeichen in "'\"`":
+            j = i + 1
+            while j < n and quelle[j] != zeichen:
+                j += 2 if quelle[j] == "\\" else 1
+            zeichenketten.append(quelle[i + 1 : j])
+            code.append(zeichen + zeichen)
+            i = j + 1
+        else:
+            code.append(zeichen)
+            i += 1
+    return "".join(code), zeichenketten
+
+
+def verstoesse(name: str, quelle: str) -> list[str]:
+    """Verstöße gegen die Sicherheitsregeln einer Datei."""
+    code, zeichenketten = zerlegen(quelle)
+    alles = code + "\n" + "\n".join(zeichenketten)
+    gefunden = [
+        regel for regel, muster in VERBOTEN_MUSTER.items() if muster.search(alles)
+    ]
+    gefunden += [
+        f"absolute Adresse: {text[:40]}"
+        for text in zeichenketten
+        if re.match(r"\s*(http:|https:|//)", text)
+    ]
+    for regel, (erlaubt, muster) in NUR_IN.items():
+        if name != erlaubt and muster.search(alles):
+            gefunden.append(f"{regel} nur in {erlaubt}")
+    return gefunden
+
+
+# ---------------------------------------------------------------- Dateibestand
+def test_alle_erwarteten_dateien_vorhanden():
+    vorhanden = {p.relative_to(FRONTEND).as_posix() for p in DATEIEN}
+    assert ERWARTET <= vorhanden
+
+
+def test_erwartete_dateien_sind_nicht_leer():
+    for name in ERWARTET:
+        assert (FRONTEND / name).is_file(), name
+        assert (FRONTEND / name).read_text(encoding="utf-8").strip(), name
+
+
+@pytest.mark.parametrize(
+    "pfad", DATEIEN, ids=lambda p: p.relative_to(FRONTEND).as_posix()
+)
+def test_datei_haelt_sicherheitsregeln_ein(pfad):
+    assert verstoesse(pfad.name, pfad.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    "pfad", DATEIEN, ids=lambda p: p.relative_to(FRONTEND).as_posix()
+)
+def test_importe_nur_relativ_und_lit_nur_aus_vendor(pfad):
+    quelle = pfad.read_text(encoding="utf-8")
+    code, zeichenketten = zerlegen(quelle)
+    ziele = re.findall(
+        r"""\bfrom\s*(['"])(.*?)\1|\bimport\s*\(?\s*(['"])(.*?)\3""", quelle
+    )
+    adressen = [a[1] or a[3] for a in ziele]
+    for adresse in adressen:
+        assert adresse.startswith(("./", "../")), adresse
+        if "lit" in adresse.lower():
+            assert adresse.endswith("vendor/lit/lit-all.min.js"), adresse
+    assert not re.search(r"\bimport\s*\(", code)
+
+
+def test_eigene_elemente_mit_praefix_und_schutz_vor_doppelter_anmeldung():
+    anmeldungen = 0
+    for pfad in DATEIEN:
+        code, zeichenketten = zerlegen(pfad.read_text(encoding="utf-8"))
+        quelle = pfad.read_text(encoding="utf-8")
+        for treffer in re.finditer(
+            r"customElements\.define\(\s*(['\"])([^'\"]+)\1", quelle
+        ):
+            anmeldungen += 1
+            name = treffer.group(2)
+            assert name.startswith("ccp-") or name == "car-cost-pilot-panel", name
+        if "customElements.define" in code:
+            assert "customElements.get" in code, pfad.name
+    assert anmeldungen >= 4
+
+
+def test_stile_nutzen_themavariablen_und_mindesthoehe():
+    stile = (FRONTEND / "stile.js").read_text(encoding="utf-8")
+    assert "var(--" in stile
+    assert re.search(r"min-height:\s*44px", stile)
+    alles = "\n".join(p.read_text(encoding="utf-8") for p in DATEIEN)
+    assert "handle_safe_area" not in alles
+    assert not re.search(r"<ha-|\bha-[a-z]+", alles)
+
+
+# ---------------------------------------------------------------- Selbsttest
+VERSTOESSE = {
+    "innerHTML": "el.innerHTML = x;",
+    "outerHTML": "el.outerHTML = x;",
+    "insertAdjacentHTML": "el.insertAdjacentHTML('beforeend', x);",
+    "document.write": "document.write(x);",
+    "unsafeHTML": "html`${unsafeHTML(x)}`;",
+    "unsafeSVG": "unsafeSVG(x);",
+    "unsafeStatic": "unsafeStatic(x);",
+    "unsafeCSS": "unsafeCSS(x);",
+    "eval": "eval(x);",
+    "new Function": "const f = new Function('return 1');",
+    "fetch": "fetch('/x');",
+    "XMLHttpRequest": "new XMLHttpRequest();",
+    "localStorage": "localStorage.setItem('a', 'b');",
+    "sessionStorage": "sessionStorage.getItem('a');",
+    "indexedDB": "indexedDB.open('a');",
+    "document.cookie": "const c = document.cookie;",
+    "console": "console.log(x);",
+}
+
+
+@pytest.mark.parametrize("regel", VERSTOESSE)
+def test_selbsttest_erkennt_verbotene_aufrufe(regel):
+    assert regel in verstoesse("panel.js", VERSTOESSE[regel])
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["'http://example.org/a'", '"https://example.org"', "`//cdn.example.org/x.js`"],
+)
+def test_selbsttest_erkennt_absolute_adressen(text):
+    gefunden = verstoesse("panel.js", f"const a = {text};")
+    assert any(g.startswith("absolute Adresse") for g in gefunden)
+
+
+@pytest.mark.parametrize(
+    ("name", "quelle"),
+    [
+        ("panel.js", "hass.callWS({});"),
+        ("ansichten.js", "const w = window.innerWidth;"),
+        ("panel.js", "history.pushState(null, '', '/x');"),
+        ("panel.js", "window.dispatchEvent(new Event('location-changed'));"),
+        ("panel.js", "this.dispatchEvent(new CustomEvent('hass-toggle-menu'));"),
+    ],
+)
+def test_selbsttest_erkennt_falschen_ort(name, quelle):
+    assert verstoesse(name, quelle) != []
+
+
+@pytest.mark.parametrize(
+    ("name", "quelle"),
+    [
+        ("api.js", "hass.callWS({});"),
+        ("bruecke.js", "window.history.pushState(null, '', '/x');"),
+        ("bruecke.js", "window.dispatchEvent(new CustomEvent('location-changed'));"),
+        (
+            "panel.js",
+            "// innerHTML, fetch und console sind hier verboten\nconst a = 1;",
+        ),
+        ("panel.js", "/* eval(x); http://example.org */ const a = 1;"),
+        ("panel.js", "const a = 'a / b'; const b = a / 2; // fetch"),
+        ("panel.js", "const a = 'https'; const b = `x ${1} //y`;"),
+    ],
+)
+def test_selbsttest_laesst_erlaubtes_zu(name, quelle):
+    assert verstoesse(name, quelle) == []

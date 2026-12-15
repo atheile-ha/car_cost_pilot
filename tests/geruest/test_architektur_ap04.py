@@ -36,6 +36,13 @@ ERLAUBT = (
     "homeassistant.loader",
     "homeassistant.auth.models",
 )
+# AP6 B1: Panel und Seitenleiste; nur die Datei für die Auslieferung der Oberfläche
+ERLAUBT_NUR_IN = {
+    "oberflaeche.py": (
+        "homeassistant.components.frontend",
+        "homeassistant.components.panel_custom",
+    ),
+}
 
 
 def _importe(pfad: Path) -> list[str]:
@@ -50,8 +57,9 @@ def _importe(pfad: Path) -> list[str]:
     return namen
 
 
-def _erlaubt(name: str) -> bool:
-    return any(name == e or name.startswith(e + ".") for e in ERLAUBT)
+def _erlaubt(name: str, datei: str = "") -> bool:
+    erlaubt = ERLAUBT + ERLAUBT_NUR_IN.get(datei, ())
+    return any(name == e or name.startswith(e + ".") for e in erlaubt)
 
 
 def test_neue_adaptermodule_vorhanden():
@@ -62,9 +70,28 @@ def test_neue_adaptermodule_vorhanden():
 @pytest.mark.parametrize("pfad", ADAPTER, ids=lambda p: p.name)
 def test_adapter_nur_oeffentliche_home_assistant_module(pfad):
     fremd = [
-        n for n in _importe(pfad) if n.startswith("homeassistant") and not _erlaubt(n)
+        n
+        for n in _importe(pfad)
+        if n.startswith("homeassistant") and not _erlaubt(n, pfad.name)
     ]
     assert fremd == []
+
+
+def test_oberflaeche_ist_adapter():
+    assert "oberflaeche.py" in {p.name for p in ADAPTER}
+
+
+@pytest.mark.parametrize(
+    "modul",
+    ["homeassistant.components.frontend", "homeassistant.components.panel_custom"],
+)
+def test_selbsttest_frontend_module_nur_fuer_oberflaeche(modul):
+    assert _erlaubt(modul, "oberflaeche.py")
+    assert _erlaubt(modul + ".async_register_panel", "oberflaeche.py")
+    assert not _erlaubt(modul)
+    assert not _erlaubt(modul, "websocket.py")
+    assert not _erlaubt(modul, "__init__.py")
+    assert not _erlaubt(modul + "x", "oberflaeche.py")
 
 
 @pytest.mark.parametrize("pfad", ADAPTER, ids=lambda p: p.name)

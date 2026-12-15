@@ -42,11 +42,16 @@ def test_version_mindestens_stand_ap03():
     assert version >= AwesomeVersion("0.3.0")
 
 
+def test_version_mindestens_stand_ap06():
+    assert AwesomeVersion(_manifest()["version"]) >= AwesomeVersion("0.6.0")
+
+
 def test_nur_abhaengigkeiten_zu_webserver_und_websocket():
     """AP05 Teil D: `http` für die Ansichten, `websocket_api` für die Befehle, sonst nichts."""
     manifest = _manifest()
     assert manifest.get("dependencies", []) == ["http", "websocket_api"]
-    assert manifest.get("after_dependencies", []) == []
+    # AP6 B1/I2: `panel_custom` nur als nachrangige Abhängigkeit, nie `frontend`.
+    assert manifest.get("after_dependencies", []) == ["panel_custom"]
     assert manifest.get("requirements", []) == []
 
 

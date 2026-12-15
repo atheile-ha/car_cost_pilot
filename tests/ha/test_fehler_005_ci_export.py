@@ -16,7 +16,7 @@ des HTTP-Clients, Befehl mit und ohne Datenbankzugriff, Einrichtung von
 Ursache (nachgestellt mit `-p no:homeassistant -p
 pytest_homeassistant_custom_component.plugins`): zwei Plugins liefern die Fixture
 `aiohttp_client`, und die Ladereihenfolge der Plugins war in der CI umgekehrt. Behoben
-durch die Fixture in `conftest.py`; siehe `docs/pruefberichte/FIX-005.md`.
+durch die Fixture in `conftest.py`.
 Sollwerte: AP05 Teil B (Befehle, Antwort von `export_vorbereiten`) und Teil C
 (Einmal-Link, nur Admins).
 """
@@ -116,19 +116,21 @@ async def test_fehler_005_websocket_zuerst_dann_http_client(
     assert await umgebung.ok(befehl) is not None
 
 
-def test_fehler_005_aiohttp_client_unabhaengig_von_der_ladereihenfolge(request):
+def test_fehler_005_aiohttp_client_unabhaengig_von_der_ladereihenfolge():
     """Ursache des Fehlers: zwei Plugins liefern `aiohttp_client`; es gilt die aus dem Testordner.
 
     `pytest-aiohttp` und `pytest-homeassistant-custom-component` definieren beide
     `aiohttp_client`. Ohne Fixture im Testordner gewinnt das später geladene Plugin;
     die Reihenfolge ist je Installation verschieden. Nur die Fassung von Home Assistant
     lässt nach dem Start des Testservers noch Ansichten zu (sonst "Cannot register a
-    resource into frozen router"). Zum Nachstellen der Gegenreihenfolge:
-    `pytest -p no:homeassistant -p pytest_homeassistant_custom_component.plugins`.
+    resource into frozen router"). Die Fixture im Testordner ist die der Fassung von
+    Home Assistant; geprüft ohne nicht öffentliche pytest-Schnittstelle.
     """
-    gueltig = request._fixturemanager.getfixturedefs("aiohttp_client", request.node)[-1]
-    assert gueltig.func.__module__ == "pytest_homeassistant_custom_component.plugins"
-    assert gueltig.baseid.endswith("tests/ha"), gueltig.baseid
+    from pytest_homeassistant_custom_component import plugins
+
+    from . import conftest
+
+    assert conftest.aiohttp_client is plugins.aiohttp_client
 
 
 async def test_fehler_005_zwei_befehle_hintereinander_nach_http_client(
