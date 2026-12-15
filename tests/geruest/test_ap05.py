@@ -150,12 +150,6 @@ def skriptlauf(tmp_path):
     stub_ordner.mkdir()
     protokoll = tmp_path / "curl-aufrufe.txt"
     antwort = tmp_path / "antwort.json"
-    antwort.write_text(
-        json.dumps(
-            {"import_id": "x", "gueltig_bis": "2030-01-01", "pruefbericht": ABGESPIELT}
-        ),
-        encoding="utf-8",
-    )
     stub = stub_ordner / "curl"
     stub.write_text(
         "#!/usr/bin/env bash\n"
@@ -171,13 +165,38 @@ def skriptlauf(tmp_path):
     )
     stub.chmod(0o755)
 
-    def starten(*argumente: str, adresse: str | None = None):
+    def starten(
+        *argumente: str,
+        adresse: str | None = None,
+        neu: int = 0,
+        eingabe: str = "n\n",
+    ):
+        bericht = {
+            **ABGESPIELT,
+            "tabellen": {
+                "fahrzeug": {"neu": neu, "unveraendert": 2, "konflikt": 0, "fehler": 0}
+            },
+        }
+        antwort.write_text(
+            json.dumps(
+                {
+                    "import_id": "x",
+                    "gueltig_bis": "2030-01-01",
+                    "pruefbericht": bericht,
+                    "service_response": bericht["tabellen"],
+                }
+            ),
+            encoding="utf-8",
+        )
         umgebung = {
             "PATH": f"{stub_ordner}{os.pathsep}{os.environ['PATH']}",
             "HOME": str(tmp_path),
             "HA_TOKEN": TOKEN,
             "STUB_PROTOKOLL": str(protokoll),
             "STUB_ANTWORT": str(antwort),
+            "http_proxy": "http://proxy.invalid:3128",
+            "HTTP_PROXY": "http://proxy.invalid:3128",
+            "ALL_PROXY": "http://proxy.invalid:3128",
         }
         if adresse:
             umgebung["HA_URL"] = adresse
@@ -187,7 +206,7 @@ def skriptlauf(tmp_path):
             capture_output=True,
             text=True,
             env=umgebung,
-            input="n\n",
+            input=eingabe,
             cwd=tmp_path,
             timeout=60,
         )
@@ -240,6 +259,40 @@ def test_n4_lokale_adresse_wird_angenommen(skriptlauf):
     ergebnis, aufrufe = skriptlauf(adresse="http://localhost:8123")
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert "http://localhost:8123/api/car_cost_pilot/import" in aufrufe
+
+
+# Sicherheitsprüfung AP5, Befund N5: Der Token darf auch dann nicht an einen Proxy gehen,
+# wenn Proxy-Variablen gesetzt sind. Jeder curl-Aufruf muss den Proxy ausdrücklich abschalten
+# (`--noproxy '*'` bzw. `--noproxy=*`).
+def _hat_noproxy(zeilen: list[str]) -> bool:
+    if "--noproxy=*" in zeilen:
+        return True
+    return any(
+        zeile == "--noproxy" and i + 1 < len(zeilen) and zeilen[i + 1] == "*"
+        for i, zeile in enumerate(zeilen)
+    )
+
+
+def _curl_aufrufe(protokoll: str) -> list[list[str]]:
+    return [teil.splitlines() for teil in protokoll.split("AUFRUF\n")[1:]]
+
+
+def test_n5_hochladen_ohne_proxy(skriptlauf):
+    ergebnis, aufrufe = skriptlauf()
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    liste = _curl_aufrufe(aufrufe)
+    assert len(liste) == 1
+    assert _hat_noproxy(liste[0]), liste[0]
+
+
+def test_n5_ausfuehren_ohne_proxy(skriptlauf):
+    ergebnis, aufrufe = skriptlauf(neu=3, eingabe="j\n")
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    liste = _curl_aufrufe(aufrufe)
+    assert len(liste) == 2
+    assert any("import_ausfuehren" in zeile for zeile in liste[1])
+    for zeilen in liste:
+        assert _hat_noproxy(zeilen), zeilen
 
 
 # ------------------------------------------------------------ Manifest, Schichtung
