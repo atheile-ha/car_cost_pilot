@@ -21,5 +21,11 @@ export function erzeugeApi(holeHass) {
     rechte: () => befehl("rechte"),
     fahrzeuge: (mitBeendeten) => befehl("fahrzeuge", { mit_beendeten: mitBeendeten }),
     einstellungen: () => befehl("einstellungen"),
+    tankungen: (fahrzeugId) => befehl("tankungen", { fahrzeug_id: fahrzeugId }),
+    tankungsliste: (fahrzeugId) => befehl("tankungsliste", { fahrzeug_id: fahrzeugId }),
+    tankungSpeichern: (werte, eintragId) =>
+      befehl("tankung_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
+    tankungLoeschen: (eintragId) => befehl("tankung_loeschen", { eintrag_id: eintragId }),
+    auswahllisten: () => befehl("auswahllisten"),
   };
 }

@@ -139,7 +139,9 @@ class CarCostPilotPanel extends LitElement {
   _waehle() {
     const erlaubt = ANSICHTEN.filter((a) => a.recht(this._rechte));
     const kennung = this.route.path.split("/").filter(Boolean).at(-1);
-    const aktiv = erlaubt.find((a) => a.kennung === kennung) ?? erlaubt[0];
+    const start = this.narrow && this._rechte.erfassen ? "tanken" : "fahrzeuge";
+    const aktiv =
+      erlaubt.find((a) => a.kennung === kennung) ?? erlaubt.find((a) => a.kennung === start) ?? erlaubt[0];
     return { erlaubt, kennung, aktiv };
   }
 
@@ -188,6 +190,9 @@ class CarCostPilotPanel extends LitElement {
     this._el.heute = heute(this._hass.config.time_zone);
     this._el.narrow = this.narrow;
     this._el.version = this.panel.config.version;
+    this._el.rechte = this._rechte;
+    this._el.benutzer = this._benutzer;
+    this._el.zeitzone = this._hass.config.time_zone;
     return html`<nav aria-label=${t.navigation}>
         ${erlaubt.map((a) => this._link(a, a === aktiv, t))}
       </nav>

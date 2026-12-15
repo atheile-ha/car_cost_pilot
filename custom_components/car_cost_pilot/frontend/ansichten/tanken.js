@@ -1,0 +1,106 @@
+// Ansicht „Tanken“: Fahrzeug wählen und eine Tankung erfassen.
+import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
+import { zustand } from "../format.js";
+import { AnsichtBasis } from "./basis.js";
+import "../bausteine/tankung-formular.js";
+
+export class Tanken extends AnsichtBasis {
+  static properties = {
+    ...AnsichtBasis.properties,
+    rechte: { attribute: false },
+    benutzer: {},
+    zeitzone: {},
+    _wahl: { state: true },
+    _liste: { state: true },
+  };
+
+  static styles = [
+    AnsichtBasis.styles,
+    css`
+      .wahl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      button[aria-pressed="true"] {
+        font-weight: 600;
+        outline: 2px solid var(--primary-color, #03a9f4);
+      }
+    `,
+  ];
+
+  constructor() {
+    super();
+    this._wahl = null;
+    this._liste = [];
+    this._lnr = 0;
+  }
+
+  async laden() {
+    const [fahrzeuge, auswahl] = await Promise.all([this.api.fahrzeuge(false), this.api.auswahllisten()]);
+    const eintraege = fahrzeuge.eintraege.filter(
+      (f) =>
+        f.typ === "real" &&
+        f.besitz !== null &&
+        f.besitz !== undefined &&
+        zustand(f.besitz, this.heute) === "zustand_aktiv" &&
+        f.kraftstoffart !== "strom",
+    );
+    if (this._wahl === null && eintraege.length === 1) this._waehle(eintraege[0].id);
+    else if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
+    return { fahrzeuge: eintraege, auswahl };
+  }
+
+  /** Wählt das Fahrzeug und lädt seine Tankungen für die Hinweise; Fehler bleiben ohne Folgen. */
+  async _waehle(id) {
+    this._wahl = id;
+    this._liste = [];
+    this._lnr += 1;
+    const nr = this._lnr;
+    try {
+      const antwort = await this.api.tankungen(id);
+      if (nr === this._lnr) this._liste = antwort.eintraege ?? [];
+    } catch {
+      // Die Hinweise entfallen.
+    }
+  }
+
+  _gespeichert(e) {
+    const eintrag = e.detail?.eintrag;
+    if (eintrag && eintrag.fahrzeug_id === this._wahl) this._liste = [...this._liste, eintrag];
+  }
+
+  inhalt() {
+    const { fahrzeuge, auswahl } = this._daten;
+    if (fahrzeuge.length === 0) return html`<p>${this.t.kein_fahrzeug_tanken}</p>`;
+    const gewaehlt = fahrzeuge.find((f) => f.id === this._wahl);
+    return html`<div class="wahl">
+        ${fahrzeuge.map(
+          (f) => html`<button
+            type="button"
+            aria-pressed=${f.id === this._wahl ? "true" : "false"}
+            @click=${() => this._waehle(f.id)}
+          >
+            ${f.name}
+          </button>`,
+        )}
+      </div>
+      ${gewaehlt
+        ? html`<ccp-tankung-formular
+            .api=${this.api}
+            .sprache=${this.sprache}
+            .fahrzeug=${gewaehlt}
+            .auswahl=${auswahl}
+            .tankungen=${this._liste}
+            .zeitzone=${this.zeitzone}
+            .rechte=${this.rechte}
+            .benutzer=${this.benutzer}
+            ?narrow=${this.narrow}
+            @ccp-gespeichert=${(e) => this._gespeichert(e)}
+          ></ccp-tankung-formular>`
+        : nothing}`;
+  }
+}
+
+if (!customElements.get("ccp-tanken")) customElements.define("ccp-tanken", Tanken);

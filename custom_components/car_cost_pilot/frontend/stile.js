@@ -50,3 +50,59 @@ export const grundstile = css`
     color: var(--secondary-text-color, #727272);
   }
 `;
+
+/** Stile für Eingabeformulare (Schrift mindestens 16 px, damit Handys nicht zoomen). */
+export const formularstile = css`
+  .feld {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 12px 0;
+  }
+  .feld label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    font: inherit;
+    font-size: 16px;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    color: var(--primary-text-color, #212121);
+    background: var(--card-background-color, #fff);
+    border: 1px solid var(--divider-color, #bdbdbd);
+    border-radius: 8px;
+  }
+  select[multiple] {
+    min-height: 88px;
+  }
+  [aria-invalid="true"] {
+    border-color: var(--error-color, #db4437);
+  }
+  .fehlertext {
+    color: var(--error-color, #db4437);
+  }
+  .hinweis {
+    color: var(--secondary-text-color, #727272);
+  }
+  .meldung {
+    margin: 8px 0;
+  }
+  details {
+    margin: 12px 0;
+  }
+  summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  button[disabled] {
+    opacity: 0.6;
+    cursor: default;
+  }
+`;

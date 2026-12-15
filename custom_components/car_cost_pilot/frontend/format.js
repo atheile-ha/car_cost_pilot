@@ -1,4 +1,5 @@
 // Anzeigeformate: Beträge, Zahlen, Daten und der Zustand eines Besitzes.
+import { datumUhrzeitAus } from "./eingabe.js";
 
 export function betrag(cent, sprache) {
   return new Intl.NumberFormat(sprache, { style: "currency", currency: "EUR" }).format(cent / 100);
@@ -6,6 +7,22 @@ export function betrag(cent, sprache) {
 
 export function zahl(wert, sprache) {
   return new Intl.NumberFormat(sprache).format(wert);
+}
+
+/** Zahl mit festen Nachkommastellen (min bis max); leer, wenn kein Wert vorliegt. */
+export function dezimal(wert, min, max, sprache) {
+  if (wert === null || wert === undefined || wert === "") return "";
+  const n = Number(wert);
+  if (!Number.isFinite(n)) return "";
+  return new Intl.NumberFormat(sprache, { minimumFractionDigits: min, maximumFractionDigits: max }).format(n);
+}
+
+/** Zeitpunkt als `TT.MM.JJJJ HH:MM` in der Zeitzone von Home Assistant. */
+export function zeitpunktAnzeige(zeitpunkt, zeitzone) {
+  const f = datumUhrzeitAus(zeitpunkt, zeitzone);
+  if (!f) return "";
+  const [jahr, monat, tag] = f.datum.split("-");
+  return `${tag}.${monat}.${jahr} ${f.uhrzeit}`;
 }
 
 /** Reines Datum `JJJJ-MM-TT`; die Zeitzone verschiebt es nie. */
