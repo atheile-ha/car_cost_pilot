@@ -51,7 +51,7 @@ senden() {
     shift
     local status
     status="$(printf 'Authorization: Bearer %s\n' "$TOKEN" |
-        curl -sS -X POST -H @- -o "$ANTWORT" -w '%{http_code}' "$@" "$ADRESSE/$pfad")" ||
+        curl -sS --noproxy '*' -X POST -H @- -o "$ANTWORT" -w '%{http_code}' "$@" "$ADRESSE/$pfad")" ||
         abbruch "Keine Verbindung zu $ADRESSE."
     if [ "$status" != "200" ]; then
         cat "$ANTWORT" >&2
