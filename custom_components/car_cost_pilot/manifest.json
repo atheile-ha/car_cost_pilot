@@ -3,7 +3,7 @@
   "name": "Car Cost Pilot",
   "codeowners": ["@atheile-ha"],
   "config_flow": true,
-  "dependencies": ["http"],
+  "dependencies": ["http", "websocket_api"],
   "documentation": "https://github.com/atheile-ha/car_cost_pilot",
   "integration_type": "service",
   "iot_class": "calculated",
