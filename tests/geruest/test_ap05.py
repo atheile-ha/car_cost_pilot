@@ -308,7 +308,7 @@ def test_n5_ausfuehren_ohne_proxy(skriptlauf):
 # ------------------------------------------------------------ Manifest, Schichtung
 def test_manifest():
     manifest = json.loads((INTEGRATION / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["dependencies"] == ["http"]
+    assert manifest["dependencies"] == ["http", "websocket_api"]
     assert AwesomeVersion(manifest["version"]) >= AwesomeVersion("0.5.0")
 
 
