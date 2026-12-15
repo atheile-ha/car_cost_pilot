@@ -634,7 +634,12 @@ describe("Verbindung beim Speichern verloren (J4)", () => {
     const { aufrufe } = await ablauf([]);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(2);
     const r = reihenfolge(aufrufe);
-    expect(r.lastIndexOf("kostenposten")).toBeLessThan(r.lastIndexOf(SPEICHERN));
+    // Das Neuladen nach dem zweiten, erfolgreichen Speichern ist regulär; entscheidend ist
+    // ein Laden zwischen dem ersten und dem zweiten Senden.
+    const erstes = r.indexOf(SPEICHERN);
+    const zweites = r.lastIndexOf(SPEICHERN);
+    const dazwischen = r.slice(erstes + 1, zweites).filter((t) => t === "kostenposten");
+    expect(dazwischen.length).toBeGreaterThanOrEqual(1);
   });
 
   it.each([
