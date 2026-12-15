@@ -265,12 +265,21 @@ def test_n4_lokale_adresse_wird_angenommen(skriptlauf):
 # wenn Proxy-Variablen gesetzt sind. Jeder curl-Aufruf muss den Proxy ausdrücklich abschalten
 # (`--noproxy '*'` bzw. `--noproxy=*`).
 def _hat_noproxy(zeilen: list[str]) -> bool:
-    if "--noproxy=*" in zeilen:
-        return True
-    return any(
-        zeile == "--noproxy" and i + 1 < len(zeilen) and zeilen[i + 1] == "*"
-        for i, zeile in enumerate(zeilen)
-    )
+    return "--noproxy=*" in zeilen or ("--noproxy", "*") in zip(zeilen, zeilen[1:])
+
+
+@pytest.mark.parametrize(
+    ("zeilen", "erwartet"),
+    [
+        (["-sS", "--noproxy", "*", "-X"], True),
+        (["-sS", "--noproxy=*"], True),
+        (["-sS", "--noproxy", "localhost"], False),
+        (["-sS", "--noproxy"], False),
+        (["-sS", "-X", "POST"], False),
+    ],
+)
+def test_n5_hilfe_erkennt_noproxy(zeilen, erwartet):
+    assert _hat_noproxy(zeilen) is erwartet
 
 
 def _curl_aufrufe(protokoll: str) -> list[list[str]]:
