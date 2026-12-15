@@ -86,6 +86,24 @@ describe("Fahrzeuge", () => {
     expect(t).not.toContain("2019");
   });
 
+  it.each([
+    ["Kraftstoff fehlt", { kraftstoffart: null }],
+    ["Antrieb fehlt", { antrieb: "" }],
+    ["Antrieb und Kraftstoff fehlen", { antrieb: null, kraftstoffart: null }],
+  ])("lässt leere Angaben weg: %s, ohne Trennzeichen oder leere Absätze", async (_n, felder) => {
+    const { el } = await zeige(fahrzeug(1, besitz(), felder));
+    expect(text(el)).toContain("Testwagen 1");
+    expect(text(el)).not.toMatch(/\bnull\b|undefined|NaN/);
+    expect(text(el)).not.toContain("·");
+    expect(suche(el, "article p").filter((p) => p.textContent.trim() === "")).toEqual([]);
+  });
+
+  it("lässt leere Angaben der Übernahme weg: Kilometerstand fehlt", async () => {
+    const { el } = await zeige(fahrzeug(1, besitz({ km_beginn: null })));
+    expect(text(el)).toContain("Übernahme");
+    expect(text(el)).not.toMatch(/\bnull\b|undefined|NaN|\bkm\b/);
+  });
+
   it("leere Liste", async () => {
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: { eintraege: [] } } });
     const el = await oeffne(hass);

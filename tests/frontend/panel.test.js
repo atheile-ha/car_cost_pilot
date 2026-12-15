@@ -406,3 +406,96 @@ describe("Anmeldung", () => {
     expect(customElements.get(PANEL)).toBe(erste);
   });
 });
+
+// ------------------------------------------------------------ Korrekturrunde 1 (AP6, N1)
+// Pflichtprüfung 8: Nach einem Wechsel der Benutzer-ID verschwinden die alten Daten, auch wenn
+// die Antwort des alten Aufrufs später eintrifft.
+describe("Späte Antworten auf rechte", () => {
+  /** `rechte` beantwortet der Reihe nach; ein Eintrag kann ein aufschiebbares Versprechen sein. */
+  function reihenfolge(...antworten) {
+    let nr = 0;
+    return () => {
+      const a = antworten[nr];
+      nr += 1;
+      return a && a.versprechen ? a.versprechen : a;
+    };
+  }
+  const neuerBenutzer = (hass) => ({ ...hass, user: { id: "u2", is_admin: false } });
+
+  it("späte Antwort des alten Benutzers überschreibt die Rechte des neuen nicht", async () => {
+    const alt = aufschiebbar();
+    const { hass, aufrufe } = erzeugeHass({
+      antworten: { rechte: reihenfolge(alt, RECHTE.ohne), fahrzeuge: LISTE },
+    });
+    const el = await oeffne(hass);
+    el.hass = neuerBenutzer(hass);
+    await warte(el, (t) => t.includes("Kein Zugriff"));
+    alt.aufloesen(RECHTE.admin);
+    await ruhe();
+    expect(text(el)).toContain("Kein Zugriff");
+    expect(text(el)).not.toContain("Verwaltung");
+    expect(suche(el, "nav")).toEqual([]);
+    expect(aufruftypen(aufrufe)).toEqual(["rechte"]);
+  });
+
+  it("späte Fehlerantwort des alten Benutzers erzeugt keinen Fehlerzustand", async () => {
+    const alt = aufschiebbar();
+    const { hass } = erzeugeHass({
+      antworten: { rechte: reihenfolge(alt, RECHTE.erfassen), fahrzeuge: LISTE },
+    });
+    const el = await oeffne(hass);
+    el.hass = neuerBenutzer(hass);
+    await warte(el, (t) => t.includes("Testwagen 1"));
+    alt.ablehnen({ code: "nicht_bereit", message: "x" });
+    await ruhe();
+    expect(suche(el, "[role=alert]")).toEqual([]);
+    expect(text(el)).toContain("Testwagen 1");
+  });
+
+  it("späte Antwort einer stillen Neuladung nach Benutzerwechsel wird verworfen", async () => {
+    const still = aufschiebbar();
+    let versuche = 0;
+    const { hass } = erzeugeHass({
+      antworten: {
+        rechte: reihenfolge(RECHTE.erfassen, still, RECHTE.ohne),
+        fahrzeuge: () => {
+          versuche += 1;
+          return versuche === 1 ? wirfFehler("unauthorized", "x") : LISTE;
+        },
+      },
+    });
+    const el = await oeffne(hass);
+    await warte(el, (t) => t.includes("Keine Berechtigung."));
+    el.hass = neuerBenutzer(hass);
+    await warte(el, (t) => t.includes("Kein Zugriff"));
+    still.aufloesen(RECHTE.admin);
+    await ruhe();
+    expect(text(el)).toContain("Kein Zugriff");
+    expect(suche(el, "nav")).toEqual([]);
+  });
+
+  it("stille Neuladung nach Benutzerwechsel, solange die Rechte laden: kein Fehlerzustand", async () => {
+    const still = aufschiebbar();
+    const neu = aufschiebbar();
+    let versuche = 0;
+    const { hass } = erzeugeHass({
+      antworten: {
+        rechte: reihenfolge(RECHTE.erfassen, still, neu),
+        fahrzeuge: () => {
+          versuche += 1;
+          return versuche === 1 ? wirfFehler("unauthorized", "x") : LISTE;
+        },
+      },
+    });
+    const el = await oeffne(hass);
+    await warte(el, (t) => t.includes("Keine Berechtigung."));
+    el.hass = neuerBenutzer(hass);
+    await ruhe();
+    still.aufloesen(RECHTE.erfassen);
+    await ruhe();
+    expect(suche(el, "[role=alert]")).toEqual([]);
+    neu.aufloesen(RECHTE.ohne);
+    await warte(el, (t) => t.includes("Kein Zugriff"));
+    expect(suche(el, "[role=alert]")).toEqual([]);
+  });
+});
