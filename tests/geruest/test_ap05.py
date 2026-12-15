@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from collections import Counter
 from datetime import date, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -265,7 +266,7 @@ def test_n4_lokale_adresse_wird_angenommen(skriptlauf):
 # wenn Proxy-Variablen gesetzt sind. Jeder curl-Aufruf muss den Proxy ausdrücklich abschalten
 # (`--noproxy '*'` bzw. `--noproxy=*`).
 def _hat_noproxy(zeilen: list[str]) -> bool:
-    return "--noproxy=*" in zeilen or ("--noproxy", "*") in zip(zeilen, zeilen[1:])
+    return "--noproxy=*" in zeilen or ("--noproxy", "*") in pairwise(zeilen)
 
 
 @pytest.mark.parametrize(
