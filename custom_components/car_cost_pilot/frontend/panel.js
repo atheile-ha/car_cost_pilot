@@ -79,6 +79,7 @@ class CarCostPilotPanel extends LitElement {
     this.narrow = false;
     this._status = "laedt";
     this._rechte = null;
+    this._lauf = 0;
     this._fehler = null;
     this._hass = null;
     this._sprache = null;
@@ -109,17 +110,21 @@ class CarCostPilotPanel extends LitElement {
   /** Lädt die Rechte; `still` lässt die Anzeige stehen, bis sich die Rechte ändern. */
   async _ladeRechte(still) {
     if (!still) {
+      this._lauf += 1;
       this._status = "laedt";
       this._rechte = null;
       this._el = null;
     }
+    const lauf = this._lauf;
     try {
       const rechte = await this._api.rechte();
-      if (still && RECHTE.every((name) => rechte[name] === this._rechte[name])) return;
+      if (lauf !== this._lauf) return;
+      if (still && RECHTE.every((name) => rechte[name] === this._rechte?.[name])) return;
       this._el = null;
       this._rechte = rechte;
       this._status = ANSICHTEN.some((a) => a.recht(rechte)) ? "bereit" : "kein_zugriff";
     } catch (fehler) {
+      if (lauf !== this._lauf) return;
       this._fehler = fehler;
       this._status = "fehler";
     }

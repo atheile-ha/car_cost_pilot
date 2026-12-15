@@ -74,11 +74,11 @@ export class Fahrzeuge extends AnsichtBasis {
   _karte(f) {
     const t = this.t;
     const hersteller = [f.hersteller, f.modell].filter(Boolean).join(" ");
-    const technik = [t.antrieb[f.antrieb], t.kraftstoff[f.kraftstoffart]].join(" · ");
+    const technik = [t.antrieb[f.antrieb], t.kraftstoff[f.kraftstoffart]].filter(Boolean).join(" · ");
     return html`<article>
       <h2>${f.name}</h2>
       ${hersteller ? html`<p>${hersteller}</p>` : nothing}
-      <p>${technik}</p>
+      ${technik ? html`<p>${technik}</p>` : nothing}
       <dl>
         ${f.kennzeichen ? html`<dt>${t.kennzeichen}</dt><dd>${f.kennzeichen}</dd>` : nothing}
         ${f.baujahr ? html`<dt>${t.baujahr}</dt><dd>${String(f.baujahr)}</dd>` : nothing}
@@ -91,7 +91,8 @@ export class Fahrzeuge extends AnsichtBasis {
 
   _besitz(b) {
     const t = this.t;
-    const uebernahme = [datum(b.beginn, this.sprache), `${zahl(b.km_beginn, this.sprache)} km`].join(", ");
+    const km = b.km_beginn == null ? null : `${zahl(b.km_beginn, this.sprache)} km`;
+    const uebernahme = [datum(b.beginn, this.sprache), km].filter(Boolean).join(", ");
     return html`<dt>${t.uebernahme}</dt>
       <dd>${uebernahme}</dd>
       ${b.kaufpreis_cent != null
