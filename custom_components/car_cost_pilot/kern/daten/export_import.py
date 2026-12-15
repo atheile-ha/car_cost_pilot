@@ -90,10 +90,9 @@ def _zeilen(v: sqlite3.Connection, tabelle: str) -> list[dict]:
         return [
             {"schluessel": schluessel, "wert": json.loads(wert)}
             for schluessel, wert in v.execute(
-                "SELECT schluessel, wert FROM einstellung"
-                " WHERE schluessel <> ? ORDER BY schluessel",
-                (zugriff.SPERRE_MIGRATION,),
+                "SELECT schluessel, wert FROM einstellung ORDER BY schluessel"
             )
+            if schluessel in zugriff.EINSTELLUNG_SCHLUESSEL
         ]
     if tabelle == "berechtigung":
         return [

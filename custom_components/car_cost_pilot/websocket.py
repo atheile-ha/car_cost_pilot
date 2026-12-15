@@ -50,7 +50,10 @@ async def _ausfuehren(
             berechtigung.rechte_ermitteln(benutzer, None), admin=True
         )
     pause_pruefen(laufzeit)
-    zusatz = None if befehl.vorbereiten is None else await befehl.vorbereiten(hass)
+    # Nur Admins: Für alle anderen endet die Rechteprüfung ohne Abruf der Benutzerliste.
+    zusatz = None
+    if befehl.vorbereiten is not None and benutzer.admin:
+        zusatz = await befehl.vorbereiten(hass)
     jetzt = dt_util.now()
     kontext = zugriff.Kontext(benutzer=benutzer.id, zeitpunkt=dt_util.utcnow())
 

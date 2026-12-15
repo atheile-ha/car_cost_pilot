@@ -12,7 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from . import http, services, websocket
+from . import http, oberflaeche, services, websocket
 from .aufgaben import async_einplanen
 from .const import DOMAIN
 from .kern.daten.fehler import DatenbankFehler, MigrationAngehalten, MigrationsFehler
@@ -55,6 +55,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket.async_registrieren(hass)
     http.async_registrieren(hass)
     services.async_registrieren(hass)
+    await oberflaeche.async_pfad_registrieren(hass)
     return True
 
 
@@ -89,6 +90,8 @@ async def async_setup_entry(
     entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, beim_beenden)
     )
+    await oberflaeche.async_panel_registrieren(hass)
+    entry.async_on_unload(lambda: oberflaeche.panel_entfernen(hass))
     return True
 
 
