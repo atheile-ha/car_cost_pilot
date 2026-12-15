@@ -47,9 +47,7 @@ def fehlertext(fehler: Exception) -> str:
     schluessel = getattr(fehler, "translation_key", None)
     if schluessel:
         texte = json.loads(TEXTE_DE.read_text(encoding="utf-8"))
-        eintrag = texte.get("exceptions", {}).get(schluessel)
-        if eintrag:
-            return eintrag["message"]
+        return texte["exceptions"][schluessel]["message"]
     return str(fehler)
 
 

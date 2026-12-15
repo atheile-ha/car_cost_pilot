@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import shutil
 import subprocess
 from collections import Counter
@@ -128,6 +129,117 @@ def test_einspielskript():
         [bash, "-n", str(SKRIPT)], check=False, capture_output=True, text=True
     )
     assert ergebnis.returncode == 0, ergebnis.stderr
+
+
+# ----------------------------------- Sicherheitsprüfung AP5, Befund N4 (Einspielskript)
+# AP05 Teil C: `dev/demodaten-einspielen.sh [Datei]` (Standard demodaten/demodaten.json),
+# Hochladen an `http://localhost:8123`. Das Token darf nur dorthin gehen.
+ABGESPIELT = {
+    "gueltig": True,
+    "synthetisch": True,
+    "tabellen": {"fahrzeug": {"neu": 0, "unveraendert": 2, "konflikt": 0, "fehler": 0}},
+    "meldungen": [],
+}
+TOKEN = "erfundenes-testtoken-4711"
+
+
+@pytest.fixture
+def skriptlauf(tmp_path):
+    """Skript mit einem Ersatz für `curl` ausführen; kein Netzwerk."""
+    stub_ordner = tmp_path / "stub"
+    stub_ordner.mkdir()
+    protokoll = tmp_path / "curl-aufrufe.txt"
+    antwort = tmp_path / "antwort.json"
+    antwort.write_text(
+        json.dumps(
+            {"import_id": "x", "gueltig_bis": "2030-01-01", "pruefbericht": ABGESPIELT}
+        ),
+        encoding="utf-8",
+    )
+    stub = stub_ordner / "curl"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'printf "AUFRUF\\n" >> "$STUB_PROTOKOLL"\n'
+        'printf "%s\\n" "$@" >> "$STUB_PROTOKOLL"\n'
+        'cat >> "$STUB_PROTOKOLL.stdin"\n'
+        "while [ $# -gt 0 ]; do\n"
+        '  if [ "$1" = "-o" ]; then cp "$STUB_ANTWORT" "$2"; fi\n'
+        "  shift\n"
+        "done\n"
+        "printf 200\n",
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+
+    def starten(*argumente: str, adresse: str | None = None):
+        umgebung = {
+            "PATH": f"{stub_ordner}{os.pathsep}{os.environ['PATH']}",
+            "HOME": str(tmp_path),
+            "HA_TOKEN": TOKEN,
+            "STUB_PROTOKOLL": str(protokoll),
+            "STUB_ANTWORT": str(antwort),
+        }
+        if adresse:
+            umgebung["HA_URL"] = adresse
+        ergebnis = subprocess.run(
+            [shutil.which("bash"), str(SKRIPT), *argumente],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=umgebung,
+            input="n\n",
+            cwd=tmp_path,
+            timeout=60,
+        )
+        aufrufe = protokoll.read_text(encoding="utf-8") if protokoll.exists() else ""
+        return ergebnis, aufrufe
+
+    return starten
+
+
+def test_n4_standarddatei_und_adresse(skriptlauf):
+    ergebnis, aufrufe = skriptlauf()
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    assert f"@{DEMODATEN}" in aufrufe
+    assert "http://localhost:8123/api/car_cost_pilot/import" in aufrufe
+    assert TOKEN not in aufrufe  # nie in den Argumenten (Prozessliste)
+
+
+def test_n4_dateiargument_wird_verwendet(skriptlauf, tmp_path):
+    eigene = tmp_path / "eigene.json"
+    eigene.write_text("{}", encoding="utf-8")
+    ergebnis, aufrufe = skriptlauf(str(eigene))
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    assert f"@{eigene}" in aufrufe
+    assert str(DEMODATEN) not in aufrufe
+
+
+def test_n4_fehlende_datei_wird_nicht_gesendet(skriptlauf, tmp_path):
+    ergebnis, aufrufe = skriptlauf(str(tmp_path / "gibt-es-nicht.json"))
+    assert ergebnis.returncode != 0
+    assert aufrufe == ""
+
+
+@pytest.mark.parametrize(
+    "adresse",
+    [
+        "http://example.org:8123",
+        "http://192.0.2.10:8123",
+        "http://localhost.example.org:8123",
+        "http://localhost@example.org:8123",
+        "ftp://localhost:8123",
+    ],
+)
+def test_n4_fremde_adresse_bekommt_kein_token(skriptlauf, adresse):
+    ergebnis, aufrufe = skriptlauf(adresse=adresse)
+    assert ergebnis.returncode != 0
+    assert aufrufe == ""
+
+
+def test_n4_lokale_adresse_wird_angenommen(skriptlauf):
+    ergebnis, aufrufe = skriptlauf(adresse="http://localhost:8123")
+    assert ergebnis.returncode == 0, ergebnis.stderr
+    assert "http://localhost:8123/api/car_cost_pilot/import" in aufrufe
 
 
 # ------------------------------------------------------------ Manifest, Schichtung

@@ -20,6 +20,7 @@ from .hilfen_ap05 import (
     aktion,
     datei,
     fahrzeugzeile,
+    fehlertext,
     hochladen,
     kennung,
     neu_je_tabelle,
@@ -304,15 +305,18 @@ async def test_neue_vorschau_ersetzt_die_alte(leer):
 async def test_vorschau_15_minuten_gueltig(leer, freezer, minuten, sekunden, gueltig):
     umgebung, client = leer
     ergebnis = await vorschau(client, _beispiel())
-    await umgebung.client("admin")
     freezer.tick(timedelta(minutes=minuten, seconds=sekunden))
+    # Über die Aktion: Die geöffnete WebSocket-Verbindung überstünde den Sprung der
+    # verstellten Uhr nicht (Zeitüberschreitung im Testgerüst, nicht in der Prüfung).
+    daten = {"import_id": ergebnis["import_id"]}
     if gueltig:
-        await umgebung.ok("import_ausfuehren", import_id=ergebnis["import_id"])
+        await aktion(umgebung, "import_ausfuehren", daten)
+        assert (await umgebung.lesen("fahrzeug", kennung(1)))["quelle"] == "import"
     else:
-        fehler = await umgebung.erwarte(
-            "ungueltige_daten", "import_ausfuehren", import_id=ergebnis["import_id"]
-        )
-        assert fehler["message"] == UNGUELTIG
+        with pytest.raises(Exception) as fehler:
+            await aktion(umgebung, "import_ausfuehren", daten)
+        assert fehlertext(fehler.value) == UNGUELTIG
+        assert await umgebung.db(zugriff.auflisten, "fahrzeug") == []
 
 
 # ------------------------------------------------------------------------- Aktion
@@ -755,3 +759,138 @@ async def test_import_verwirft_den_zwischenspeicher(umgebung, hass_client):
     await umgebung.ok("import_ausfuehren", import_id=ergebnis["import_id"])
     nachher = await umgebung.ok("kennzahlen", fahrzeug_id=a)
     assert nachher["kosten"]["gesamt_cent"] - vorher["kosten"]["gesamt_cent"] == 25_000
+
+
+# ------------------------------------------------- Sicherheitsprüfung AP5, Befund N1
+# AP05 Teil C: „nur bekannte Tabellen und Spalten“, je Zeile dieselben Prüfungen wie
+# beim Anlegen; Datenmodell §3: Inhalte von `einstellung`. Zum Sync-Stand
+# (`last_sequence`, `api_generation`) regelt die Spezifikation den Import nicht;
+# er wird hier bewusst weder verlangt noch ausgeschlossen.
+EINSTELLUNG_ABGELEHNT = {
+    "unbekannter_schluessel": {"schluessel": WERT, "wert": 1},
+    "unbekannter_kleinschluessel": {"schluessel": "fremd", "wert": 1},
+    "ueberlanger_schluessel": {"schluessel": "x" * 10_000, "wert": 1},
+    "grossschreibung": {"schluessel": "Papierkorb_Tage", "wert": 30},
+    "sperre": {"schluessel": "migration_angehalten", "wert": True},
+    "ohne_schluessel": {"wert": 30},
+    "schluessel_kein_text": {"schluessel": 7, "wert": 30},
+    "zusaetzliche_spalte": {"schluessel": "papierkorb_tage", "wert": 30, "farbe": "x"},
+    "papierkorb_tage_text": {"schluessel": "papierkorb_tage", "wert": "dreißig"},
+    "protokoll_monate_negativ": {"schluessel": "protokoll_monate", "wert": -1},
+    "tags_doppelt": {"schluessel": "auswahl_tags", "wert": ["a", "a"]},
+    "tags_leerer_text": {"schluessel": "auswahl_tags", "wert": [""]},
+    "kraftstoffsorten_text": {"schluessel": "auswahl_kraftstoffsorten", "wert": "E10"},
+    "unterarten_liste": {"schluessel": "auswahl_unterarten", "wert": ["a"]},
+}
+
+
+@pytest.mark.parametrize("fall", EINSTELLUNG_ABGELEHNT)
+async def test_n1_einstellung_unbekannt_oder_ungueltig(leer, fall):
+    umgebung, client = leer
+    inhalt = _beispiel()
+    inhalt["tabellen"]["einstellung"] = [EINSTELLUNG_ABGELEHNT[fall]]
+    koerper = await _abgelehnt(umgebung, client, inhalt)
+    if koerper and "pruefbericht" in koerper:
+        bericht = koerper["pruefbericht"]
+        assert zaehler(bericht, "einstellung")["fehler"] == 1
+        assert any(m["tabelle"] == "einstellung" for m in bericht["meldungen"])
+        assert WERT not in json.dumps(bericht)
+
+
+async def test_n1_unbekannter_schluessel_wird_nicht_geschrieben(leer):
+    """Auch die übrigen, gültigen Zeilen der Datei bleiben ungeschrieben."""
+    umgebung, client = leer
+    inhalt = _beispiel()
+    inhalt["tabellen"]["einstellung"] = [
+        {"schluessel": "papierkorb_tage", "wert": 45},
+        {"schluessel": "fremd", "wert": 1},
+    ]
+    await _abgelehnt(umgebung, client, inhalt)
+    assert (await umgebung.ok("fahrzeuge")) == {"eintraege": []}
+    assert (await umgebung.ok("einstellungen"))["papierkorb_tage"] != 45
+
+
+@pytest.mark.parametrize(
+    ("schluessel", "wert"),
+    [
+        ("auswahl_tags", ["urlaub", "arbeit"]),
+        ("auswahl_kraftstoffsorten", ["Diesel"]),
+        ("auswahl_unterarten", {"wartung": ["inspektion"]}),
+        ("papierkorb_tage", 45),
+        ("protokoll_monate", 12),
+    ],
+)
+async def test_n1_bekannte_schluessel_werden_angenommen(leer, schluessel, wert):
+    umgebung, client = leer
+    inhalt = datei({"einstellung": [{"schluessel": schluessel, "wert": wert}]})
+    ergebnis = await vorschau(client, inhalt)
+    assert ergebnis["pruefbericht"]["gueltig"] is True, ergebnis["pruefbericht"]
+    zahlen = await umgebung.ok("import_ausfuehren", import_id=ergebnis["import_id"])
+    assert neu_je_tabelle(zahlen)["einstellung"] == 1
+    einstellungen = await umgebung.ok("einstellungen")
+    if schluessel in einstellungen:
+        assert einstellungen[schluessel] == wert
+
+
+# ------------------------------------- Zusammenführen: Berechtigung und Einstellung
+def _recht(umgebung, profil: str, **abweichung) -> dict:
+    return {
+        "benutzer_id": umgebung.benutzer[profil].id,
+        "erfassen": True,
+        "finanzdetails": False,
+    } | abweichung
+
+
+async def test_berechtigung_unveraendert_und_konflikt(leer):
+    umgebung, client = leer
+    gleich = datei({"berechtigung": [_recht(umgebung, "erfassen")]})
+    bericht = (await vorschau(client, gleich))["pruefbericht"]
+    assert bericht["gueltig"] is True
+    assert zaehler(bericht, "berechtigung") == {
+        "neu": 0,
+        "unveraendert": 1,
+        "konflikt": 0,
+        "fehler": 0,
+    }
+    anders = datei({"berechtigung": [_recht(umgebung, "erfassen", finanzdetails=True)]})
+    koerper = await _abgelehnt(umgebung, client, anders)
+    assert zaehler(koerper["pruefbericht"], "berechtigung")["konflikt"] == 1
+
+
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        {"benutzer_id": "ab" * 16, "erfassen": True},
+        {"benutzer_id": "ab" * 16, "erfassen": True, "finanzdetails": True, "x": 1},
+        {"benutzer_id": "AB" * 16, "erfassen": True, "finanzdetails": True},
+        {"benutzer_id": "kurz", "erfassen": True, "finanzdetails": True},
+    ],
+    ids=["fehlende_spalte", "zusaetzliche_spalte", "grossbuchstaben", "zu_kurz"],
+)
+async def test_berechtigung_ungueltige_zeile(leer, zeile):
+    umgebung, client = leer
+    koerper = await _abgelehnt(umgebung, client, datei({"berechtigung": [zeile]}))
+    bericht = koerper["pruefbericht"]
+    assert zaehler(bericht, "berechtigung")["fehler"] == 1
+
+
+async def test_einstellung_unveraendert_und_konflikt(leer):
+    umgebung, client = leer
+    await umgebung.ok("einstellungen_speichern", papierkorb_tage=45)
+    gleich = datei({"einstellung": [{"schluessel": "papierkorb_tage", "wert": 45}]})
+    bericht = (await vorschau(client, gleich))["pruefbericht"]
+    assert bericht["gueltig"] is True
+    assert zaehler(bericht, "einstellung")["unveraendert"] == 1
+    anders = datei({"einstellung": [{"schluessel": "papierkorb_tage", "wert": 60}]})
+    koerper = await _abgelehnt(umgebung, client, anders)
+    assert zaehler(koerper["pruefbericht"], "einstellung")["konflikt"] == 1
+    assert (await umgebung.ok("einstellungen"))["papierkorb_tage"] == 45
+
+
+@pytest.mark.parametrize("konstante", [b"NaN", b"Infinity", b"-Infinity"])
+async def test_keine_nicht_endlichen_zahlen(leer, konstante):
+    """JSON kennt diese Werte nicht; die Datei wird als nicht lesbar abgewiesen."""
+    umgebung, client = leer
+    inhalt = json.dumps(_beispiel()).encode().replace(b"10500", konstante)
+    assert konstante in inhalt
+    await _abgelehnt(umgebung, client, inhalt)

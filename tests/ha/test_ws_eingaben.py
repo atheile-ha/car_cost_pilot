@@ -200,6 +200,32 @@ async def test_listen_hoechstens_100_eintraege(umgebung):
     await umgebung.ok("tankung_speichern", werte=werte | {"tags": zuviel[:100]})
 
 
+async def test_n2_unterarten_listen_hoechstens_100_eintraege(umgebung):
+    """AP05 Teil B: Listen höchstens 100 Einträge, auch unterhalb von `werte`."""
+    zuviel = [f"art{n}" for n in range(101)]
+    vorher = await umgebung.dump()
+    fehler = await umgebung.fehler(
+        "auswahlliste_speichern", liste="unterarten", werte={"wartung": zuviel}
+    )
+    assert fehler["code"] == "invalid_format", fehler
+    assert "art1" not in fehler["message"]
+    assert await umgebung.dump() == vorher
+    await umgebung.ok(
+        "auswahlliste_speichern", liste="unterarten", werte={"wartung": zuviel[:100]}
+    )
+
+
+@pytest.mark.parametrize("kategorie", ["Ungültig Ä", "x" * 41, "", "gross_Klein"])
+async def test_n2_unterarten_ungueltige_kategorie_mit_langer_liste(umgebung, kategorie):
+    zuviel = [f"art{n}" for n in range(101)]
+    vorher = await umgebung.dump()
+    fehler = await umgebung.fehler(
+        "auswahlliste_speichern", liste="unterarten", werte={kategorie: zuviel}
+    )
+    assert fehler["code"] in ("invalid_format", "ungueltige_daten"), fehler
+    assert await umgebung.dump() == vorher
+
+
 @pytest.mark.parametrize(
     ("befehl", "eingabe"),
     [
