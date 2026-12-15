@@ -68,7 +68,7 @@ def _importdatei(**fahrzeug) -> dict:
             "regel": [regelzeile],
             "kostenposten": [
                 zeile(OFFEN, **offen),
-                zeile(OFFEN_ZWEI, **offen),
+                zeile(OFFEN_ZWEI, **(offen | {"regel_faellig_am": "2025-03-28"})),
                 zeile(
                     GEBUCHT,
                     status="gebucht",

@@ -218,7 +218,7 @@ def skriptlauf(tmp_path):
 
 
 def test_n4_standarddatei_und_adresse(skriptlauf):
-    ergebnis, aufrufe = skriptlauf()
+    ergebnis, aufrufe = skriptlauf("--ja")
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert f"@{DEMODATEN}" in aufrufe
     assert "http://localhost:8123/api/car_cost_pilot/import" in aufrufe
@@ -228,7 +228,7 @@ def test_n4_standarddatei_und_adresse(skriptlauf):
 def test_n4_dateiargument_wird_verwendet(skriptlauf, tmp_path):
     eigene = tmp_path / "eigene.json"
     eigene.write_text("{}", encoding="utf-8")
-    ergebnis, aufrufe = skriptlauf(str(eigene))
+    ergebnis, aufrufe = skriptlauf(str(eigene), "--ja")
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert f"@{eigene}" in aufrufe
     assert str(DEMODATEN) not in aufrufe
@@ -257,7 +257,7 @@ def test_n4_fremde_adresse_bekommt_kein_token(skriptlauf, adresse):
 
 
 def test_n4_lokale_adresse_wird_angenommen(skriptlauf):
-    ergebnis, aufrufe = skriptlauf(adresse="http://localhost:8123")
+    ergebnis, aufrufe = skriptlauf("--ja", adresse="http://localhost:8123")
     assert ergebnis.returncode == 0, ergebnis.stderr
     assert "http://localhost:8123/api/car_cost_pilot/import" in aufrufe
 
@@ -288,7 +288,7 @@ def _curl_aufrufe(protokoll: str) -> list[list[str]]:
 
 
 def test_n5_hochladen_ohne_proxy(skriptlauf):
-    ergebnis, aufrufe = skriptlauf()
+    ergebnis, aufrufe = skriptlauf("--ja")
     assert ergebnis.returncode == 0, ergebnis.stderr
     liste = _curl_aufrufe(aufrufe)
     assert len(liste) == 1
@@ -325,7 +325,7 @@ def _q_zuerst(zeilen: list[str]) -> bool:
 
 
 def test_b23_hochladen_mit_q_als_erstem_argument(skriptlauf):
-    ergebnis, aufrufe = skriptlauf()
+    ergebnis, aufrufe = skriptlauf("--ja")
     assert ergebnis.returncode == 0, ergebnis.stderr
     liste = _curl_aufrufe(aufrufe)
     assert len(liste) == 1
