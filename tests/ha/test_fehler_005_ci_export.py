@@ -13,6 +13,10 @@ antwort["success"]` in `Umgebung.ok`. Die Fälle unten trennen die Bedingungen, 
 ein CI-Lauf die Ursache eingrenzt: Reihenfolge der Clients, Grunddaten ja/nein, Art
 des HTTP-Clients, Befehl mit und ohne Datenbankzugriff, Einrichtung von
 `websocket_api` nach dem Start des HTTP-Servers, Abruf des signierten Links.
+Ursache (nachgestellt mit `-p no:homeassistant -p
+pytest_homeassistant_custom_component.plugins`): zwei Plugins liefern die Fixture
+`aiohttp_client`, und die Ladereihenfolge der Plugins war in der CI umgekehrt. Behoben
+durch die Fixture in `conftest.py`; siehe `docs/pruefberichte/FIX-005.md`.
 Sollwerte: AP05 Teil B (Befehle, Antwort von `export_vorbereiten`) und Teil C
 (Einmal-Link, nur Admins).
 """
@@ -110,6 +114,21 @@ async def test_fehler_005_websocket_zuerst_dann_http_client(
     await umgebung.client("admin")
     await hass_client_no_auth()
     assert await umgebung.ok(befehl) is not None
+
+
+def test_fehler_005_aiohttp_client_unabhaengig_von_der_ladereihenfolge(request):
+    """Ursache des Fehlers: zwei Plugins liefern `aiohttp_client`; es gilt die aus dem Testordner.
+
+    `pytest-aiohttp` und `pytest-homeassistant-custom-component` definieren beide
+    `aiohttp_client`. Ohne Fixture im Testordner gewinnt das später geladene Plugin;
+    die Reihenfolge ist je Installation verschieden. Nur die Fassung von Home Assistant
+    lässt nach dem Start des Testservers noch Ansichten zu (sonst "Cannot register a
+    resource into frozen router"). Zum Nachstellen der Gegenreihenfolge:
+    `pytest -p no:homeassistant -p pytest_homeassistant_custom_component.plugins`.
+    """
+    gueltig = request._fixturemanager.getfixturedefs("aiohttp_client", request.node)[-1]
+    assert gueltig.func.__module__ == "pytest_homeassistant_custom_component.plugins"
+    assert gueltig.baseid.endswith("tests/ha"), gueltig.baseid
 
 
 async def test_fehler_005_zwei_befehle_hintereinander_nach_http_client(
