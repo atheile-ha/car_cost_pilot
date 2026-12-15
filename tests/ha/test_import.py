@@ -515,6 +515,23 @@ async def test_hoechstens_200000_zeilen(leer):
     await _abgelehnt(umgebung, client, inhalt)
 
 
+async def test_genau_200000_zeilen_werden_angenommen(leer):
+    _, client = leer
+    inhalt = datei(
+        {
+            "einstellung": [{"schluessel": "papierkorb_tage", "wert": 30}] * 100_000,
+            "berechtigung": [
+                {"benutzer_id": "ab" * 16, "erfassen": True, "finanzdetails": False}
+            ]
+            * 100_000,
+        }
+    )
+    bericht = (await vorschau(client, inhalt))["pruefbericht"]
+    assert bericht["gueltig"] is True, bericht["meldungen"]
+    assert zaehler(bericht, "einstellung")["neu"] == 1
+    assert zaehler(bericht, "einstellung")["unveraendert"] == 99_999
+
+
 async def test_keine_werte_im_log(leer, caplog):
     umgebung, client = leer
     caplog.set_level(logging.DEBUG, logger="custom_components.car_cost_pilot")
