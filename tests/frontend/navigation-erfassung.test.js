@@ -12,8 +12,8 @@ const MATRIX = [
   ["erfassen", ["Tanken", "Tankungen", "Fahrzeuge"]],
   ["finanz", ["Tankungen", "Fahrzeuge"]],
   ["beides", ["Tanken", "Tankungen", "Fahrzeuge"]],
-  ["verwalten", ["Fahrzeuge", "Verwaltung"]],
-  ["ohne", ["Fahrzeuge"]],
+  ["verwalten", ["Verwaltung"]],
+  ["ohne", []],
 ];
 
 function titel(el) {
@@ -94,12 +94,13 @@ describe("Direktaufruf ohne Recht", () => {
     expect(schreibt(aufrufe)).toEqual([]);
   });
 
-  it("Tankungen ohne beide Rechte fällt auf Fahrzeuge zurück", async () => {
+  it("Tankungen ohne Rechte zeigt nur den Hinweis, keine Navigation, keine Tankungen", async () => {
     const { el, aufrufe } = await ansichtOeffnen(TANKUNGEN, { rechte: RECHTE.ohne });
     await ruhe(6);
-    const aktiv = navLinks(el).filter((a) => a.getAttribute("aria-current") === "page");
-    expect(aktiv[0].textContent).toContain("Fahrzeuge");
+    expect(navLinks(el)).toEqual([]);
+    expect(text(el)).toContain("Kein Zugriff");
     expect(aufrufeVon(aufrufe, "tankungen")).toEqual([]);
+    expect(schreibt(aufrufe)).toEqual([]);
   });
 
   it("Tankungen für Benutzer mit nur verwalten ist nicht erreichbar", async () => {

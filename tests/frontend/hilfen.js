@@ -139,7 +139,13 @@ export async function ruhe(runden = 6) {
 }
 
 export async function warte(el, erwartung) {
-  await vi.waitFor(() => erwartung(text(el)), { timeout: 2000, interval: 10 });
+  // vi.waitFor wiederholt nur, wenn der Rückruf wirft; ein Ergebnis false würde sofort durchgehen.
+  await vi.waitFor(
+    () => {
+      if (!erwartung(text(el))) throw new Error("Erwarteter Text fehlt noch.");
+    },
+    { timeout: 2000, interval: 10 },
+  );
 }
 
 export async function lade() {
