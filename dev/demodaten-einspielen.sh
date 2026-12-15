@@ -2,24 +2,38 @@
 # Spielt den synthetischen Demodatensatz in eine Testinstanz ein: hochladen,
 # Prüfbericht ansehen, nach Rückfrage ausführen.
 #
-# Aufruf:  bash dev/demodaten-einspielen.sh
+# Aufruf:  bash dev/demodaten-einspielen.sh [Datei]
+#          Standard: demodaten/demodaten.json
 # Token:   Umgebungsvariable HA_TOKEN oder Datei ~/ha-test/token (Admin)
-# Adresse: Umgebungsvariable HA_URL, sonst http://localhost:8123
+# Adresse: Umgebungsvariable HA_URL, sonst http://localhost:8123; nur der eigene
+#          Rechner (localhost, 127.0.0.1, [::1]), damit der Token ihn nie verlässt.
 
 set -euo pipefail
 
 ADRESSE="${HA_URL:-http://localhost:8123}"
+ADRESSE="${ADRESSE%/}"
 TOKENDATEI="$HOME/ha-test/token"
-DATEI="$(cd "$(dirname "$0")/.." && pwd)/demodaten/demodaten.json"
 
 abbruch() {
     echo "$1" >&2
     exit 1
 }
 
+if [ $# -gt 1 ]; then
+    abbruch "Aufruf: bash dev/demodaten-einspielen.sh [Datei]"
+fi
+if [ $# -eq 1 ]; then
+    DATEI="$1"
+else
+    DATEI="$(cd "$(dirname "$0")/.." && pwd)/demodaten/demodaten.json"
+fi
+
+[[ "$ADRESSE" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?$ ]] ||
+    abbruch "HA_URL muss auf den eigenen Rechner zeigen (localhost, 127.0.0.1 oder [::1])."
+
 command -v curl >/dev/null || abbruch "curl fehlt."
 command -v python3 >/dev/null || abbruch "python3 fehlt."
-[ -f "$DATEI" ] || abbruch "Demodatensatz nicht gefunden: $DATEI"
+[ -f "$DATEI" ] || abbruch "Datei nicht gefunden: $DATEI"
 
 TOKEN="${HA_TOKEN:-}"
 if [ -z "$TOKEN" ] && [ -f "$TOKENDATEI" ]; then

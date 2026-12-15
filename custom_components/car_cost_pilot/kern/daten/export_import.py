@@ -215,6 +215,8 @@ def _einstellung(
         isinstance(schluessel, str) and schluessel
     ):
         raise UngueltigeDaten(_FALSCHE_ZEILE)
+    if schluessel not in zugriff.EINSTELLUNG_SCHLUESSEL:
+        raise UngueltigeDaten(_UNBEKANNTE_SPALTE)
     vorhanden = zugriff.einstellung_lesen(v, schluessel, _FEHLT)
     if vorhanden is _FEHLT:
         zugriff.einstellung_setzen(v, schluessel, zeile["wert"], kontext)

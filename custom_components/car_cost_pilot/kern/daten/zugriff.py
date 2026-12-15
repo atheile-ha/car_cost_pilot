@@ -41,6 +41,16 @@ JSON_SPALTEN = frozenset(
 )
 # Schlüssel mit fester Prüfung: kleinster und größter zulässiger Wert
 EINSTELLUNG_GRENZEN = {"papierkorb_tage": (1, 3650), "protokoll_monate": (1, 120)}
+# Einstellungen, die ein Import setzen darf (Datenmodell §3); alles andere,
+# auch Sync-Stand und Sperre, setzt nur die Integration selbst.
+EINSTELLUNG_SCHLUESSEL = frozenset(
+    {
+        *EINSTELLUNG_GRENZEN,
+        "auswahl_tags",
+        "auswahl_unterarten",
+        "auswahl_kraftstoffsorten",
+    }
+)
 SPERRE_MIGRATION = "migration_angehalten"
 
 
