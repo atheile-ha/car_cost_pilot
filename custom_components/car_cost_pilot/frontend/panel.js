@@ -196,7 +196,12 @@ class CarCostPilotPanel extends LitElement {
     return html`<nav aria-label=${t.navigation}>
         ${erlaubt.map((a) => this._link(a, a === aktiv, t))}
       </nav>
-      <div @ccp-unauthorized=${() => this._unberechtigt()}>${this._el}</div>`;
+      <div
+        @ccp-unauthorized=${() => this._unberechtigt()}
+        @ccp-navigieren=${(e) => navigiere(e.detail.adresse, false)}
+      >
+        ${this._el}
+      </div>`;
   }
 
   _link(ansicht, aktiv, t) {

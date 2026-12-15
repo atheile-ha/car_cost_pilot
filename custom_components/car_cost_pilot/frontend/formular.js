@@ -55,11 +55,31 @@ export function eingabefeld(f) {
       autocomplete="off"
       .value=${f.wert}
       ?required=${f.pflicht}
+      ?readonly=${f.nurLesen}
       aria-required=${a.pflicht}
       aria-invalid=${a.ungueltig}
       aria-describedby=${a.beschrieben}
       @input=${(e) => f.bei(e.target.value)}
     />`,
+  );
+}
+
+/** Auswahlfeld mit Schlüssel und Text je Option (`optionen`: `{wert, text}`); `leer` setzt eine leere erste Option. */
+export function schluesselfeld(f) {
+  const a = attribute(f);
+  return rahmen(
+    f,
+    html`<select
+      id=${f.id}
+      ?required=${f.pflicht}
+      aria-required=${a.pflicht}
+      aria-invalid=${a.ungueltig}
+      aria-describedby=${a.beschrieben}
+      @change=${(e) => f.bei(e.target.value)}
+    >
+      ${f.leer === false ? nothing : html`<option value="" .selected=${f.wert === ""}></option>`}
+      ${f.optionen.map((o) => html`<option value=${o.wert} .selected=${o.wert === f.wert}>${o.text}</option>`)}
+    </select>`,
   );
 }
 

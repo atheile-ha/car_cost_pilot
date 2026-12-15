@@ -27,5 +27,12 @@ export function erzeugeApi(holeHass) {
       befehl("tankung_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
     tankungLoeschen: (eintragId) => befehl("tankung_loeschen", { eintrag_id: eintragId }),
     auswahllisten: () => befehl("auswahllisten"),
+    kostenposten: (fahrzeugId, status) =>
+      befehl("kostenposten", status === undefined ? { fahrzeug_id: fahrzeugId } : { fahrzeug_id: fahrzeugId, status }),
+    kostenpostenSpeichern: (werte, eintragId) =>
+      befehl("kostenposten_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
+    kostenpostenLoeschen: (eintragId) => befehl("kostenposten_loeschen", { eintrag_id: eintragId }),
+    postenBestaetigen: (eintragId, felder = {}) =>
+      befehl("posten_bestaetigen", { eintrag_id: eintragId, ...felder }),
   };
 }

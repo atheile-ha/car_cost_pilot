@@ -1,5 +1,7 @@
 // Feste Liste der Ansichten: Kennung (Teil der Adresse), Recht, Titel und Element.
 import "./ansichten/fahrzeuge.js";
+import "./ansichten/kosten.js";
+import "./ansichten/offen.js";
 import "./ansichten/tanken.js";
 import "./ansichten/tankungen.js";
 import "./ansichten/verwaltung.js";
@@ -16,6 +18,18 @@ export const ANSICHTEN = [
     titel: "ansicht_tankungen",
     element: "ccp-tankungen",
     recht: (rechte) => rechte.erfassen || rechte.finanzdetails,
+  },
+  {
+    kennung: "kosten",
+    titel: "ansicht_kosten",
+    element: "ccp-kosten",
+    recht: (rechte) => rechte.erfassen || rechte.finanzdetails,
+  },
+  {
+    kennung: "offen",
+    titel: "ansicht_offen",
+    element: "ccp-offen",
+    recht: (rechte) => rechte.erfassen && rechte.finanzdetails,
   },
   {
     kennung: "fahrzeuge",
