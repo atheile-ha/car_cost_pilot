@@ -241,14 +241,16 @@ describe("Navigation", () => {
     await warte(el, (t) => t.includes("Testwagen 1") && !t.includes("Papierkorb"));
   });
 
+  // AP7a (C1): Bei narrow und Recht erfassen ist "Tanken" die Startansicht; das Fahrzeug der
+  // Liste ist elektrisch und erscheint dort nicht.
   it.each([
-    ["narrow", { narrow: true, dock: "docked" }, true],
-    ["Seitenleiste immer verborgen", { narrow: false, dock: "always_hidden" }, true],
-    ["breit mit Seitenleiste", { narrow: false, dock: "docked" }, false],
-  ])("Menüknopf: %s", async (_n, { narrow, dock }, erwartet) => {
+    ["narrow", { narrow: true, dock: "docked" }, true, "Kein Fahrzeug zum Tanken vorhanden."],
+    ["Seitenleiste immer verborgen", { narrow: false, dock: "always_hidden" }, true, "Testwagen 1"],
+    ["breit mit Seitenleiste", { narrow: false, dock: "docked" }, false, "Testwagen 1"],
+  ])("Menüknopf: %s", async (_n, { narrow, dock }, erwartet, startText) => {
     const { hass } = erzeugeHass({ dockedSidebar: dock, antworten: { fahrzeuge: LISTE } });
     const el = await oeffne(hass, { narrow });
-    await warte(el, (t) => t.includes("Car Cost Pilot") && t.includes("Testwagen 1"));
+    await warte(el, (t) => t.includes("Car Cost Pilot") && t.includes(startText));
     const gemeldet = [];
     document.addEventListener("hass-toggle-menu", (e) => gemeldet.push(e));
     for (const knopf of suche(el, "button")) knopf.click();

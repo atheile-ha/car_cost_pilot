@@ -296,7 +296,7 @@ def test_n5_hochladen_ohne_proxy(skriptlauf):
 
 
 def test_n5_ausfuehren_ohne_proxy(skriptlauf):
-    ergebnis, aufrufe = skriptlauf(neu=3, eingabe="j\n")
+    ergebnis, aufrufe = skriptlauf("--ja", neu=3)
     assert ergebnis.returncode == 0, ergebnis.stderr
     liste = _curl_aufrufe(aufrufe)
     assert len(liste) == 2
@@ -333,7 +333,7 @@ def test_b23_hochladen_mit_q_als_erstem_argument(skriptlauf):
 
 
 def test_b23_ausfuehren_mit_q_als_erstem_argument(skriptlauf):
-    ergebnis, aufrufe = skriptlauf(neu=3, eingabe="j\n")
+    ergebnis, aufrufe = skriptlauf("--ja", neu=3)
     assert ergebnis.returncode == 0, ergebnis.stderr
     liste = _curl_aufrufe(aufrufe)
     assert len(liste) == 2

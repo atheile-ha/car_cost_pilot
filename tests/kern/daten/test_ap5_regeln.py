@@ -64,8 +64,9 @@ def test_d1_einstellung(db):
 
 
 def test_d1_serialisierbar_wird_angenommen(db):
-    fz = fahrzeug(db, pflichtfelder={"km": True})
-    assert _lesen(db, "fahrzeug", fz)["pflichtfelder"] == {"km": True}
+    profil = {"tankung": ["kommentar"], "wartung": ["km"]}
+    fz = fahrzeug(db, pflichtfelder=profil)
+    assert _lesen(db, "fahrzeug", fz)["pflichtfelder"] == profil
 
 
 # --------------------------------------- D2: Antrieb und Kraftstoffart ändern

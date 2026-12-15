@@ -1,0 +1,8 @@
+{
+  "hinweis": "Gemeinsame Sollwerte fuer vitest (Formular) und pytest (echtes Backend): CZK 1500,00 zu Kurs 0,0402 ergibt 60,30 Euro.",
+  "land": "CZ",
+  "waehrung": "CZK",
+  "original_betrag_cent": 150000,
+  "kurs_eur": "0.0402",
+  "betrag_cent": 6030
+}
