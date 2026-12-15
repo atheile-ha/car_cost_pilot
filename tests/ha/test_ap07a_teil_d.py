@@ -57,7 +57,9 @@ async def test_ohne_positionen_ist_null_zulaessig_und_leere_liste_nicht(umgebung
     await umgebung.ok(
         "kostenposten_speichern",
         "beide",
-        werte=posten(a, "2026-03-15", bezeichnung="Ohne Positionen", positionen=None, km=5),
+        werte=posten(
+            a, "2026-03-15", bezeichnung="Ohne Positionen", positionen=None, km=5
+        ),
     )
     assert (await _gespeichert(umgebung, "Ohne Positionen"))["positionen"] is None
     await umgebung.fehler(
@@ -75,7 +77,9 @@ async def test_kein_status_und_keine_regelfelder_ueber_den_befehl(umgebung, feld
 
 async def test_bestaetigen_unveraendert_bucht_den_vorgeschlagenen_betrag(umgebung):
     vorher = await umgebung.lesen("kostenposten", umgebung.ids["offen_beide"])
-    await umgebung.ok("posten_bestaetigen", "beide", eintrag_id=umgebung.ids["offen_beide"])
+    await umgebung.ok(
+        "posten_bestaetigen", "beide", eintrag_id=umgebung.ids["offen_beide"]
+    )
     nachher = await umgebung.lesen("kostenposten", umgebung.ids["offen_beide"])
     assert nachher["status"] == "gebucht"
     assert nachher["betrag_cent"] == vorher["betrag_cent"]
