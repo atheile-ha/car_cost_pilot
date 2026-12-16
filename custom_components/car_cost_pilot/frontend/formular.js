@@ -1,4 +1,4 @@
-// Gemeinsame Bausteine für Eingabefelder: Beschriftung umschließt das Steuerelement,
+// Gemeinsame Bausteine für Eingabefelder: Beschriftung mit `for`, Steuerelement im Rahmen,
 // der Fehlertext steht außerhalb der Beschriftung und wird über aria-describedby verbunden.
 import { html, nothing } from "./vendor/lit/lit-all.min.js";
 
@@ -20,9 +20,21 @@ function attribute(f) {
   };
 }
 
-function rahmen(f, steuer) {
-  return html`<div class="feld">
-    <label>${f.label}${f.pflicht ? " *" : nothing}${steuer}</label>
+/**
+ * Feld wie in der Vorlage: Beschriftung, Rahmen mit Steuerelement und Einheit, Fehler, Hinweis.
+ * Pflicht ist der Normalfall; `optional` ist der Text der Marke („(optional)“) für freiwillige Felder.
+ * `ohneRahmen` stellt das Steuerelement direkt unter die Beschriftung (mehrzeilig, Mehrfachauswahl).
+ */
+function rahmen(f, steuer, ohneRahmen = false) {
+  return html`<div class=${f.fehler ? "feld falsch" : "feld"}>
+    <label for=${f.id}
+      >${f.label}${f.optional ? html` <span class="leise">${f.optional}</span>` : nothing}</label
+    >
+    ${ohneRahmen
+      ? steuer
+      : html`<div class=${f.berechnet ? "eingabe berechnet" : "eingabe"}>
+          ${steuer}${f.einheit ? html`<span class="einheit">${f.einheit}</span>` : nothing}
+        </div>`}
     ${f.fehler ? html`<span class="fehlertext" id=${`${f.id}-fehler`}>${f.fehler}</span>` : nothing}
     ${f.hinweis ? html`<span class="hinweis">${f.hinweis}</span>` : nothing}
   </div>`;
@@ -44,6 +56,7 @@ export function eingabefeld(f) {
         aria-describedby=${a.beschrieben}
         @input=${(e) => f.bei(e.target.value)}
       ></textarea>`,
+      true,
     );
   }
   return rahmen(
@@ -120,6 +133,7 @@ export function mehrfachfeld(f) {
         (o) => html`<option value=${o} aria-label=${o} .selected=${f.gewaehlt.includes(o)}>${o}</option>`,
       )}
     </select>`,
+    true,
   );
 }
 

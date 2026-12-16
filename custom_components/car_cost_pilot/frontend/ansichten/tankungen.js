@@ -256,7 +256,7 @@ export class Tankungen extends AnsichtBasis {
       .zeitzone=${this.zeitzone}
       .rechte=${this.rechte}
       .benutzer=${this.benutzer}
-      ?narrow=${this.narrow}
+      ?schmal=${this.schmal}
       @ccp-gespeichert=${(ev) => this._formularGespeichert(ev)}
       @ccp-neuladen=${(ev) => this._formularNeuLaden(ev)}
       @ccp-geschlossen=${(ev) => this._formularZu(ev)}
@@ -314,7 +314,7 @@ export class Tankungen extends AnsichtBasis {
       else {
         const sortiert = [...this._liste].sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt));
         const sichtbar = sortiert.slice(0, this._anzahl);
-        liste = html`${this.narrow ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
+        liste = html`${this.schmal ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
         ${sortiert.length > this._anzahl
           ? html`<button type="button" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
           : nothing}`;

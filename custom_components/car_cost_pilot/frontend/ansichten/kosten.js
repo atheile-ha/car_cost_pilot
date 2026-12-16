@@ -255,7 +255,7 @@ export class Kosten extends AnsichtBasis {
       .zeitzone=${this.zeitzone}
       .rechte=${this.rechte}
       .benutzer=${this.benutzer}
-      ?narrow=${this.narrow}
+      ?schmal=${this.schmal}
       @ccp-gespeichert=${(ev) => this._formularGespeichert(ev)}
       @ccp-neuladen=${(ev) => this._formularNeuLaden(ev)}
       @ccp-geschlossen=${(ev) => this._formularZu(ev)}
@@ -323,7 +323,7 @@ export class Kosten extends AnsichtBasis {
         else {
           const sortiert = [...gefiltert].sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
           const sichtbar = sortiert.slice(0, this._anzahl);
-          liste = html`${this.narrow ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
+          liste = html`${this.schmal ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
           ${sortiert.length > this._anzahl
             ? html`<button type="button" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
             : nothing}`;
@@ -362,7 +362,7 @@ export class Kosten extends AnsichtBasis {
             .zeitzone=${this.zeitzone}
             .rechte=${this.rechte}
             .benutzer=${this.benutzer}
-            ?narrow=${this.narrow}
+            ?schmal=${this.schmal}
             @ccp-gespeichert=${(ev) => {
               ev.stopPropagation();
               return this._neuLaden();

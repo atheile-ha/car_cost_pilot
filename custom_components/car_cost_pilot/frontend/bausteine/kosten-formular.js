@@ -57,7 +57,7 @@ export class KostenFormular extends LitElement {
     zeitzone: {},
     rechte: { attribute: false },
     benutzer: {},
-    narrow: { type: Boolean },
+    schmal: { type: Boolean, reflect: true },
     eintrag: { attribute: false },
     _w: { state: true },
     _fehler: { state: true },

@@ -1,82 +1,40 @@
 // Element `car-cost-pilot-panel`: Zustand, Kopfzeile, Navigation und aktive Ansicht.
-import { LitElement, css, html, nothing } from "./vendor/lit/lit-all.min.js";
+import { LitElement, html, nothing } from "./vendor/lit/lit-all.min.js";
 import "./ansichten/kein-zugriff.js";
-import { ANSICHTEN } from "./ansichten.js";
+import { ANSICHTEN, navigationsEintraege } from "./ansichten.js";
 import { erzeugeApi } from "./api.js";
-import { menueUmschalten, navigiere } from "./bruecke.js";
+import { beobachteBreite, menueUmschalten, navigiere } from "./bruecke.js";
 import { heute } from "./format.js";
-import { grundstile } from "./stile.js";
+import { grundstile, knoepfe, rahmen, variablen } from "./stile.js";
+import { symbol } from "./symbole.js";
 import { sprachcode, texte } from "./texte.js";
 
 const RECHTE = ["verwalten", "erfassen", "finanzdetails", "admin"];
-
-const MENUE_SYMBOL = html`<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-  <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" fill="currentColor"></path>
-</svg>`;
+const SCHMAL_BREITE = 760;
+const MEHR = ["mehr", "offen", "verwaltung"];
 
 class CarCostPilotPanel extends LitElement {
   static properties = {
     narrow: { type: Boolean },
     route: { attribute: false, hasChanged: (neu, alt) => neu.path !== alt?.path },
     panel: { attribute: false },
+    schmal: { type: Boolean, reflect: true },
+    dunkel: { type: Boolean, reflect: true },
     _status: { state: true },
     _rechte: { state: true },
     _fehler: { state: true },
+    _breite: { state: true },
+    _fahrzeug: { state: true },
+    _inaktivZeigen: { state: true },
   };
 
-  static styles = [
-    grundstile,
-    css`
-      header {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 8px 16px;
-        min-height: 56px;
-        box-sizing: border-box;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
-      }
-      header button {
-        background: transparent;
-        color: inherit;
-        padding: 0;
-        min-width: 44px;
-        justify-content: center;
-      }
-      main {
-        padding: 16px;
-        box-sizing: border-box;
-        max-width: 1200px;
-        margin: 0 auto;
-      }
-      nav {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 16px;
-      }
-      nav a {
-        min-height: 44px;
-        display: inline-flex;
-        align-items: center;
-        box-sizing: border-box;
-        padding: 0 16px;
-        border-radius: 8px;
-        color: inherit;
-        text-decoration: none;
-        border: 1px solid var(--divider-color, #e0e0e0);
-      }
-      nav a[aria-current="page"] {
-        background: var(--primary-color, #03a9f4);
-        color: var(--text-primary-color, #fff);
-        border-color: transparent;
-      }
-    `,
-  ];
+  static styles = [variablen, grundstile, knoepfe, rahmen];
 
   constructor() {
     super();
     this.narrow = false;
+    this.schmal = false;
+    this.dunkel = false;
     this._status = "laedt";
     this._rechte = null;
     this._lauf = 0;
@@ -88,7 +46,27 @@ class CarCostPilotPanel extends LitElement {
     this._ersetzt = null;
     this._el = null;
     this._elKennung = null;
+    this._breite = null;
+    this._fahrzeug = null;
+    this._inaktivZeigen = false;
+    this._trenneBreite = null;
     this._api = erzeugeApi(() => this._hass);
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._trenneBreite = beobachteBreite(this, (breite) => {
+      this._breite = breite;
+    });
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._trenneBreite();
+  }
+
+  willUpdate() {
+    this.schmal = Boolean(this.narrow) || (this._breite !== null && this._breite < SCHMAL_BREITE);
   }
 
   /** Home Assistant setzt `hass` bei jeder Zustandsänderung: nur relevante Änderungen zählen. */
@@ -96,13 +74,16 @@ class CarCostPilotPanel extends LitElement {
     this._hass = hass;
     const sprache = sprachcode(hass.language);
     const versteckt = hass.dockedSidebar === "always_hidden";
-    if (sprache !== this._sprache || versteckt !== this._versteckt) {
+    const dunkel = hass.themes?.darkMode === true;
+    if (sprache !== this._sprache || versteckt !== this._versteckt || dunkel !== this.dunkel) {
       this._sprache = sprache;
       this._versteckt = versteckt;
+      this.dunkel = dunkel;
       this.requestUpdate();
     }
     if (hass.user.id !== this._benutzer) {
       this._benutzer = hass.user.id;
+      this._fahrzeug = null;
       this._ladeRechte(false);
     }
   }
@@ -135,14 +116,16 @@ class CarCostPilotPanel extends LitElement {
     this._ladeRechte(true);
   }
 
-  /** Erlaubte Ansichten, angeforderte Kennung und tatsächlich aktive Ansicht. */
+  /** Erlaubte Ansichten, angeforderte Kennung (erster Adressteil), Unterpfad und aktive Ansicht. */
   _waehle() {
     const erlaubt = ANSICHTEN.filter((a) => a.recht(this._rechte));
-    const kennung = this.route.path.split("/").filter(Boolean).at(-1);
-    const start = this.narrow && this._rechte.erfassen ? "tanken" : "fahrzeuge";
+    const teile = this.route.path.split("/").filter(Boolean);
+    if (teile[0] === "car_cost_pilot") teile.shift();
+    const [kennung, ...rest] = teile;
+    const start = this.schmal && this._rechte.erfassen ? "tanken" : "fahrzeuge";
     const aktiv =
       erlaubt.find((a) => a.kennung === kennung) ?? erlaubt.find((a) => a.kennung === start) ?? erlaubt[0];
-    return { erlaubt, kennung, aktiv };
+    return { erlaubt, kennung, unterpfad: rest.join("/"), aktiv };
   }
 
   updated() {
@@ -157,30 +140,53 @@ class CarCostPilotPanel extends LitElement {
 
   render() {
     const t = texte(this._sprache);
-    const menue = this.narrow || this._versteckt;
-    return html`<header>
+    const menue = this.schmal || this._versteckt;
+    const eintraege = this._status === "bereit" ? navigationsEintraege(this._rechte) : [];
+    const aktiv = this._status === "bereit" ? this._waehle().aktiv : null;
+    return html`<div class="kopfzeile">
         ${menue
-          ? html`<button type="button" aria-label=${t.menue} @click=${() => menueUmschalten(this)}>
-              ${MENUE_SYMBOL}
+          ? html`<button
+              type="button"
+              class="symbolknopf"
+              aria-label=${t.menue}
+              title=${t.menue}
+              @click=${() => menueUmschalten(this)}
+            >
+              ${symbol("menue")}
             </button>`
           : nothing}
         <h1>${t.titel}</h1>
-      </header>
-      <main>${this._inhalt(t)}</main>`;
+        ${this.schmal ? nothing : this._navigation(eintraege, aktiv, t, "reiter")}
+      </div>
+      <div class="inhalt">${this._inhalt(t)}</div>
+      ${this.schmal ? this._navigation(eintraege, aktiv, t, "leiste") : nothing}`;
+  }
+
+  _navigation(eintraege, aktiv, t, klasse) {
+    if (eintraege.length === 0) return nothing;
+    return html`<nav class=${klasse} aria-label=${t.navigation}>
+      ${eintraege.map((a) => this._link(a, this._markiert(a, aktiv), t))}
+    </nav>`;
+  }
+
+  /** Mehr ist auch auf den Ansichten dahinter markiert. */
+  _markiert(eintrag, aktiv) {
+    if (eintrag.kennung === "mehr") return MEHR.includes(aktiv.kennung);
+    return eintrag === aktiv;
   }
 
   _inhalt(t) {
     if (this._status === "laedt") return html`<p class="leise">${t.laedt}</p>`;
     if (this._status === "fehler") {
-      return html`<div class="fehler" role="alert">
+      return html`<div class="meldung fehler" role="alert">
         <p>${this._fehler.text}</p>
-        <button type="button" @click=${() => this._ladeRechte(false)}>${t.erneut}</button>
+        <button type="button" class="knopf" @click=${() => this._ladeRechte(false)}>${t.erneut}</button>
       </div>`;
     }
     if (this._status === "kein_zugriff") {
       return html`<ccp-kein-zugriff .sprache=${this._sprache}></ccp-kein-zugriff>`;
     }
-    const { erlaubt, aktiv } = this._waehle();
+    const { aktiv, unterpfad } = this._waehle();
     if (this._el === null || this._elKennung !== aktiv.kennung) {
       this._el = document.createElement(aktiv.element);
       this._elKennung = aktiv.kennung;
@@ -188,20 +194,27 @@ class CarCostPilotPanel extends LitElement {
     this._el.api = this._api;
     this._el.sprache = this._sprache;
     this._el.heute = heute(this._hass.config.time_zone);
-    this._el.narrow = this.narrow;
+    this._el.schmal = this.schmal;
     this._el.version = this.panel.config.version;
     this._el.rechte = this._rechte;
     this._el.benutzer = this._benutzer;
     this._el.zeitzone = this._hass.config.time_zone;
-    return html`<nav aria-label=${t.navigation}>
-        ${erlaubt.map((a) => this._link(a, a === aktiv, t))}
-      </nav>
-      <div
-        @ccp-unauthorized=${() => this._unberechtigt()}
-        @ccp-navigieren=${(e) => navigiere(e.detail.adresse, false)}
-      >
-        ${this._el}
-      </div>`;
+    this._el.unterpfad = unterpfad;
+    this._el.inaktivAnzeigen = this._inaktivZeigen;
+    // Erfassen bekommt keine Vorauswahl.
+    this._el.fahrzeugwahl = aktiv.kennung === "tanken" ? null : this._fahrzeug;
+    return html`<div
+      @ccp-unauthorized=${() => this._unberechtigt()}
+      @ccp-navigieren=${(e) => navigiere(e.detail.adresse, false)}
+      @ccp-fahrzeug-gewaehlt=${(e) => {
+        this._fahrzeug = e.detail.id;
+      }}
+      @ccp-inaktive-schalten=${(e) => {
+        this._inaktivZeigen = e.detail.an;
+      }}
+    >
+      ${this._el}
+    </div>`;
   }
 
   _link(ansicht, aktiv, t) {
@@ -211,7 +224,7 @@ class CarCostPilotPanel extends LitElement {
       navigiere(adresse, false);
     };
     return html`<a href=${adresse} aria-current=${aktiv ? "page" : nothing} @click=${klick}
-      >${t[ansicht.titel]}</a
+      >${symbol(ansicht.symbol)}<span>${t[ansicht.titel]}</span></a
     >`;
   }
 }

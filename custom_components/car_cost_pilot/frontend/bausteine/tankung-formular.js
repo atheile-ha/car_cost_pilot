@@ -40,7 +40,7 @@ export class TankungFormular extends LitElement {
     zeitzone: {},
     rechte: { attribute: false },
     benutzer: {},
-    narrow: { type: Boolean },
+    schmal: { type: Boolean, reflect: true },
     eintrag: { attribute: false },
     _w: { state: true },
     _fehler: { state: true },
@@ -401,7 +401,7 @@ export class TankungFormular extends LitElement {
     const { werte } = this._pruefe(w);
     const h = this._hinweise(werte);
     const fremd = !!w.waehrung && w.waehrung !== "EUR";
-    const sorten = [...this.auswahl.kraftstoffsorten];
+    const sorten = Object.values(this.auswahl.kraftstoffsorten).flat();
     if (w.sorte && !sorten.includes(w.sorte)) sorten.push(w.sorte);
     const tags = [...this.auswahl.tags];
     for (const x of w.tags) if (!tags.includes(x)) tags.push(x);

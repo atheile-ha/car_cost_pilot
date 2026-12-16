@@ -8,7 +8,7 @@ export class AnsichtBasis extends LitElement {
     api: { attribute: false },
     sprache: {},
     heute: {},
-    narrow: { type: Boolean },
+    schmal: { type: Boolean, reflect: true },
     version: {},
     _daten: { state: true },
     _fehler: { state: true },

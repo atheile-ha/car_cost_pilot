@@ -66,7 +66,7 @@ export class Fahrzeuge extends AnsichtBasis {
   inhalt() {
     const eintraege = this._daten.eintraege;
     if (eintraege.length === 0) return html`<p>${this.t.keine_fahrzeuge}</p>`;
-    return html`<div class=${this.narrow ? "liste schmal" : "liste"}>
+    return html`<div class=${this.schmal ? "liste schmal" : "liste"}>
       ${eintraege.map((f) => this._karte(f))}
     </div>`;
   }

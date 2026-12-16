@@ -96,7 +96,7 @@ export class Tanken extends AnsichtBasis {
             .zeitzone=${this.zeitzone}
             .rechte=${this.rechte}
             .benutzer=${this.benutzer}
-            ?narrow=${this.narrow}
+            ?schmal=${this.schmal}
             @ccp-gespeichert=${(e) => this._gespeichert(e)}
           ></ccp-tankung-formular>`
         : nothing}`;
