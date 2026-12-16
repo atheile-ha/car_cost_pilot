@@ -156,6 +156,21 @@ describe("Leeres Datum im Kostenformular (D2)", () => {
     expect(pflicht).not.toBe("");
     expect(fehlertext(datum)).toBe(pflicht);
   });
+
+  it("ein fünfstelliges Jahr wird als ungültiges Datum abgewiesen, nichts wird gesendet", async () => {
+    const r = await formularOeffnen();
+    await kostenFuellen(r.el, { bezeichnung: "Reifen" });
+    const datum = feld(r.el, "Datum");
+    datum.value = "20266-01-01";
+    expect(datum.value).toBe("20266-01-01");
+    datum.dispatchEvent(new Event("input", { bubbles: true }));
+    datum.dispatchEvent(new Event("change", { bubbles: true }));
+    await ruhe(3);
+    await kostenSpeichern(r.el);
+    expect(aufrufeVon(r.aufrufe, KOSTEN_SPEICHERN)).toHaveLength(0);
+    expect(feld(r.el, "Datum").getAttribute("aria-invalid")).toBe("true");
+    expect(fehlertext(feld(r.el, "Datum"))).not.toBe("");
+  });
 });
 
 describe("Tankung ändern mit leeren und vorhandenen Altwerten (C5, C7)", () => {
