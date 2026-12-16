@@ -15,6 +15,8 @@ _MERKER_TANKUNG = frozenset(
     {"anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt", "reset"}
 )
 _MERKER_LADUNG = frozenset({"anzeige_geschaetzt", "km_geschaetzt", "reset"})
+_LISTENWERT_MAX = 60
+_KRAFTSTOFFARTEN = ("benzin", "diesel", "lpg", "cng")
 _STUFE = {"ab_km", "aufschlag_cent"}
 _STUFE_MIT_SCHRITT = _STUFE | {"schritt_ueber_km", "schritt_cent", "schritt_km"}
 
@@ -76,6 +78,24 @@ def _tags(wert: Any) -> bool:
         and all(isinstance(text, str) and text for text in wert)
         and len(set(wert)) == len(wert)
     )
+
+
+def listenwert(wert: Any) -> bool:
+    """Wert einer Auswahlliste: nicht leer, ohne Rand-Leerraum, höchstens 60 Zeichen."""
+    return (
+        isinstance(wert, str)
+        and bool(wert)
+        and wert == wert.strip()
+        and len(wert) <= _LISTENWERT_MAX
+    )
+
+
+def _liste(wert: Any) -> bool:
+    return _tags(wert) and all(listenwert(text) for text in wert)
+
+
+def _fuellstand(wert: Any) -> bool:
+    return _ganzzahl(wert) and 1 <= wert <= 100
 
 
 def _merker(erlaubt: frozenset[str]) -> Callable[[Any], bool]:
@@ -187,16 +207,48 @@ _KATEGORIEN = frozenset(
 )
 
 
-def auswahlliste(schluessel: str, wert: Any) -> None:
-    """Listen aus eindeutigen, nicht leeren Texten; Unterarten je Kategorie."""
-    if schluessel in ("auswahl_tags", "auswahl_kraftstoffsorten"):
-        gueltig = _tags(wert)
-    elif schluessel == "auswahl_unterarten":
-        gueltig = (
-            isinstance(wert, dict)
-            and wert.keys() <= _KATEGORIEN
-            and all(_tags(liste) for liste in wert.values())
+def _je_gruppe(wert: Any, gruppen: frozenset[str] | tuple[str, ...]) -> bool:
+    return (
+        isinstance(wert, dict)
+        and wert.keys() <= set(gruppen)
+        and all(_liste(liste) for liste in wert.values())
+    )
+
+
+def _kategorien(wert: Any) -> bool:
+    """Jede Kategorie genau einmal; Name 1 bis 60 Zeichen oder `null`."""
+    return (
+        isinstance(wert, list)
+        and all(
+            isinstance(eintrag, dict)
+            and eintrag.keys() == {"schluessel", "name", "aktiv"}
+            and isinstance(eintrag["schluessel"], str)
+            and isinstance(eintrag["aktiv"], bool)
+            and (
+                eintrag["name"] is None
+                or (
+                    isinstance(eintrag["name"], str)
+                    and 1 <= len(eintrag["name"]) <= _LISTENWERT_MAX
+                )
+            )
+            for eintrag in wert
         )
+        and {eintrag["schluessel"] for eintrag in wert} == _KATEGORIEN
+        and len(wert) == len(_KATEGORIEN)
+        and any(eintrag["aktiv"] for eintrag in wert)
+    )
+
+
+def auswahlliste(schluessel: str, wert: Any) -> None:
+    """Listen aus eindeutigen, nicht leeren Texten; je Gruppe, wo es Gruppen gibt."""
+    if schluessel == "auswahl_tags":
+        gueltig = _liste(wert)
+    elif schluessel == "auswahl_kraftstoffsorten":
+        gueltig = _je_gruppe(wert, _KRAFTSTOFFARTEN)
+    elif schluessel == "auswahl_unterarten":
+        gueltig = _je_gruppe(wert, _KATEGORIEN)
+    elif schluessel == "auswahl_kategorien":
+        gueltig = _kategorien(wert)
     else:
         return
     if not gueltig:
@@ -216,6 +268,7 @@ _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("tankung", "waehrung"): _WAEHRUNG,
     ("tankung", "land"): _muster("[A-Z]{2}"),
     ("tankung", "anzeige_verbrauch"): _dezimal,
+    ("tankung", "fuellstand_prozent"): _fuellstand,
     ("tankung", "tags"): _tags,
     ("tankung", "merker"): _merker(_MERKER_TANKUNG),
     ("ladung", "start"): _zeitpunkt,
@@ -395,6 +448,11 @@ def pruefen(
             datensatz.get("herkunft") != "integration"
         ):
             raise _ungueltig("wh_soc")
+
+    if tabelle == "tankung" and (
+        datensatz.get("fuellstand_prozent") is not None and datensatz.get("voll", 1)
+    ):
+        raise _ungueltig("fuellstand_prozent")
 
     if tabelle in ("tankung", "ladung"):
         _antrieb_passt(v, tabelle, datensatz)

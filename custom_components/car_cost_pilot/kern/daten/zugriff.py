@@ -49,6 +49,7 @@ EINSTELLUNG_SCHLUESSEL = frozenset(
         "auswahl_tags",
         "auswahl_unterarten",
         "auswahl_kraftstoffsorten",
+        "auswahl_kategorien",
     }
 )
 SPERRE_MIGRATION = "migration_angehalten"
@@ -91,7 +92,8 @@ TABELLEN = {
     "tankung": _tabelle(
         "julianday(zeitpunkt), km",
         "fahrzeug_id zeitpunkt km menge_ml betrag_cent original_betrag_cent waehrung"
-        " kurs_eur voll kraftstoffsorte land anzeige_verbrauch tags merker kommentar",
+        " kurs_eur voll fuellstand_prozent kraftstoffsorte land anzeige_verbrauch"
+        " tags merker kommentar",
     ),
     "ladung": _tabelle(
         "julianday(start), km",

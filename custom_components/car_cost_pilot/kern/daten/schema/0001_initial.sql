@@ -132,6 +132,8 @@ CREATE TABLE tankung (
     waehrung            TEXT NOT NULL DEFAULT 'EUR',
     kurs_eur            TEXT,
     voll                INTEGER NOT NULL DEFAULT 1 CHECK (voll IN (0, 1)),
+    -- Füllstand nach einer Teilbetankung laut Tankanzeige; reine Angabe, geht in keine Berechnung ein
+    fuellstand_prozent  INTEGER CHECK (fuellstand_prozent BETWEEN 1 AND 100),
     kraftstoffsorte     TEXT,
     land               TEXT NOT NULL DEFAULT 'DE',
     anzeige_verbrauch   TEXT,
@@ -140,7 +142,8 @@ CREATE TABLE tankung (
     kommentar           TEXT,
     erstellt_am TEXT NOT NULL, erstellt_von TEXT, geaendert_am TEXT, geaendert_von TEXT,
     quelle TEXT NOT NULL DEFAULT 'manuell', geloescht_am TEXT,
-    CHECK (waehrung = 'EUR' OR (original_betrag_cent IS NOT NULL AND kurs_eur IS NOT NULL))
+    CHECK (waehrung = 'EUR' OR (original_betrag_cent IS NOT NULL AND kurs_eur IS NOT NULL)),
+    CHECK (voll = 0 OR fuellstand_prozent IS NULL)
 ) STRICT;
 CREATE INDEX tankung_fz ON tankung(fahrzeug_id, zeitpunkt, km);
 
