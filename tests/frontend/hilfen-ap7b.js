@@ -2,6 +2,7 @@
 import { vi } from "vitest";
 import { dialogErsatz, erzeugeHass, oeffne, RECHTE, resizeObserverErsatz, ruhe, suche, text, warte } from "./hilfen.js";
 import { AUSWAHL, benziner, beschriftung, feld, knopf, setze } from "./hilfen-erfassung.js";
+import { AUSWAHL_KOSTEN, kostenAntwort, positionEntfernen, positionHinzufuegen, positionsBezeichnungen } from "./hilfen-kosten.js";
 
 export const adr = (kennung) => `/car_cost_pilot/${kennung}`;
 
@@ -74,5 +75,49 @@ export function sende(ziel, name, detail) {
 }
 
 export const alleTexte = (el) => text(el);
+
+/** Öffnet die Ansicht „Kosten“ und darin den Dialog „Neuer Kostenposten“. */
+export async function kostenDialog({ fahrzeuge, antworten = {}, rechte = RECHTE.beides, zeilen = [], route = "kosten" } = {}) {
+  const r = await rahmen({
+    route: adr(route),
+    rechte,
+    fahrzeuge: fahrzeuge ?? [benziner(1)],
+    antworten: { kostenposten: kostenAntwort(zeilen), auswahllisten: AUSWAHL_KOSTEN, ...antworten },
+    warteAuf: "Neuer Kostenposten",
+  });
+  knopf(r.el, "Neuer Kostenposten").click();
+  await ruhe(6);
+  return r;
+}
+
+/** Betragsfelder der Positionen; mit Positionen heißt das Feld des Postens „Summe der Positionen“. */
+export function posBetraege(el) {
+  const alle = suche(el, "label")
+    .filter((l) => beschriftung(l).startsWith("Betrag"))
+    .map((l) => l.control ?? l.querySelector("input, select, textarea"))
+    .filter(Boolean);
+  return feld(el, "Summe der Positionen") ? alle : alle.slice(1);
+}
+
+/** Legt Positionen an: Bezeichnung und Betrag je Eintrag. */
+export async function posAnlegen(el, liste) {
+  for (const p of liste) {
+    positionHinzufuegen(el);
+    await ruhe(3);
+    const i = positionsBezeichnungen(el).length - 1;
+    setzeSteuer(positionsBezeichnungen(el)[i], p.bezeichnung);
+    setzeSteuer(posBetraege(el)[i], p.betrag);
+    await ruhe(3);
+  }
+}
+
+/** Setzt den Wert eines Steuerelements und löst die Ereignisse aus. */
+export function setzeSteuer(ctrl, wert) {
+  ctrl.value = wert;
+  ctrl.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  ctrl.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+}
+
+export { positionEntfernen, positionHinzufuegen, positionsBezeichnungen };
 
 export { setze, vi };

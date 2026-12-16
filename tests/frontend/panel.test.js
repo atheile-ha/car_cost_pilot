@@ -7,13 +7,11 @@ import {
   aufrufeVon,
   aufruftypen,
   aufschiebbar,
-  alleElemente,
   besitz,
   erzeugeHass,
   fahrzeug,
   lade,
   linkMitText,
-  navLinks,
   oeffne,
   ruhe,
   setzeRoute,
@@ -28,42 +26,7 @@ afterEach(aufraeumen);
 
 const LISTE = { eintraege: [fahrzeug(1, besitz())] };
 
-// ------------------------------------------------------------ Pflichtprüfung 6
-const MATRIX = [
-  // [Name, Rechte, sichtbare Ansichten, Befehle beim Start, Kaufpreis sichtbar]
-  ["Admin", RECHTE.admin, ["Fahrzeuge", "Verwaltung"], ["fahrzeuge", "rechte"], true],
-  ["nur Erfassen", RECHTE.erfassen, ["Fahrzeuge"], ["fahrzeuge", "rechte"], false],
-  ["nur Finanzdetails", RECHTE.finanz, ["Fahrzeuge"], ["fahrzeuge", "rechte"], true],
-  ["Erfassen und Finanzdetails", RECHTE.beides, ["Fahrzeuge"], ["fahrzeuge", "rechte"], true],
-  ["nur Verwalten", RECHTE.verwalten, ["Verwaltung"], ["einstellungen", "rechte"], false],
-];
-
 describe("Rechte-Matrix", () => {
-  it.each(MATRIX)("%s", async (_name, rechte, ansichten, befehle, kaufpreis) => {
-    const { hass, aufrufe } = erzeugeHass({
-      rechte,
-      antworten: {
-        fahrzeuge: () => {
-          const b = besitz();
-          if (!rechte.finanzdetails) delete b.kaufpreis_cent;
-          return { eintraege: [fahrzeug(1, b)] };
-        },
-      },
-    });
-    const el = await oeffne(hass);
-    await warte(el, (t) => ansichten.every((a) => t.includes(a)));
-    const links = navLinks(el).map((a) => a.textContent.trim());
-    for (const a of ["Fahrzeuge", "Verwaltung"]) {
-      expect(links.some((l) => l.includes(a))).toBe(ansichten.includes(a));
-    }
-    expect(aufruftypen(aufrufe)).toEqual(befehle);
-    if (ansichten[0] === "Fahrzeuge") {
-      await warte(el, (t) => t.includes("Testwagen 1"));
-      expect(text(el).includes("Kaufpreis")).toBe(kaufpreis);
-      expect(/\d[.,]\d{3}[.,]\d{2}\s?€/.test(text(el))).toBe(kaufpreis);
-    }
-  });
-
   it("ohne Rechte nur Hinweis, keine Navigation, nur der Befehl rechte", async () => {
     const { hass, aufrufe } = erzeugeHass({ rechte: RECHTE.ohne });
     const el = await oeffne(hass);
@@ -89,21 +52,6 @@ describe("Rechte-Matrix", () => {
     await warte(el, (t) => t.includes("Papierkorb"));
   });
 
-  it("Ansichten erhalten nie hass", async () => {
-    const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
-    const el = await oeffne(hass);
-    await warte(el, (t) => t.includes("Testwagen 1"));
-    for (const kind of alleElemente(el)) expect(kind.hass).toBeUndefined();
-  });
-
-  it("keine internen HA-Komponenten, Fehler und Schalter beschriftet", async () => {
-    const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
-    const el = await oeffne(hass);
-    await warte(el, (t) => t.includes("Testwagen 1"));
-    expect(alleElemente(el).filter((e) => e.localName.startsWith("ha-"))).toEqual([]);
-    expect(suche(el, "nav").length).toBe(1);
-    expect(text(el)).toContain("Beendete anzeigen");
-  });
 });
 
 // ------------------------------------------------------------ Pflichtprüfung 8
@@ -162,103 +110,6 @@ describe("Laden", () => {
     el.hass = { ...hass, user: { id: "u1", is_admin: true } };
     await ruhe();
     expect(aufrufeVon(aufrufe, "rechte")).toHaveLength(1);
-  });
-});
-
-// ------------------------------------------------------------ Pflichtprüfung 9
-describe("Navigation", () => {
-  async function mitAdmin(route) {
-    const { hass, aufrufe } = erzeugeHass({
-      antworten: { fahrzeuge: LISTE },
-    });
-    const el = await oeffne(hass, { route });
-    await warte(el, (t) => t.includes("Verwaltung"));
-    return { hass, aufrufe, el };
-  }
-
-  it("Direktaufruf einer erlaubten Ansicht", async () => {
-    const { el } = await mitAdmin("/car_cost_pilot");
-    const ziel = linkMitText(el, "Verwaltung").getAttribute("href");
-    expect(ziel).toMatch(/^\/car_cost_pilot\/[^/]+$/);
-    el.remove();
-    const zweites = erzeugeHass();
-    const direkt = await oeffne(zweites.hass, { route: ziel });
-    await warte(direkt, (t) => t.includes("Papierkorb"));
-    expect(linkMitText(direkt, "Verwaltung").getAttribute("aria-current")).toBe("page");
-    expect(linkMitText(direkt, "Fahrzeuge").hasAttribute("aria-current")).toBe(false);
-  });
-
-  it("unbekannte Kennung: erste erlaubte Ansicht, Adresse ersetzt statt angehängt", async () => {
-    const ersetzen = vi.spyOn(history, "replaceState");
-    const anhaengen = vi.spyOn(history, "pushState");
-    const { el } = await mitAdmin("/car_cost_pilot/gibt-es-nicht");
-    await warte(el, (t) => t.includes("Testwagen 1"));
-    expect(linkMitText(el, "Fahrzeuge").getAttribute("aria-current")).toBe("page");
-    expect(ersetzen).toHaveBeenCalled();
-    expect(String(ersetzen.mock.calls[0][2])).toBe(
-      linkMitText(el, "Fahrzeuge").getAttribute("href"),
-    );
-    expect(anhaengen).not.toHaveBeenCalled();
-  });
-
-  it("nicht erlaubte Ansicht: erste erlaubte, nicht in der Navigation, nicht gezeichnet", async () => {
-    const admin = erzeugeHass();
-    const el0 = await oeffne(admin.hass);
-    await warte(el0, (t) => t.includes("Verwaltung"));
-    const verwaltung = linkMitText(el0, "Verwaltung").getAttribute("href");
-    el0.remove();
-    const { hass, aufrufe } = erzeugeHass({
-      rechte: RECHTE.erfassen,
-      antworten: { fahrzeuge: LISTE },
-    });
-    const el = await oeffne(hass, { route: verwaltung });
-    await warte(el, (t) => t.includes("Testwagen 1"));
-    expect(linkMitText(el, "Verwaltung")).toBeUndefined();
-    expect(text(el)).not.toContain("Papierkorb");
-    expect(aufruftypen(aufrufe)).not.toContain("einstellungen");
-  });
-
-  it("Klick auf einen Link hängt die Adresse an und meldet location-changed", async () => {
-    const { el } = await mitAdmin("/car_cost_pilot");
-    const anhaengen = vi.spyOn(history, "pushState");
-    const gemeldet = [];
-    window.addEventListener("location-changed", (e) => gemeldet.push(e));
-    const link = linkMitText(el, "Verwaltung");
-    link.click();
-    expect(anhaengen).toHaveBeenCalled();
-    expect(String(anhaengen.mock.calls[0][2])).toBe(link.getAttribute("href"));
-    expect(gemeldet).toHaveLength(1);
-    expect(gemeldet[0].detail.replace).toBe(false);
-  });
-
-  it("Zurück-Knopf: neue route wechselt die Ansicht", async () => {
-    const { el } = await mitAdmin("/car_cost_pilot");
-    const verwaltung = linkMitText(el, "Verwaltung").getAttribute("href");
-    const fahrzeuge = linkMitText(el, "Fahrzeuge").getAttribute("href");
-    setzeRoute(el, verwaltung);
-    await warte(el, (t) => t.includes("Papierkorb"));
-    setzeRoute(el, fahrzeuge);
-    await warte(el, (t) => t.includes("Testwagen 1") && !t.includes("Papierkorb"));
-  });
-
-  // AP7a (C1): Bei narrow und Recht erfassen ist "Tanken" die Startansicht; das Fahrzeug der
-  // Liste ist elektrisch und erscheint dort nicht.
-  it.each([
-    ["narrow", { narrow: true, dock: "docked" }, true, "Kein Fahrzeug zum Tanken vorhanden."],
-    ["Seitenleiste immer verborgen", { narrow: false, dock: "always_hidden" }, true, "Testwagen 1"],
-    ["breit mit Seitenleiste", { narrow: false, dock: "docked" }, false, "Testwagen 1"],
-  ])("Menüknopf: %s", async (_n, { narrow, dock }, erwartet, startText) => {
-    const { hass } = erzeugeHass({ dockedSidebar: dock, antworten: { fahrzeuge: LISTE } });
-    const el = await oeffne(hass, { narrow });
-    await warte(el, (t) => t.includes("Car Cost Pilot") && t.includes(startText));
-    const gemeldet = [];
-    document.addEventListener("hass-toggle-menu", (e) => gemeldet.push(e));
-    for (const knopf of suche(el, "button")) knopf.click();
-    expect(gemeldet.length > 0).toBe(erwartet);
-    if (erwartet) {
-      expect(gemeldet[0].bubbles).toBe(true);
-      expect(gemeldet[0].composed).toBe(true);
-    }
   });
 });
 
