@@ -16,8 +16,10 @@ describe("Link Offene Posten", () => {
     const gemeldet = [];
     const hoerer = (e) => gemeldet.push(e);
     window.addEventListener("location-changed", hoerer);
-    const link = suche(el, "a").find((a) => /Offene Posten/.test(a.textContent));
-    link.click();
+    // Der Link in der Kostenansicht, nicht der in der Navigation des Panels.
+    const links = suche(el, "a").filter((a) => /Offene Posten/.test(a.textContent) && !a.closest("nav"));
+    expect(links).toHaveLength(1);
+    links[0].click();
     window.removeEventListener("location-changed", hoerer);
     expect(anhaengen).toHaveBeenCalled();
     expect(String(anhaengen.mock.calls[0][2])).toContain("offen");
