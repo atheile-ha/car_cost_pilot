@@ -182,3 +182,75 @@ export function aufraeumen() {
   document.body.replaceChildren();
   vi.restoreAllMocks();
 }
+
+// ------------------------------------------------------------ AP7b: Ersatz für Browserfunktionen, die jsdom nicht hat
+
+/** jsdom kennt `showModal` und `close` des <dialog> nicht: Ersatz mit `open`, `close`-Ereignis und `returnValue`. */
+export function dialogErsatz() {
+  const proto = globalThis.HTMLDialogElement.prototype;
+  proto.showModal = function showModal() {
+    this.setAttribute("open", "");
+    this.modalOffen = true;
+  };
+  proto.show = function show() {
+    this.setAttribute("open", "");
+  };
+  proto.close = function close(wert) {
+    if (!this.hasAttribute("open")) return;
+    this.removeAttribute("open");
+    this.modalOffen = false;
+    if (wert !== undefined) this.returnValue = wert;
+    this.dispatchEvent(new Event("close"));
+  };
+}
+
+/** Ersatz für `ResizeObserver`: `groesse(el, breite)` meldet eine Breite an alle Beobachter dieses Elements. */
+export const beobachter = { liste: [], getrennt: 0 };
+
+export function resizeObserverErsatz() {
+  beobachter.liste = [];
+  beobachter.getrennt = 0;
+  globalThis.ResizeObserver = class {
+    constructor(rueckruf) {
+      this.rueckruf = rueckruf;
+      this.ziele = new Set();
+      beobachter.liste.push(this);
+    }
+
+    observe(ziel) {
+      this.ziele.add(ziel);
+    }
+
+    unobserve(ziel) {
+      this.ziele.delete(ziel);
+    }
+
+    disconnect() {
+      this.ziele.clear();
+      beobachter.getrennt += 1;
+    }
+  };
+}
+
+/** Meldet die Breite `breite` für jedes beobachtete Element. */
+export async function groesse(breite) {
+  for (const b of beobachter.liste) {
+    const eintraege = [...b.ziele].map((ziel) => {
+      for (const eigenschaft of ["clientWidth", "offsetWidth"]) {
+        Object.defineProperty(ziel, eigenschaft, { configurable: true, value: breite });
+      }
+      ziel.getBoundingClientRect = () => ({ width: breite, height: 600, top: 0, left: 0, right: breite, bottom: 600 });
+      return { target: ziel, contentRect: { width: breite, height: 600 }, borderBoxSize: [{ inlineSize: breite }] };
+    });
+    if (eintraege.length) b.rueckruf(eintraege, b);
+  }
+  await ruhe(4);
+}
+
+/** Alle Navigationseinträge (ohne doppelte Adressen), jeweils {text, href}. */
+export function navEintraege(el) {
+  const gesehen = new Set();
+  return navLinks(el)
+    .map((a) => ({ text: a.textContent.replace(/\s+/g, " ").trim(), href: a.getAttribute("href"), a }))
+    .filter((e) => (gesehen.has(e.href) ? false : gesehen.add(e.href)));
+}
