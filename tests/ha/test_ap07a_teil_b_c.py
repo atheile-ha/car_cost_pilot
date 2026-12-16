@@ -322,8 +322,9 @@ async def test_c4_tankungsliste_liefert_zuordnung_ueber_tankung_id(umgebung):
 
 async def test_c4_auswahllisten_form_und_rechte(umgebung):
     liste = await umgebung.ok("auswahllisten", "erfassen")
-    assert set(liste) == {"tags", "unterarten", "kraftstoffsorten"}
+    assert set(liste) == {"tags", "unterarten", "kraftstoffsorten", "kategorien"}
     assert isinstance(liste["tags"], list)
-    assert isinstance(liste["kraftstoffsorten"], list)
-    assert isinstance(liste["unterarten"], (dict, list))
-    await umgebung.erwarte("unauthorized", "auswahllisten", "finanz")
+    assert isinstance(liste["kraftstoffsorten"], dict)
+    assert isinstance(liste["unterarten"], dict)
+    assert isinstance(liste["kategorien"], list)
+    assert await umgebung.ok("auswahllisten", "finanz") == liste

@@ -416,31 +416,20 @@ async def test_speichern_offener_regelposten_nur_erlaubte_felder(umgebung):
 
 
 # ------------------------------------------------------------------- Auswahllisten
-async def test_auswahllisten_leer_und_gespeichert(umgebung):
-    leer = await umgebung.ok("auswahllisten", "erfassen")
-    assert set(leer) == {"tags", "unterarten", "kraftstoffsorten"}
-    assert not any(leer.values())
+async def test_auswahllisten_gespeichert_wird_ganz_und_unveraendert(umgebung):
     assert await umgebung.ok("auswahlliste_speichern", liste="tags", werte=["a"]) == {}
     await umgebung.ok(
         "auswahlliste_speichern",
         liste="unterarten",
         werte={"wartung": ["inspektion", "reifen"]},
     )
-    await umgebung.ok(
-        "auswahlliste_speichern", liste="kraftstoffsorten", werte=["Super E10"]
-    )
-    assert await umgebung.ok("auswahllisten", "erfassen") == {
-        "tags": ["a"],
-        "unterarten": {"wartung": ["inspektion", "reifen"]},
-        "kraftstoffsorten": ["Super E10"],
-    }
     assert await umgebung.db(zugriff.einstellung_lesen, "auswahl_tags") == ["a"]
-    assert await umgebung.db(zugriff.einstellung_lesen, "auswahl_kraftstoffsorten") == [
-        "Super E10"
-    ]
     assert await umgebung.db(zugriff.einstellung_lesen, "auswahl_unterarten") == {
         "wartung": ["inspektion", "reifen"]
     }
+    gelesen = await umgebung.ok("auswahllisten", "erfassen")
+    assert gelesen["tags"] == ["a"]
+    assert gelesen["unterarten"]["wartung"] == ["inspektion", "reifen"]
 
 
 # ----------------------------------------------------------------- Einstellungen (D9)

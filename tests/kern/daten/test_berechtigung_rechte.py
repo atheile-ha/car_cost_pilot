@@ -41,7 +41,7 @@ A = berechtigung.Anforderung
 SOLL_VORGAENGE = {
     "rechte_eigene": "JEDER",
     "fahrzeuge_lesen": "ERFASSEN_ODER_FINANZDETAILS",
-    "auswahllisten_lesen": "ERFASSEN",
+    "auswahllisten_lesen": "ERFASSEN_ODER_FINANZDETAILS",
     "kennzahlen_lesen": "ERFASSEN_ODER_FINANZDETAILS",
     "checkheft_lesen": "ERFASSEN_ODER_FINANZDETAILS",
     "belege_lesen": "ERFASSEN_ODER_FINANZDETAILS",

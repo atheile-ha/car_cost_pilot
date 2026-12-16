@@ -29,6 +29,7 @@ from .hilfen_ap05 import (
 )
 from .hilfen_ha import db_pfad, gesamter_logtext, kontext
 from .hilfen_ws import (
+    KATEGORIEN_VOLL,
     BESITZ,
     PROFILE,
     TEXTE,
@@ -807,7 +808,20 @@ EINSTELLUNG_ABGELEHNT = {
     "tags_doppelt": {"schluessel": "auswahl_tags", "wert": ["a", "a"]},
     "tags_leerer_text": {"schluessel": "auswahl_tags", "wert": [""]},
     "kraftstoffsorten_text": {"schluessel": "auswahl_kraftstoffsorten", "wert": "E10"},
+    "kraftstoffsorten_altes_format": {
+        "schluessel": "auswahl_kraftstoffsorten",
+        "wert": ["Diesel"],
+    },
+    "kraftstoffsorten_unbekannter_typ": {
+        "schluessel": "auswahl_kraftstoffsorten",
+        "wert": {"wasserstoff": ["H2"]},
+    },
     "unterarten_liste": {"schluessel": "auswahl_unterarten", "wert": ["a"]},
+    "kategorien_dict": {"schluessel": "auswahl_kategorien", "wert": {"a": 1}},
+    "kategorien_unvollstaendig": {
+        "schluessel": "auswahl_kategorien",
+        "wert": [{"schluessel": "wartung", "name": None, "aktiv": True}],
+    },
 }
 
 
@@ -840,7 +854,8 @@ async def test_n1_unbekannter_schluessel_wird_nicht_geschrieben(leer):
     ("schluessel", "wert"),
     [
         ("auswahl_tags", ["urlaub", "arbeit"]),
-        ("auswahl_kraftstoffsorten", ["Diesel"]),
+        ("auswahl_kraftstoffsorten", {"diesel": ["Diesel"]}),
+        ("auswahl_kategorien", KATEGORIEN_VOLL),
         ("auswahl_unterarten", {"wartung": ["inspektion"]}),
         ("papierkorb_tage", 45),
         ("protokoll_monate", 12),

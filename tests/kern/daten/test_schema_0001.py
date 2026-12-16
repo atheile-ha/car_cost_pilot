@@ -129,6 +129,7 @@ SPALTEN = {
         "waehrung",
         "kurs_eur",
         "voll",
+        "fuellstand_prozent",
         "kraftstoffsorte",
         "land",
         "anzeige_verbrauch",
@@ -1600,3 +1601,43 @@ def test_unbenutzte_staffel_und_regel_loeschbar(db):
     regel = einfuegen(db, "regel")
     db.execute("DELETE FROM staffel WHERE id = ?", (staffel,))
     db.execute("DELETE FROM regel WHERE id = ?", (regel,))
+
+
+# ------------------------------------------------------ Füllstand (AP7b, A1)
+@pytest.mark.parametrize("wert", [1, 50, 100, None])
+def test_fuellstand_gueltige_werte_bei_teilbetankung(db, wert):
+    einfuegen(db, "tankung", voll=0, fuellstand_prozent=wert)
+
+
+@pytest.mark.parametrize("wert", [0, -1, 101, "text", 50.5])
+def test_fuellstand_ausserhalb_des_bereichs_abgelehnt(db, wert):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "tankung", voll=0, fuellstand_prozent=wert)
+
+
+def test_fuellstand_nur_bei_teilbetankung(db):
+    einfuegen(db, "tankung", voll=1, fuellstand_prozent=None)
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "tankung", voll=1, fuellstand_prozent=50)
+
+
+def test_fuellstand_fehlt_standardmaessig(db):
+    kennung = einfuegen(db, "tankung", voll=0)
+    zeile = db.execute(
+        "SELECT fuellstand_prozent FROM tankung WHERE id = ?", (kennung,)
+    ).fetchone()
+    assert zeile[0] is None
+
+
+def test_schemadatei_stimmt_in_der_fuellstandsspalte_mit_der_dokumentation_ueberein():
+    doku = (WURZEL / "docs" / "03-schema-v1.sql").read_text(encoding="utf-8")
+
+    def zeilen(text: str) -> list[str]:
+        return [
+            " ".join(z.split())
+            for z in text.splitlines()
+            if "fuellstand_prozent" in z
+        ]
+
+    assert zeilen(doku)
+    assert zeilen(SCHEMA.read_text(encoding="utf-8")) == zeilen(doku)

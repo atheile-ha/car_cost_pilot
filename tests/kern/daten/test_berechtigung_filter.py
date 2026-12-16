@@ -190,6 +190,7 @@ def test_einstellungen_fuer_erfassen_nur_auswahllisten(name):
             "protokoll_monate",
             "migration_angehalten",
             "auswahl_kraftstoffsorten",
+            "auswahl_kategorien",
             "sync_stand",
             "Auswahl_tags",
             "auswahl_tags_x",
@@ -200,7 +201,15 @@ def test_einstellungen_fuer_erfassen_nur_auswahllisten(name):
         "auswahl_tags",
         "auswahl_unterarten",
         "auswahl_kraftstoffsorten",
+        "auswahl_kategorien",
     ]
+
+
+def test_einstellungen_fuer_nur_finanzdetails_nur_auswahllisten():
+    p = profil("nur_finanzdetails")
+    zeilen = [einstellung(s) for s in ("auswahl_tags", "papierkorb_tage")]
+    ergebnis = B.liste_filtern(p.benutzer, p.rechte, "einstellung", zeilen)
+    assert [e["schluessel"] for e in ergebnis] == ["auswahl_tags"]
 
 
 def test_nur_eigene_kostenposten_fuer_erfassen():

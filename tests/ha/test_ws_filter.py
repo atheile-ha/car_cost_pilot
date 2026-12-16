@@ -128,7 +128,7 @@ async def test_nur_finanzdetails_ohne_konfigurationsfelder(umgebung):
     assert antworten["fahrzeuge"]["eintraege"][0]["besitz"]["kaufpreis_cent"]
     assert "kosten" in antworten["kennzahlen_a"]
     assert len(antworten["kostenposten_a"]["eintraege"]) >= 7
-    await umgebung.erwarte("unauthorized", "auswahllisten", "finanz")
+    assert "tags" in await umgebung.ok("auswahllisten", "finanz")
 
 
 async def test_beide_rechte_sehen_alles_lesbare(umgebung):

@@ -25,6 +25,7 @@ ERLAUBTE_SCHLUESSEL = {
     "auswahl_tags",
     "auswahl_kraftstoffsorten",
     "auswahl_unterarten",
+    "auswahl_kategorien",
 }
 INTERNE_SCHLUESSEL = ("last_sequence", "api_generation", "migration_angehalten")
 
@@ -103,6 +104,7 @@ LESEBEFEHLE_NICHT_ADMIN = [
     "rechte",
     "fahrzeuge",
     "auswahllisten",
+    "verlauf",
     "tankungen",
     "kostenposten",
     "kennzahlen",
