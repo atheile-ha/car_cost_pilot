@@ -108,7 +108,7 @@ export class KostenFormular extends LitElement {
   _leer(fid) {
     return {
       fid,
-      datum: heute(this.zeitzone || "UTC"),
+      datum: heute(this.zeitzone),
       kategorie: "",
       unterart: "",
       bezeichnung: "",
@@ -130,14 +130,14 @@ export class KostenFormular extends LitElement {
     const anzeige = (c) => betragText(einnahme ? nz(-c) : c);
     return {
       fid: e.fahrzeug_id,
-      datum: e.datum ?? "",
+      datum: e.datum,
       kategorie: e.kategorie ?? "",
       unterart: e.unterart ?? "",
       bezeichnung: e.bezeichnung ?? "",
       betrag: Number.isInteger(e.betrag_cent) ? festText(Math.abs(e.betrag_cent), 2, ",") : "",
       art: einnahme ? "einnahme" : "ausgabe",
       pos: (e.positionen ?? []).map((p) => ({ bezeichnung: p.bezeichnung ?? "", betrag: anzeige(p.betrag_cent) })),
-      km: e.km === null || e.km === undefined ? "" : String(e.km),
+      km: e.km == null ? "" : String(e.km),
       leistung_von: e.leistung_von ?? "",
       leistung_bis: e.leistung_bis ?? "",
       durchgefuehrt_von: e.durchgefuehrt_von ?? "",
@@ -151,7 +151,7 @@ export class KostenFormular extends LitElement {
     const eid = this.eintrag?.id ?? null;
     if (this._w === null || eid !== this._eid) {
       this._eid = eid;
-      const liste = this.fahrzeuge ?? [];
+      const liste = this.fahrzeuge;
       this._w = this.eintrag ? this._ausEintrag(this.eintrag) : this._leer(liste.length === 1 ? liste[0].id : "");
       this._fehler = {};
       this._meldung = null;
@@ -187,7 +187,7 @@ export class KostenFormular extends LitElement {
   }
 
   _fahrzeug(w) {
-    return (this.fahrzeuge ?? []).find((f) => f.id === w.fid);
+    return this.fahrzeuge.find((f) => f.id === w.fid);
   }
 
   _pflicht(w) {
@@ -414,7 +414,7 @@ export class KostenFormular extends LitElement {
         aria-label=${t.fahrzeug}
         aria-invalid=${this._fehler.fid ? "true" : nothing}
       >
-        ${(this.fahrzeuge ?? []).map(
+        ${this.fahrzeuge.map(
           (f) => html`<button
             type="button"
             aria-pressed=${f.id === w.fid ? "true" : "false"}
@@ -429,7 +429,6 @@ export class KostenFormular extends LitElement {
   }
 
   render() {
-    if (this._w === null) return nothing;
     const t = this.t;
     const w = this._w;
     const f = this._fehler;

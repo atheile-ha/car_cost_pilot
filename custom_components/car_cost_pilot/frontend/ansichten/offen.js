@@ -50,8 +50,6 @@ export class Offen extends AnsichtBasis {
   }
 
   async laden() {
-    const r = this.rechte ?? {};
-    if (!(r.erfassen && r.finanzdetails)) return { posten: [], fehler: [] };
     const fahrzeuge = (await this.api.fahrzeuge(true)).eintraege;
     const posten = [];
     const fehler = [];
@@ -202,7 +200,7 @@ export class Offen extends AnsichtBasis {
   _posten(e) {
     const t = this.t;
     const s = this.sprache;
-    const r = this.rechte ?? {};
+    const r = this.rechte;
     return html`<article class="eintrag">
       <p><strong>${e.fahrzeug}</strong></p>
       <p>${e.bezeichnung}</p>

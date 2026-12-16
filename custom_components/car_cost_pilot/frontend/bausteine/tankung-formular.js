@@ -25,7 +25,7 @@ function ereignis(name, detail) {
 
 /** Vergleichbare Form eines Wertes: leer ist null, Zahlentexte werden Zahlen. */
 function norm(wert) {
-  if (wert === undefined || wert === "") return null;
+  if (wert === "") return null;
   if (typeof wert === "string" && /^-?\d+(\.\d+)?$/.test(wert)) return Number(wert);
   return wert;
 }
@@ -70,11 +70,11 @@ export class TankungFormular extends LitElement {
   }
 
   _zone() {
-    return this.zeitzone || "UTC";
+    return this.zeitzone;
   }
 
   _jetzt() {
-    return datumUhrzeitAus(new Date().toISOString(), this._zone()) ?? { datum: "", uhrzeit: "" };
+    return datumUhrzeitAus(new Date().toISOString(), this._zone());
   }
 
   _standardSorte() {
@@ -103,13 +103,13 @@ export class TankungFormular extends LitElement {
   }
 
   _ausEintrag(e) {
-    const f = datumUhrzeitAus(e.zeitpunkt, this._zone()) ?? { datum: "", uhrzeit: "" };
+    const f = datumUhrzeitAus(e.zeitpunkt, this._zone());
     return {
       km: e.km === null || e.km === undefined ? "" : String(e.km),
       liter: festText(e.menge_ml, 3, ",", true),
       preis: festText(e.betrag_cent, 2, ","),
       voll: Number(e.voll) !== 0,
-      anzeige: e.anzeige_verbrauch === null || e.anzeige_verbrauch === undefined ? "" : String(e.anzeige_verbrauch),
+      anzeige: e.anzeige_verbrauch == null ? "" : String(e.anzeige_verbrauch),
       datum: f.datum,
       uhrzeit: f.uhrzeit,
       sorte: e.kraftstoffsorte ?? "",
@@ -129,13 +129,13 @@ export class TankungFormular extends LitElement {
       this._eid = eid;
       this._w = this.eintrag ? this._ausEintrag(this.eintrag) : this._leer();
       this._start = { datum: this._w.datum, uhrzeit: this._w.uhrzeit };
-      this._fid = this.fahrzeug?.id ?? null;
+      this._fid = this.fahrzeug?.id;
       this._fehler = {};
       this._meldung = null;
       this._sorteHand = false;
       return;
     }
-    const fid = this.fahrzeug?.id ?? null;
+    const fid = this.fahrzeug?.id;
     if (fid !== this._fid) {
       this._fid = fid;
       if (!this._sorteHand && !this.eintrag) this._w = { ...this._w, sorte: this._standardSorte() };
@@ -383,7 +383,7 @@ export class TankungFormular extends LitElement {
     }
     if (werte.km !== undefined && werte.zeitpunkt !== undefined) {
       const zeit = Date.parse(werte.zeitpunkt);
-      const eigene = (this.tankungen ?? []).filter((e) => e.id !== this.eintrag?.id);
+      const eigene = this.tankungen.filter((e) => e.id !== this.eintrag?.id);
       const davor = eigene.filter((e) => Date.parse(e.zeitpunkt) < zeit).sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt))[0];
       const danach = eigene.filter((e) => Date.parse(e.zeitpunkt) > zeit).sort((a, b) => Date.parse(a.zeitpunkt) - Date.parse(b.zeitpunkt))[0];
       if (davor && werte.km < davor.km) h.km = t.hinweis_km_unter;
@@ -393,7 +393,6 @@ export class TankungFormular extends LitElement {
   }
 
   render() {
-    if (this._w === null) return nothing;
     const t = this.t;
     const w = this._w;
     const f = this._fehler;
@@ -402,9 +401,9 @@ export class TankungFormular extends LitElement {
     const { werte } = this._pruefe(w);
     const h = this._hinweise(werte);
     const fremd = !!w.waehrung && w.waehrung !== "EUR";
-    const sorten = [...(this.auswahl?.kraftstoffsorten ?? [])];
+    const sorten = [...this.auswahl.kraftstoffsorten];
     if (w.sorte && !sorten.includes(w.sorte)) sorten.push(w.sorte);
-    const tags = [...(this.auswahl?.tags ?? [])];
+    const tags = [...this.auswahl.tags];
     for (const x of w.tags) if (!tags.includes(x)) tags.push(x);
 
     const sorteFeld = () =>

@@ -137,11 +137,11 @@ export class Tankungen extends AnsichtBasis {
   }
 
   _neuLaden() {
-    return this._wahl === null ? Promise.resolve() : this._ladeListe(this._wahl);
+    return this._ladeListe(this._wahl);
   }
 
   _darfAendern(e) {
-    const r = this.rechte ?? {};
+    const r = this.rechte;
     return !!r.verwalten || (!!r.erfassen && e.erstellt_von === this.benutzer);
   }
 

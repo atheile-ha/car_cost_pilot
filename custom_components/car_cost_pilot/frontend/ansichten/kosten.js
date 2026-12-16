@@ -128,7 +128,7 @@ export class Kosten extends AnsichtBasis {
 
   _darfAendern(e) {
     if (e.status === "offen") return false;
-    const r = this.rechte ?? {};
+    const r = this.rechte;
     return !!r.verwalten || (!!r.erfassen && e.erstellt_von === this.benutzer);
   }
 
@@ -310,7 +310,7 @@ export class Kosten extends AnsichtBasis {
 
   inhalt() {
     const t = this.t;
-    const r = this.rechte ?? {};
+    const r = this.rechte;
     const { fahrzeuge } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
