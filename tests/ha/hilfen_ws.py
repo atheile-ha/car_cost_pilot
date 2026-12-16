@@ -119,6 +119,7 @@ def darf(profil: str, befehl: str) -> bool:
         "kostenposten_schreiben": erfassen,
         "offene_posten_bestaetigen": erfassen and finanz,
         "finanzstammdaten_lesen": finanz,
+        "kosten_lesen": finanz,
     }.get(BEFEHLE[befehl], verwalten)
 
 

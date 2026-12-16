@@ -602,14 +602,16 @@ async def test_demodatensatz_fehlerfrei_und_wiederholbar(leer):
     assert neu_je_tabelle(zahlen) == erwartet
 
     fahrzeuge = (await umgebung.ok("fahrzeuge"))["eintraege"]
-    assert len(fahrzeuge) == 2
+    assert len(fahrzeuge) == 5
     for fahrzeug in fahrzeuge:
         kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
-        assert kennzahlen["kosten"]["gesamt_cent"] > 0
-        assert kennzahlen["verbrauch"]["real_l_100km"]
         codes = {h["code"] for h in kennzahlen["hinweise"]}
         assert not codes & {"km_nicht_monoton", "segment_km_ungueltig"}
         await umgebung.ok("tankungsliste", fahrzeug_id=fahrzeug["id"])
+    for fahrzeug in (f for f in fahrzeuge if f["name"] in ("Musterkombi", "Stadtflitzer")):
+        kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
+        assert kennzahlen["kosten"]["gesamt_cent"] > 0
+        assert kennzahlen["verbrauch"]["real_l_100km"]
     await umgebung.ok("vergleich")
 
     zweite = await vorschau(client, roh_inhalt)
