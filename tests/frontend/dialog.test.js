@@ -1,5 +1,5 @@
 // AP7b Teil B4 (Pflichtprüfung 6): Baustein ccp-dialog.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aufraeumen, ruhe, suche, text } from "./hilfen.js";
 import { vorbereiten } from "./hilfen-ap7b.js";
 
@@ -79,5 +79,31 @@ describe("ccp-dialog", () => {
     dialog.remove();
     await ruhe(4);
     expect(document.activeElement).toBe(ausloeser);
+  });
+
+  it("zweimaliges Laden des Bausteins löst keinen Fehler aus", async () => {
+    await import(DATEI);
+    const erste = customElements.get("ccp-dialog");
+    vi.resetModules();
+    await expect(import(DATEI)).resolves.toBeDefined();
+    expect(customElements.get("ccp-dialog")).toBe(erste);
+  });
+
+  it("liegt der Auslöser in einer Shadow-Wurzel, geht der Fokus nach dem Schließen genau dorthin zurück", async () => {
+    await import(DATEI);
+    const host = document.createElement("div");
+    const wurzel = host.attachShadow({ mode: "open" });
+    const ausloeser = document.createElement("button");
+    ausloeser.textContent = "Auslöser";
+    wurzel.appendChild(ausloeser);
+    document.body.appendChild(host);
+    ausloeser.focus();
+    const dialog = document.createElement("ccp-dialog");
+    dialog.titel = "Tankung";
+    document.body.appendChild(dialog);
+    await ruhe(4);
+    dialog.remove();
+    await ruhe(4);
+    expect(wurzel.activeElement).toBe(ausloeser);
   });
 });

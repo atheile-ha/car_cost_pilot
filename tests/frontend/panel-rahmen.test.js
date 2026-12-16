@@ -1,5 +1,5 @@
 // AP7b Teil B3 (Pflichtprüfung 5): Navigation, Mehr, schmal, dunkel, Adressen, Fahrzeuge mit Tank, Fahrzeugwahl.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aufraeumen, beobachter, groesse, RECHTE, ruhe, setzeRoute, suche, text } from "./hilfen.js";
 import { benziner, knopf, schalter, istAn, umschalten } from "./hilfen-erfassung.js";
 import { adr, ansicht, ELEKTRO, fahrzeugKnoepfe, gedrueckt, navTexte, rahmen, vorbereiten } from "./hilfen-ap7b.js";
@@ -7,6 +7,7 @@ import { adr, ansicht, ELEKTRO, fahrzeugKnoepfe, gedrueckt, navTexte, rahmen, vo
 beforeEach(vorbereiten);
 afterEach(aufraeumen);
 
+const MEHR = "../../custom_components/car_cost_pilot/frontend/ansichten/mehr.js";
 const NAV_VOLL = ["Fahrzeuge", "Erfassen", "Energie", "Kosten", "Mehr"];
 
 describe("Navigation nach Rechten", () => {
@@ -53,10 +54,60 @@ describe("Mehr", () => {
       warteAuf: "Einstellungen",
     });
     const t = text(el);
-    expect(t).toMatch(/Offene Posten\s*\(?3\)?/);
+    expect(t).toMatch(/Offene Posten\s*\(?\s*3\s*\)?/);
     const hrefs = suche(el, "a").map((a) => a.getAttribute("href"));
     expect(hrefs).toContain(adr("offen"));
     expect(hrefs).toContain(adr("verwaltung"));
+  });
+
+  /** Die Ansicht „Mehr“ allein, mit frei gewählten Rechten und einem Ersatz für die Schnittstelle. */
+  async function mehrAnsicht(rechte, offenePosten = [1, 2]) {
+    await import(MEHR);
+    const aufrufe = [];
+    const el = document.createElement("ccp-mehr");
+    el.sprache = "de";
+    el.rechte = rechte;
+    el.api = {
+      fahrzeuge: async () => ({ eintraege: [{ id: "f1" }, { id: "f2" }] }),
+      kostenposten: async (id, status) => {
+        aufrufe.push([id, status]);
+        return { eintraege: offenePosten };
+      },
+    };
+    document.body.appendChild(el);
+    await ruhe(6);
+    return { el, aufrufe };
+  }
+
+  it.each([
+    ["Finanzdetails ohne Verwalten", { erfassen: true, finanzdetails: true, verwalten: false }, ["Offene Posten ( 4 )"]],
+    ["Verwalten ohne Finanzdetails", { erfassen: true, finanzdetails: false, verwalten: true }, ["Einstellungen"]],
+    ["nur Finanzdetails ohne Erfassen", { erfassen: false, finanzdetails: true, verwalten: false }, []],
+    ["beides", { erfassen: true, finanzdetails: true, verwalten: true }, ["Offene Posten ( 4 )", "Einstellungen"]],
+  ])("die Ansicht Mehr zeigt bei %s nur erlaubte Einträge", async (_name, rechte, erwartet) => {
+    const { el, aufrufe } = await mehrAnsicht(rechte);
+    const eintraege = suche(el, "a").map((a) => text(a).trim());
+    expect(eintraege).toEqual(erwartet);
+    // Ohne beide Rechte wird nichts abgefragt; die Anzahl zählt alle Fahrzeuge.
+    expect(aufrufe.length).toBe(erwartet.some((x) => x.startsWith("Offene")) ? 2 : 0);
+  });
+
+  it("ein Klick auf einen Eintrag meldet die Adresse, statt die Seite zu laden", async () => {
+    const { el } = await mehrAnsicht({ erfassen: true, finanzdetails: true, verwalten: true });
+    const gemeldet = [];
+    el.addEventListener("ccp-navigieren", (e) => gemeldet.push(e.detail.adresse));
+    const klick = new MouseEvent("click", { bubbles: true, cancelable: true });
+    suche(el, "a")[1].dispatchEvent(klick);
+    expect(klick.defaultPrevented).toBe(true);
+    expect(gemeldet).toEqual([adr("verwaltung")]);
+  });
+
+  it("zweimaliges Laden der Ansicht löst keinen Fehler aus", async () => {
+    await import(MEHR);
+    const erste = customElements.get("ccp-mehr");
+    vi.resetModules();
+    await expect(import(MEHR)).resolves.toBeDefined();
+    expect(customElements.get("ccp-mehr")).toBe(erste);
   });
 
   it.each([

@@ -1,5 +1,5 @@
 // AP6 Teil C: Verhalten von panel.js (Pflichtprüfungen 6, 8, 9, 10, 12).
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   PANEL,
   RECHTE,
@@ -11,7 +11,6 @@ import {
   erzeugeHass,
   fahrzeug,
   lade,
-  linkMitText,
   oeffne,
   ruhe,
   setzeRoute,
@@ -21,7 +20,9 @@ import {
   wirfFehler,
   wirfOhneCode,
 } from "./hilfen.js";
+import { adr, vorbereiten } from "./hilfen-ap7b.js";
 
+beforeEach(() => vorbereiten());
 afterEach(aufraeumen);
 
 const LISTE = { eintraege: [fahrzeug(1, besitz())] };
@@ -43,7 +44,7 @@ describe("Rechte-Matrix", () => {
     const el = await oeffne(hass);
     await warte(el, (t) => t.includes("Kein Zugriff"));
     expect(aufruftypen(aufrufe)).toEqual(["rechte"]);
-    expect(text(el)).not.toContain("Verwaltung");
+    expect(text(el)).not.toContain("Einstellungen");
   });
 
   it("maßgeblich ist nur die Antwort des Servers: Rechte ohne Admin-Kennzeichen", async () => {
@@ -227,9 +228,8 @@ describe("Fehler", () => {
     const spaet = aufschiebbar();
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: () => spaet.versprechen } });
     const el = await oeffne(hass);
-    await warte(el, (t) => t.includes("Verwaltung"));
-    const verwaltung = linkMitText(el, "Verwaltung").getAttribute("href");
-    setzeRoute(el, verwaltung);
+    await warte(el, (t) => t.includes("Fahrzeuge"));
+    setzeRoute(el, adr("verwaltung"));
     await warte(el, (t) => t.includes("Papierkorb"));
     spaet.aufloesen({ eintraege: [fahrzeug(1, besitz())] });
     await ruhe();
@@ -241,8 +241,8 @@ describe("Fehler", () => {
     const spaet = aufschiebbar();
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: () => spaet.versprechen } });
     const el = await oeffne(hass);
-    await warte(el, (t) => t.includes("Verwaltung"));
-    setzeRoute(el, linkMitText(el, "Verwaltung").getAttribute("href"));
+    await warte(el, (t) => t.includes("Fahrzeuge"));
+    setzeRoute(el, adr("verwaltung"));
     await warte(el, (t) => t.includes("Papierkorb"));
     spaet.ablehnen({ code: "nicht_bereit", message: "x" });
     await ruhe();
@@ -286,7 +286,7 @@ describe("Späte Antworten auf rechte", () => {
     alt.aufloesen(RECHTE.admin);
     await ruhe();
     expect(text(el)).toContain("Kein Zugriff");
-    expect(text(el)).not.toContain("Verwaltung");
+    expect(text(el)).not.toContain("Einstellungen");
     expect(suche(el, "nav")).toEqual([]);
     expect(aufruftypen(aufrufe)).toEqual(["rechte"]);
   });

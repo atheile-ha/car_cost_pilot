@@ -1,5 +1,5 @@
 // AP6 Teil C: Ansichten, Anzeigeformate, Texte (Pflichtprüfungen 7 und 11).
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   RECHTE,
   aufraeumen,
@@ -14,7 +14,9 @@ import {
   warte,
   wirfFehler,
 } from "./hilfen.js";
+import { vorbereiten } from "./hilfen-ap7b.js";
 
+beforeEach(() => vorbereiten());
 beforeAll(() => {
   // Ein reines Datum darf sich auch bei einer westlichen Prozess-Zeitzone nicht verschieben.
   process.env.TZ = "America/New_York";
