@@ -1,7 +1,7 @@
 // Formular zum Erfassen und Ändern eines Kostenpostens. Die Eingaben liegen in diesem Element,
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
 import { LitElement, css, html, keyed, nothing } from "../vendor/lit/lit-all.min.js";
-import { formularstile, grundstile } from "../stile.js";
+import { formularstile, grundstile, knoepfe } from "../stile.js";
 import { texte } from "../texte.js";
 import { betrag, heute } from "../format.js";
 import { betragZuCent, kilometer } from "../eingabe.js";
@@ -21,7 +21,7 @@ export const KATEGORIEN = [
 const EINNAHME = ["einnahme", "einnahme_energie"];
 const MAX_POSITIONEN = 100;
 const TEXTFELDER = ["durchgefuehrt_von", "material", "bemerkung"];
-const IN_DETAILS = ["km", "leistung_von", "leistung_bis", ...TEXTFELDER, "tags"];
+const IN_DETAILS = ["leistung_von", "leistung_bis", ...TEXTFELDER, "tags"];
 
 function ereignis(name, detail) {
   return new CustomEvent(name, { detail, bubbles: true, composed: true });
@@ -68,6 +68,7 @@ export class KostenFormular extends LitElement {
 
   static styles = [
     grundstile,
+    knoepfe,
     formularstile,
     css`
       .wahl,
@@ -78,14 +79,17 @@ export class KostenFormular extends LitElement {
         margin-bottom: 12px;
         align-items: center;
       }
+      .aktionen {
+        margin-top: 16px;
+        justify-content: flex-end;
+      }
       button[aria-pressed="true"] {
         font-weight: 600;
-        outline: 2px solid var(--primary-color, #03a9f4);
+        outline: 2px solid var(--ccp-akzent, var(--primary-color, #03a9f4));
       }
-      fieldset {
-        border: 1px solid var(--divider-color, #e0e0e0);
-        border-radius: 8px;
-        margin: 0 0 12px;
+      .positionen-titel {
+        font-weight: 600;
+        margin: 12px 0 8px;
       }
     `,
   ];
@@ -99,10 +103,25 @@ export class KostenFormular extends LitElement {
     this._meldung = null;
     this._unklar = false;
     this._eid = null;
+    this._anfang = null;
   }
 
   get t() {
     return texte(this.sprache);
+  }
+
+  /** Wurde seit dem Öffnen etwas geändert? */
+  get geaendert() {
+    return JSON.stringify(this._w) !== this._anfang;
+  }
+
+  /** Kategorien mit Namen aus den Auswahllisten; inaktive nur, wenn sie gewählt sind. */
+  _kategorien() {
+    const t = this.t;
+    const liste = this.auswahl?.kategorien ?? [];
+    return KATEGORIEN.map((k) => ({ wert: k, text: liste.find((x) => x.schluessel === k)?.name ?? t.kat[k] })).filter(
+      (o) => this._w.kategorie === o.wert || liste.find((x) => x.schluessel === o.wert)?.aktiv !== false,
+    );
   }
 
   _leer(fid) {
@@ -156,6 +175,9 @@ export class KostenFormular extends LitElement {
       this._fehler = {};
       this._meldung = null;
       this._unklar = false;
+      this._anfang = JSON.stringify(this._w);
+      const w = this._w;
+      this._offen = !!this.eintrag && (w.pos.length > 0 || w.tags.length > 0 || IN_DETAILS.some((k) => !!w[k]));
     }
   }
 
@@ -299,6 +321,7 @@ export class KostenFormular extends LitElement {
   }
 
   _sichtbar(name, pflicht) {
+    if (/^p[bc]\d+$/.test(name)) return false;
     return !IN_DETAILS.includes(name) || pflicht.has(name);
   }
 
@@ -332,12 +355,12 @@ export class KostenFormular extends LitElement {
       }
       if (this._unklar && (await this._schonGespeichert(voll))) {
         this._unklar = false;
-        this._erfolg(voll);
+        this.dispatchEvent(ereignis("ccp-gespeichert", {}));
         return;
       }
       await this.api.kostenpostenSpeichern(voll);
       this._unklar = false;
-      this._erfolg(voll);
+      this.dispatchEvent(ereignis("ccp-gespeichert", {}));
     } catch (err) {
       this._fehlerBehandeln(err);
     } finally {
@@ -361,17 +384,6 @@ export class KostenFormular extends LitElement {
         e.bezeichnung === voll.bezeichnung &&
         e.betrag_cent === voll.betrag_cent,
     );
-  }
-
-  _erfolg(voll) {
-    this._meldung = {
-      art: "status",
-      text: `${this.t.gespeichert}: ${voll.bezeichnung}, ${betrag(voll.betrag_cent, this.sprache)}`,
-    };
-    this._w = this._leer(this._w.fid);
-    this._fehler = {};
-    this._offen = false;
-    this.dispatchEvent(ereignis("ccp-gespeichert", {}));
   }
 
   _fehlerBehandeln(err) {
@@ -449,6 +461,7 @@ export class KostenFormular extends LitElement {
         wert: w.km,
         modus: "numeric",
         pflicht: pflicht.has("km"),
+        einheit: "km",
         fehler: fehlertext("km"),
         bei: (v) => this._setze("km", v),
       });
@@ -505,7 +518,7 @@ export class KostenFormular extends LitElement {
         id: "kategorie",
         label: t.kategorie,
         wert: w.kategorie,
-        optionen: KATEGORIEN.map((k) => ({ wert: k, text: t.kat[k] })),
+        optionen: this._kategorien(),
         pflicht: true,
         fehler: fehlertext("kategorie"),
         bei: (v) => this._setzeKategorie(v),
@@ -535,9 +548,10 @@ export class KostenFormular extends LitElement {
       ${mitPositionen
         ? eingabefeld({
             id: "betrag",
-            label: t.gesamtbetrag,
-            wert: betragText(summe < 0 ? -summe : summe).replace(/^/, summe < 0 ? "-" : ""),
+            label: t.summe_positionen,
+            wert: betragText(summe),
             nurLesen: true,
+            berechnet: true,
             fehler: fehlertext("betrag"),
             hinweis: betrag(summe, this.sprache),
             bei: () => {},
@@ -562,8 +576,12 @@ export class KostenFormular extends LitElement {
         ],
         bei: (v) => this._setze("art", v),
       })}
-      <fieldset>
-        <legend>${t.positionen}</legend>
+      ${kmFeld()} ${draussen("durchgefuehrt_von") ? textFeld("durchgefuehrt_von") : nothing}
+      ${TEXTFELDER.filter((k) => k !== "durchgefuehrt_von").filter(draussen).map(textFeld)}
+      ${draussen("tags") ? tagsFeld() : nothing}
+      <details ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
+        <summary>${t.bereich_kosten}</summary>
+        <div class="positionen-titel">${t.positionen}</div>
         ${w.pos.map(
           (p, i) => html`<div class="position">
             ${eingabefeld({
@@ -583,26 +601,31 @@ export class KostenFormular extends LitElement {
               fehler: fehlertext(`pc${i}`),
               bei: (v) => this._setzePosition(i, "betrag", v),
             })}
-            <button type="button" @click=${() => this._positionWeg(i)}>${t.position_weg}</button>
+            <button type="button" class="knopf" @click=${() => this._positionWeg(i)}>${t.position_weg}</button>
           </div>`,
         )}
-        <button type="button" ?disabled=${w.pos.length >= MAX_POSITIONEN} @click=${() => this._positionNeu()}>
+        <button
+          type="button"
+          class="knopf"
+          ?disabled=${w.pos.length >= MAX_POSITIONEN}
+          @click=${() => this._positionNeu()}
+        >
           ${t.position_hinzu}
         </button>
-      </fieldset>
-      ${draussen("km") ? kmFeld() : nothing}
-      ${TEXTFELDER.filter(draussen).map(textFeld)} ${draussen("tags") ? tagsFeld() : nothing}
-      <details ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
-        <summary>${t.weitere_angaben}</summary>
-        ${draussen("km") ? nothing : kmFeld()} ${zeitraum()} ${TEXTFELDER.filter((k) => !draussen(k)).map(textFeld)}
+        ${zeitraum()} ${draussen("durchgefuehrt_von") ? nothing : textFeld("durchgefuehrt_von")}
+        ${TEXTFELDER.filter((k) => k !== "durchgefuehrt_von")
+          .filter((k) => !draussen(k))
+          .map(textFeld)}
         ${draussen("tags") ? nothing : tagsFeld()}
       </details>
       ${this._meldung
         ? html`<p class="meldung" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
         : nothing}
       <div class="aktionen">
-        <button type="button" ?disabled=${this._laeuft} @click=${this._speichern}>${t.speichern}</button>
-        ${this.eintrag ? html`<button type="button" @click=${this._abbrechen}>${t.abbrechen}</button>` : nothing}
+        <button type="button" class="knopf" @click=${this._abbrechen}>${t.abbrechen}</button>
+        <button type="button" class="knopf haupt" ?disabled=${this._laeuft} @click=${this._speichern}>
+          ${t.speichern}
+        </button>
       </div>
     </form>`;
   }

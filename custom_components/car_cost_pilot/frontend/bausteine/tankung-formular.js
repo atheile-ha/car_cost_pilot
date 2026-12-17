@@ -1,7 +1,7 @@
 // Formular zum Erfassen und Ändern einer Tankung. Die Eingaben liegen in diesem Element,
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
-import { LitElement, html, nothing } from "../vendor/lit/lit-all.min.js";
-import { formularstile, grundstile } from "../stile.js";
+import { LitElement, css, html, nothing } from "../vendor/lit/lit-all.min.js";
+import { formularstile, grundstile, knoepfe } from "../stile.js";
 import { texte } from "../texte.js";
 import { betrag, dezimal, zahl } from "../format.js";
 import {
@@ -17,7 +17,7 @@ import { auswahlfeld, eingabefeld, festText, mehrfachfeld, schalterfeld } from "
 
 const MERKER = ["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt", "reset"];
 const ZUKUNFT_MS = 10 * 60 * 1000;
-const IN_DETAILS = ["datum", "uhrzeit", "sorte", "land", "waehrung", "tags", "kommentar"];
+const IN_DETAILS = ["land", "waehrung", "tags", "kommentar"];
 
 function ereignis(name, detail) {
   return new CustomEvent(name, { detail, bubbles: true, composed: true });
@@ -29,6 +29,11 @@ function norm(wert) {
   if (typeof wert === "string" && /^-?\d+(\.\d+)?$/.test(wert)) return Number(wert);
   return wert;
 }
+
+/** Gesamtpreis in Cent aus Menge (ml) und Preis je Liter (Tausendstel), kaufmännisch gerundet. */
+const gesamtAus = (ml, promille) => Number((BigInt(ml) * BigInt(promille) + 5000n) / 10000n);
+/** Preis je Liter (Tausendstel) aus Gesamtpreis in Cent und Menge (ml), kaufmännisch gerundet. */
+const jeAus = (cent, ml) => Number((BigInt(cent) * 10000n + BigInt(ml) / 2n) / BigInt(ml));
 
 export class TankungFormular extends LitElement {
   static properties = {
@@ -49,7 +54,19 @@ export class TankungFormular extends LitElement {
     _meldung: { state: true },
   };
 
-  static styles = [grundstile, formularstile];
+  static styles = [
+    grundstile,
+    knoepfe,
+    formularstile,
+    css`
+      .aktionen {
+        margin-top: 16px;
+      }
+      .aktionen .knopf {
+        width: 100%;
+      }
+    `,
+  ];
 
   constructor() {
     super();
@@ -63,18 +80,20 @@ export class TankungFormular extends LitElement {
     this._fid = null;
     this._eid = null;
     this._start = null;
+    this._anfang = null;
   }
 
   get t() {
     return texte(this.sprache);
   }
 
-  _zone() {
-    return this.zeitzone;
+  /** Wurde seit dem Öffnen etwas geändert? */
+  get geaendert() {
+    return JSON.stringify(this._w) !== this._anfang;
   }
 
   _jetzt() {
-    return datumUhrzeitAus(new Date().toISOString(), this._zone());
+    return datumUhrzeitAus(new Date().toISOString(), this.zeitzone);
   }
 
   _standardSorte() {
@@ -87,14 +106,19 @@ export class TankungFormular extends LitElement {
       km: "",
       liter: "",
       preis: "",
+      je: "",
+      fuehrend: "gesamt",
       voll: true,
+      fuellstand: "",
+      adblue: false,
+      adblueMenge: "",
+      adblueBetrag: "",
       anzeige: "",
       datum: jetzt.datum,
       uhrzeit: jetzt.uhrzeit,
       sorte: this._standardSorte(),
       land: "DE",
       waehrung: "EUR",
-      original: "",
       kurs: "",
       tags: [],
       merker: [],
@@ -103,19 +127,25 @@ export class TankungFormular extends LitElement {
   }
 
   _ausEintrag(e) {
-    const f = datumUhrzeitAus(e.zeitpunkt, this._zone());
+    const f = datumUhrzeitAus(e.zeitpunkt, this.zeitzone);
+    const fremd = e.original_betrag_cent !== null && e.original_betrag_cent !== undefined;
     return {
       km: e.km === null || e.km === undefined ? "" : String(e.km),
       liter: festText(e.menge_ml, 3, ",", true),
-      preis: festText(e.betrag_cent, 2, ","),
+      preis: festText(fremd ? e.original_betrag_cent : e.betrag_cent, 2, ","),
+      je: "",
+      fuehrend: "gesamt",
       voll: Number(e.voll) !== 0,
+      fuellstand: e.fuellstand_prozent == null ? "" : String(e.fuellstand_prozent),
+      adblue: false,
+      adblueMenge: "",
+      adblueBetrag: "",
       anzeige: e.anzeige_verbrauch == null ? "" : String(e.anzeige_verbrauch),
       datum: f.datum,
       uhrzeit: f.uhrzeit,
       sorte: e.kraftstoffsorte ?? "",
       land: e.land ?? "",
       waehrung: e.waehrung ?? "",
-      original: e.original_betrag_cent === null || e.original_betrag_cent === undefined ? "" : festText(e.original_betrag_cent, 2, ","),
       kurs: e.kurs_eur === null || e.kurs_eur === undefined ? "" : String(e.kurs_eur),
       tags: [...(e.tags ?? [])],
       merker: [...(e.merker ?? [])],
@@ -128,6 +158,7 @@ export class TankungFormular extends LitElement {
     if (this._w === null || eid !== this._eid) {
       this._eid = eid;
       this._w = this.eintrag ? this._ausEintrag(this.eintrag) : this._leer();
+      this._anfang = JSON.stringify(this._w);
       this._start = { datum: this._w.datum, uhrzeit: this._w.uhrzeit };
       this._fid = this.fahrzeug?.id;
       this._fehler = {};
@@ -151,8 +182,36 @@ export class TankungFormular extends LitElement {
     }
   }
 
+  /** Das zuletzt bearbeitete Preisfeld führt; das andere folgt daraus und der Menge. */
+  _setzePreis(feld, wert) {
+    this._w = { ...this._w, [feld]: wert, fuehrend: feld === "preis" ? "gesamt" : "je" };
+    if (this._fehler.preis || this._fehler.je) {
+      const rest = { ...this._fehler };
+      delete rest.preis;
+      delete rest.je;
+      this._fehler = rest;
+    }
+  }
+
   _pflichtfelder() {
     return new Set(this.fahrzeug?.pflichtfelder?.tankung ?? []);
+  }
+
+  /** Menge (ml), Gesamtpreis (Cent) und Preis je Liter (Tausendstel); ungültige oder fehlende Werte sind null. */
+  _preise(w) {
+    const m = mengeZuMl(w.liter);
+    const ml = m !== null && m >= 1 && m <= 999999 ? m : null;
+    let cent = null;
+    let je = null;
+    if (w.fuehrend === "gesamt") {
+      cent = betragZuCent(w.preis);
+      if (cent !== null && ml !== null) je = jeAus(cent, ml);
+    } else {
+      const pm = mengeZuMl(w.je);
+      je = pm !== null && pm >= 1 && pm <= 99999 ? pm : null;
+      if (je !== null && ml !== null) cent = gesamtAus(ml, je);
+    }
+    return { ml, cent, je };
   }
 
   /** Prüft die Eingaben; liefert Fehlerschlüssel je Feld und die gültigen Werte. */
@@ -166,35 +225,45 @@ export class TankungFormular extends LitElement {
     if (km === null) fehler.km = w.km === "" ? "fehler_pflicht" : "fehler_km";
     else werte.km = km;
 
-    const ml = mengeZuMl(w.liter);
-    if (ml === null || ml < 1 || ml > 999999) fehler.liter = w.liter === "" ? "fehler_pflicht" : "fehler_liter";
+    const { ml, cent } = this._preise(w);
+    if (ml === null) fehler.liter = w.liter === "" ? "fehler_pflicht" : "fehler_liter";
     else werte.menge_ml = ml;
 
+    const fuehrt = w.fuehrend === "gesamt" ? "preis" : "je";
+    const gegeben = w[fuehrt];
+    if (gegeben === "") fehler.preis = "fehler_pflicht";
+    else if (ml !== null || fuehrt === "preis") {
+      if (cent === null || cent > 9999999) fehler[fuehrt] = fuehrt === "preis" ? "fehler_preis" : "fehler_je_liter";
+    } else if (mengeZuMl(w.je) === null || mengeZuMl(w.je) > 99999 || mengeZuMl(w.je) < 1) fehler.je = "fehler_je_liter";
+
+    let kurs = null;
     if (fremd) {
-      const orig = betragZuCent(w.original);
-      const kurs = dezimalText(w.kurs, 6);
-      if (orig === null) fehler.original = w.original === "" ? "fehler_pflicht" : "fehler_preis";
-      if (kurs === null) fehler.kurs = w.kurs === "" ? "fehler_pflicht" : "fehler_kurs";
-      if (orig !== null && kurs !== null) {
-        const summe = fremdwaehrungZuCent(orig, kurs);
-        if (summe === null || summe > 9999999) fehler.kurs = "fehler_kurs";
-        else {
-          werte.betrag_cent = summe;
-          werte.original_betrag_cent = orig;
-          werte.kurs_eur = kurs;
-        }
-      }
-    } else {
-      const cent = betragZuCent(w.preis);
-      if (cent === null || cent > 9999999) fehler.preis = w.preis === "" ? "fehler_pflicht" : "fehler_preis";
-      else {
+      kurs = dezimalText(w.kurs, 6);
+      if (kurs === null || Number(kurs) === 0) fehler.kurs = w.kurs === "" ? "fehler_pflicht" : "fehler_kurs";
+    }
+    if (cent !== null && cent <= 9999999 && !fehler.preis && !fehler.je) {
+      if (!fremd) {
         werte.betrag_cent = cent;
         werte.original_betrag_cent = null;
         werte.kurs_eur = null;
+      } else if (!fehler.kurs) {
+        const summe = fremdwaehrungZuCent(cent, kurs);
+        if (summe === null || summe > 9999999) fehler.kurs = "fehler_kurs";
+        else {
+          werte.betrag_cent = summe;
+          werte.original_betrag_cent = cent;
+          werte.kurs_eur = kurs;
+        }
       }
     }
 
     werte.voll = w.voll ? 1 : 0;
+    werte.fuellstand_prozent = null;
+    if (!w.voll && w.fuellstand !== "") {
+      const p = /^\d{1,3}$/.test(w.fuellstand) ? Number(w.fuellstand) : 0;
+      if (p < 1 || p > 100) fehler.fuellstand = "fehler_fuellstand";
+      else werte.fuellstand_prozent = p;
+    }
 
     if (w.anzeige === "") {
       if (pflicht.has("anzeige_verbrauch")) fehler.anzeige = "fehler_pflicht";
@@ -205,10 +274,18 @@ export class TankungFormular extends LitElement {
       else werte.anzeige_verbrauch = a;
     }
 
+    if (w.adblue) {
+      const am = mengeZuMl(w.adblueMenge);
+      if (am === null || am < 1 || am > 999999) fehler.adblueMenge = w.adblueMenge === "" ? "fehler_pflicht" : "fehler_liter";
+      const ab = betragZuCent(w.adblueBetrag);
+      if (ab === null || ab > 9999999) fehler.adblueBetrag = w.adblueBetrag === "" ? "fehler_pflicht" : "fehler_preis";
+      if (!fehler.adblueMenge && !fehler.adblueBetrag) werte.adblue = { menge_ml: am, betrag_cent: ab };
+    }
+
     if (w.datum === "") fehler.datum = "fehler_pflicht";
     else if (w.uhrzeit === "") fehler.uhrzeit = "fehler_pflicht";
     else {
-      const z = zeitpunktAus(w.datum, w.uhrzeit, this._zone());
+      const z = zeitpunktAus(w.datum, w.uhrzeit, this.zeitzone);
       if (z === null) fehler.uhrzeit = "fehler_uhrzeit";
       else if (Date.parse(z) > Date.now() + ZUKUNFT_MS) fehler.uhrzeit = "fehler_zukunft";
       else werte.zeitpunkt = z;
@@ -219,14 +296,14 @@ export class TankungFormular extends LitElement {
       werte.kraftstoffsorte = null;
     } else werte.kraftstoffsorte = w.sorte;
 
-    const leerErlaubt = (name, start) => !!this.eintrag && (start ?? "") === "";
+    const leerErlaubt = (start) => !!this.eintrag && (start ?? "") === "";
     const land = w.land.trim().toUpperCase();
-    if (land === "" && leerErlaubt("land", this.eintrag?.land)) werte.land = null;
+    if (land === "" && (!this.eintrag || leerErlaubt(this.eintrag.land))) werte.land = null;
     else if (!/^[A-Z]{2}$/.test(land)) fehler.land = land === "" ? "fehler_pflicht" : "fehler_land";
     else werte.land = land;
 
     const wk = w.waehrung.trim().toUpperCase();
-    if (wk === "" && leerErlaubt("waehrung", this.eintrag?.waehrung)) werte.waehrung = null;
+    if (wk === "" && (!this.eintrag || leerErlaubt(this.eintrag.waehrung))) werte.waehrung = null;
     else if (!/^[A-Z]{3}$/.test(wk)) fehler.waehrung = wk === "" ? "fehler_pflicht" : "fehler_waehrung";
     else werte.waehrung = wk;
 
@@ -271,17 +348,22 @@ export class TankungFormular extends LitElement {
     if (this._laeuft) return;
     this._laeuft = true;
     try {
+      this._meldung = null;
+      if (!this.fahrzeug) {
+        this._meldung = { art: "alert", text: this.t.fahrzeug_waehlen };
+        return;
+      }
       const { fehler, werte } = this._pruefe(this._w);
       this._fehler = fehler;
-      this._meldung = null;
       if (Object.keys(fehler).length) {
         if (Object.keys(fehler).some((k) => IN_DETAILS.includes(k) && !this._sichtbar(k))) this._offen = true;
         await this.updateComplete;
         this.renderRoot.querySelector('[aria-invalid="true"]')?.focus();
         return;
       }
+      const { adblue, ...ohneAdblue } = werte;
       if (this.eintrag) {
-        const diff = this._unterschied(werte);
+        const diff = this._unterschied(ohneAdblue);
         if (Object.keys(diff).length === 0) {
           this.dispatchEvent(ereignis("ccp-geschlossen"));
           return;
@@ -290,8 +372,8 @@ export class TankungFormular extends LitElement {
         this.dispatchEvent(ereignis("ccp-gespeichert", { eintrag: { ...this.eintrag, ...diff }, geaendert: true }));
         return;
       }
-      const voll = { fahrzeug_id: this.fahrzeug.id, ...werte };
-      for (const k of ["original_betrag_cent", "kurs_eur", "anzeige_verbrauch", "kraftstoffsorte", "kommentar"]) {
+      const voll = { fahrzeug_id: this.fahrzeug.id, ...ohneAdblue };
+      for (const k of ["original_betrag_cent", "kurs_eur", "anzeige_verbrauch", "kraftstoffsorte", "kommentar", "fuellstand_prozent", "land", "waehrung"]) {
         if (voll[k] === null) delete voll[k];
       }
       if (this._unklar && (await this._schonGespeichert(voll))) {
@@ -299,7 +381,7 @@ export class TankungFormular extends LitElement {
         this._erfolg(voll);
         return;
       }
-      await this.api.tankungSpeichern(voll);
+      await this.api.tankungSpeichern(voll, undefined, adblue);
       this._unklar = false;
       this._erfolg(voll);
     } catch (err) {
@@ -309,10 +391,9 @@ export class TankungFormular extends LitElement {
     }
   }
 
+  /** Felder, die nur im aufklappbaren Bereich stehen, solange das Profil sie nicht verlangt. */
   _sichtbar(name) {
-    const pflicht = this._pflichtfelder();
-    if (name === "sorte") return pflicht.has("kraftstoffsorte");
-    return pflicht.has(name);
+    return this._pflichtfelder().has(name);
   }
 
   /** Nach unklarem Ausgang: prüft, ob der Eintrag inzwischen gespeichert ist. */
@@ -365,18 +446,10 @@ export class TankungFormular extends LitElement {
     }
   }
 
-  _abbrechen() {
-    this.dispatchEvent(ereignis("ccp-geschlossen"));
-  }
-
   /** Hinweise zu gültigen Werten; sie blockieren nie. */
   _hinweise(werte) {
     const t = this.t;
     const h = {};
-    if (werte.menge_ml !== undefined && werte.betrag_cent !== undefined) {
-      const je = dezimal((werte.betrag_cent * 10) / werte.menge_ml, 3, 3, this.sprache);
-      h.preis = `${t.hinweis_je_liter}: ${je} €/l`;
-    }
     const grenze = this.fahrzeug?.tankvolumen_ml;
     if (werte.menge_ml !== undefined && Number.isFinite(grenze) && grenze > 0 && werte.menge_ml > grenze) {
       h.liter = t.hinweis_menge;
@@ -388,6 +461,7 @@ export class TankungFormular extends LitElement {
       const danach = eigene.filter((e) => Date.parse(e.zeitpunkt) > zeit).sort((a, b) => Date.parse(a.zeitpunkt) - Date.parse(b.zeitpunkt))[0];
       if (davor && werte.km < davor.km) h.km = t.hinweis_km_unter;
       else if (danach && werte.km > danach.km) h.km = t.hinweis_km_ueber;
+      else if (davor) h.km = `${zahl(werte.km - davor.km, this.sprache)} ${t.km_seit}`;
     }
     return h;
   }
@@ -400,25 +474,16 @@ export class TankungFormular extends LitElement {
     const pflicht = this._pflichtfelder();
     const { werte } = this._pruefe(w);
     const h = this._hinweise(werte);
+    const { cent, je } = this._preise(w);
     const fremd = !!w.waehrung && w.waehrung !== "EUR";
-    const sorten = Object.values(this.auswahl.kraftstoffsorten).flat();
+    const waehrung = fremd ? w.waehrung : "€";
+    const sorten = [...(this.auswahl.kraftstoffsorten[this.fahrzeug?.kraftstoffart] ?? [])];
     if (w.sorte && !sorten.includes(w.sorte)) sorten.push(w.sorte);
     const tags = [...this.auswahl.tags];
     for (const x of w.tags) if (!tags.includes(x)) tags.push(x);
+    const gesamtGefuehrt = w.fuehrend === "gesamt";
+    const eurCent = fremd && cent !== null ? fremdwaehrungZuCent(cent, dezimalText(w.kurs, 6)) : null;
 
-    const sorteFeld = () =>
-      auswahlfeld({
-        id: "sorte",
-        label: t.kraftstoffsorte,
-        wert: w.sorte,
-        optionen: sorten,
-        pflicht: pflicht.has("kraftstoffsorte"),
-        fehler: fehlertext("sorte"),
-        bei: (v) => {
-          this._sorteHand = true;
-          this._setze("sorte", v);
-        },
-      });
     const tagsFeld = () =>
       mehrfachfeld({
         id: "tags",
@@ -440,41 +505,6 @@ export class TankungFormular extends LitElement {
         bei: (v) => this._setze("kommentar", v),
       });
 
-    const preisTeil = fremd
-      ? html`${eingabefeld({
-          id: "original",
-          label: t.originalbetrag,
-          wert: w.original,
-          modus: "decimal",
-          pflicht: true,
-          fehler: fehlertext("original"),
-          bei: (v) => this._setze("original", v),
-        })}
-        ${eingabefeld({
-          id: "kurs",
-          label: t.kurs,
-          wert: w.kurs,
-          modus: "decimal",
-          pflicht: true,
-          fehler: fehlertext("kurs"),
-          bei: (v) => this._setze("kurs", v),
-        })}
-        <p class="feld">
-          ${t.gesamtpreis}:
-          ${werte.betrag_cent !== undefined ? dezimal(werte.betrag_cent / 100, 2, 2, this.sprache) : nothing}
-          ${h.preis ? html`<span class="hinweis">${h.preis}</span>` : nothing}
-        </p>`
-      : eingabefeld({
-          id: "preis",
-          label: t.gesamtpreis,
-          wert: w.preis,
-          modus: "decimal",
-          pflicht: true,
-          fehler: fehlertext("preis"),
-          hinweis: h.preis,
-          bei: (v) => this._setze("preis", v),
-        });
-
     return html`<form class="formular" novalidate @submit=${(e) => e.preventDefault()}>
       ${eingabefeld({
         id: "km",
@@ -482,53 +512,141 @@ export class TankungFormular extends LitElement {
         wert: w.km,
         modus: "numeric",
         pflicht: true,
+        einheit: "km",
         fehler: fehlertext("km"),
         hinweis: h.km,
         bei: (v) => this._setze("km", v),
       })}
       ${eingabefeld({
         id: "liter",
-        label: t.liter,
+        label: t.menge,
         wert: w.liter,
         modus: "decimal",
         pflicht: true,
+        einheit: "L",
         fehler: fehlertext("liter"),
         hinweis: h.liter,
         bei: (v) => this._setze("liter", v),
       })}
-      ${preisTeil}
-      ${schalterfeld({ label: t.vollgetankt, an: w.voll, bei: (v) => this._setze("voll", v) })}
+      ${eingabefeld({
+        id: "je",
+        label: t.preis_je_liter,
+        wert: gesamtGefuehrt ? (je === null ? "" : festText(je, 3, ",")) : w.je,
+        modus: "decimal",
+        pflicht: true,
+        einheit: `${waehrung}/L`,
+        berechnet: gesamtGefuehrt && je !== null,
+        hinweis: gesamtGefuehrt && je !== null ? t.berechnet_aus_gesamt : undefined,
+        fehler: fehlertext("je"),
+        bei: (v) => this._setzePreis("je", v),
+      })}
+      ${eingabefeld({
+        id: "preis",
+        label: t.gesamtpreis,
+        wert: gesamtGefuehrt ? w.preis : cent === null ? "" : festText(cent, 2, ","),
+        modus: "decimal",
+        pflicht: true,
+        einheit: waehrung,
+        berechnet: !gesamtGefuehrt && cent !== null,
+        hinweis: !gesamtGefuehrt && cent !== null ? t.berechnet_aus_je : undefined,
+        fehler: fehlertext("preis"),
+        bei: (v) => this._setzePreis("preis", v),
+      })}
+      ${fremd
+        ? eingabefeld({
+            id: "kurs",
+            label: t.kurs,
+            wert: w.kurs,
+            modus: "decimal",
+            pflicht: true,
+            hinweis: eurCent !== null ? betrag(eurCent, this.sprache) : undefined,
+            fehler: fehlertext("kurs"),
+            bei: (v) => this._setze("kurs", v),
+          })
+        : nothing}
+      ${auswahlfeld({
+        id: "sorte",
+        label: t.kraftstoffsorte,
+        wert: w.sorte,
+        optionen: sorten,
+        pflicht: pflicht.has("kraftstoffsorte"),
+        fehler: fehlertext("sorte"),
+        bei: (v) => {
+          this._sorteHand = true;
+          this._setze("sorte", v);
+        },
+      })}
       ${eingabefeld({
         id: "anzeige",
         label: t.anzeigeverbrauch,
         wert: w.anzeige,
         modus: "decimal",
         pflicht: pflicht.has("anzeige_verbrauch"),
+        optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
+        einheit: "L/100 km",
         fehler: fehlertext("anzeige"),
         bei: (v) => this._setze("anzeige", v),
       })}
-      ${pflicht.has("kraftstoffsorte") ? sorteFeld() : nothing}
-      ${pflicht.has("tags") ? tagsFeld() : nothing}
-      ${pflicht.has("kommentar") ? kommentarFeld() : nothing}
-      <details ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
-        <summary>${t.weitere_angaben}</summary>
-        ${eingabefeld({
-          id: "datum",
-          label: t.datum,
-          art: "date",
-          wert: w.datum,
-          fehler: fehlertext("datum"),
-          bei: (v) => this._setze("datum", v),
-        })}
-        ${eingabefeld({
-          id: "uhrzeit",
-          label: t.uhrzeit,
-          art: "time",
-          wert: w.uhrzeit,
-          fehler: fehlertext("uhrzeit"),
-          bei: (v) => this._setze("uhrzeit", v),
-        })}
-        ${pflicht.has("kraftstoffsorte") ? nothing : sorteFeld()}
+      ${schalterfeld({ label: t.vollgetankt, an: w.voll, bei: (v) => this._setze("voll", v) })}
+      ${w.voll
+        ? nothing
+        : eingabefeld({
+            id: "fuellstand",
+            label: t.fuellstand,
+            wert: w.fuellstand,
+            modus: "numeric",
+            optional: t.optional,
+            einheit: "%",
+            fehler: fehlertext("fuellstand"),
+            bei: (v) => this._setze("fuellstand", v),
+          })}
+      ${this.fahrzeug?.kraftstoffart === "diesel" && !this.eintrag
+        ? html`${schalterfeld({ label: t.adblue_mit, an: w.adblue, bei: (v) => this._setze("adblue", v) })}
+          ${w.adblue
+            ? html`${eingabefeld({
+                id: "adblue-menge",
+                label: t.adblue_menge,
+                wert: w.adblueMenge,
+                modus: "decimal",
+                pflicht: true,
+                einheit: "L",
+                fehler: fehlertext("adblueMenge"),
+                bei: (v) => this._setze("adblueMenge", v),
+              })}
+              ${eingabefeld({
+                id: "adblue-betrag",
+                label: t.adblue_betrag,
+                wert: w.adblueBetrag,
+                modus: "decimal",
+                pflicht: true,
+                einheit: "€",
+                hinweis: t.adblue_hinweis,
+                fehler: fehlertext("adblueBetrag"),
+                bei: (v) => this._setze("adblueBetrag", v),
+              })}`
+            : nothing}`
+        : nothing}
+      ${eingabefeld({
+        id: "datum",
+        label: t.datum,
+        art: "date",
+        wert: w.datum,
+        pflicht: true,
+        fehler: fehlertext("datum"),
+        bei: (v) => this._setze("datum", v),
+      })}
+      ${eingabefeld({
+        id: "uhrzeit",
+        label: t.uhrzeit,
+        art: "time",
+        wert: w.uhrzeit,
+        pflicht: true,
+        fehler: fehlertext("uhrzeit"),
+        bei: (v) => this._setze("uhrzeit", v),
+      })}
+      ${pflicht.has("tags") ? tagsFeld() : nothing} ${pflicht.has("kommentar") ? kommentarFeld() : nothing}
+      <details class="mehr" ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
+        <summary>${t.details_tank}</summary>
         ${eingabefeld({
           id: "land",
           label: t.land,
@@ -557,8 +675,9 @@ export class TankungFormular extends LitElement {
         ? html`<p class="meldung" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
         : nothing}
       <div class="aktionen">
-        <button type="button" ?disabled=${this._laeuft} @click=${this._speichern}>${t.speichern}</button>
-        ${this.eintrag ? html`<button type="button" @click=${this._abbrechen}>${t.abbrechen}</button>` : nothing}
+        <button type="button" class="knopf haupt" ?disabled=${this._laeuft} @click=${this._speichern}>
+          ${t.tankung_speichern}
+        </button>
       </div>
     </form>`;
   }

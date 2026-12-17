@@ -1,80 +1,40 @@
-// Ansicht „Tankungen“: Liste je Fahrzeug, Ändern und Löschen.
+// Ansicht „Tankungen“: Liste je Fahrzeug mit Einzelansicht, Neu, Bearbeiten und Löschen in Dialogen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, dezimal, zahl, zeitpunktAnzeige, zustand } from "../format.js";
-import { AnsichtBasis } from "./basis.js";
+import { symbol } from "../symbole.js";
+import { DialogeBasis } from "./dialoge-basis.js";
+import { fahrzeugwahl, waehlbareFahrzeuge } from "../bausteine/wahl.js";
 import "../bausteine/tankung-formular.js";
 
 const SEITE = 50;
-const SPALTEN = [
-  "nummer",
-  "datum",
-  "km",
-  "gefahren",
-  "liter",
-  "betrag",
-  "je_liter",
-  "verbrauch",
-  "anzeige",
-  "abweichung",
-  "teil",
-  "sorte",
-  "land",
-  "fremd",
-  "tags",
-  "merker",
-  "kommentar",
-];
 
-export class Tankungen extends AnsichtBasis {
+export class Tankungen extends DialogeBasis {
   static properties = {
-    ...AnsichtBasis.properties,
-    rechte: { attribute: false },
-    benutzer: {},
-    zeitzone: {},
+    ...DialogeBasis.properties,
+    inaktivAnzeigen: { type: Boolean },
+    fahrzeugwahl: {},
     _wahl: { state: true },
     _liste: { state: true },
     _zeilen: { state: true },
     _anzahl: { state: true },
-    _bearbeite: { state: true },
-    _loesche: { state: true },
-    _meldung: { state: true },
   };
 
   static styles = [
-    AnsichtBasis.styles,
+    DialogeBasis.styles,
     css`
-      .wahl,
-      .aktionen {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 16px;
-        align-items: center;
+      .tabelle {
+        container-type: inline-size;
       }
-      button[aria-pressed="true"] {
-        font-weight: 600;
-        outline: 2px solid var(--primary-color, #03a9f4);
+      @container (max-width: 1000px) {
+        .breit {
+          display: none;
+        }
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
+      tbody tr {
+        cursor: pointer;
       }
-      th,
-      td {
-        text-align: left;
-        padding: 6px 8px;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
-        vertical-align: top;
-      }
-      article {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, #e0e0e0);
-        border-radius: 12px;
-        padding: 12px;
-        margin-bottom: 12px;
-      }
-      article p {
-        margin: 2px 0;
+      .steckbrief dd {
+        white-space: pre-line;
       }
     `,
   ];
@@ -85,11 +45,7 @@ export class Tankungen extends AnsichtBasis {
     this._liste = null;
     this._zeilen = new Map();
     this._anzahl = SEITE;
-    this._bearbeite = null;
-    this._loesche = null;
-    this._meldung = null;
     this._lnr = 0;
-    this._beschaeftigt = false;
   }
 
   async laden() {
@@ -101,10 +57,16 @@ export class Tankungen extends AnsichtBasis {
     const eintraege = fahrzeuge.eintraege.filter((f) => f.typ === "real" && f.kraftstoffart !== "strom");
     if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
     if (this._wahl === null) {
-      const erstes = eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
+      const gemerkt = eintraege.find((f) => f.id === this.fahrzeugwahl);
+      const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }
-    return { fahrzeuge: eintraege, auswahl };
+    return { fahrzeuge: eintraege, alle: fahrzeuge.eintraege.length, auswahl };
+  }
+
+  _waehleNutzer(id) {
+    this.dispatchEvent(new CustomEvent("ccp-fahrzeug-gewaehlt", { detail: { id }, bubbles: true, composed: true }));
+    return this._waehle(id);
   }
 
   _waehle(id) {
@@ -112,8 +74,7 @@ export class Tankungen extends AnsichtBasis {
     this._liste = null;
     this._zeilen = new Map();
     this._anzahl = SEITE;
-    this._bearbeite = null;
-    this._loesche = null;
+    this.schliesse();
     this._meldung = null;
     return this._ladeListe(id);
   }
@@ -129,67 +90,32 @@ export class Tankungen extends AnsichtBasis {
     if (nr !== this._lnr) return;
     if (belege instanceof Error || !belege || !Array.isArray(belege.eintraege)) {
       this._liste = [];
-      this._meldung = { text: belege?.text ?? this.t.keine_verbindung };
+      this._meldung = { text: belege?.text ?? this.t.keine_verbindung, fehler: true };
       return;
     }
     this._liste = belege.eintraege;
     this._zeilen = new Map((werte?.eintraege ?? []).map((z) => [z.tankung_id, z]));
   }
 
-  _neuLaden() {
+  neuLaden() {
     return this._ladeListe(this._wahl);
   }
 
-  _darfAendern(e) {
-    const r = this.rechte;
-    return !!r.verwalten || (!!r.erfassen && e.erstellt_von === this.benutzer);
+  loescheBefehl(e) {
+    return this.api.tankungLoeschen(e.id);
   }
 
-  async _loescheJa(e) {
-    if (this._beschaeftigt) return;
-    this._beschaeftigt = true;
-    try {
-      await this.api.tankungLoeschen(e.id);
-      this._loesche = null;
-      this._meldung = null;
-      await this._neuLaden();
-    } catch (err) {
-      this._loesche = null;
-      this._meldung = { text: err?.text ?? this.t.fehler_intern };
-      if (err?.code === "unauthorized") {
-        this.dispatchEvent(new CustomEvent("ccp-unauthorized", { bubbles: true, composed: true }));
-      }
-      if (err?.code === "unauthorized" || err?.code === "not_found") await this._neuLaden();
-    } finally {
-      this._beschaeftigt = false;
-    }
-  }
-
-  _formularGespeichert(ev) {
-    ev.stopPropagation();
-    this._bearbeite = null;
-    this._meldung = null;
-    return this._neuLaden();
-  }
-
-  _formularNeuLaden(ev) {
-    ev.stopPropagation();
-    this._meldung = { text: ev.detail?.text ?? this.t.fehler_intern };
-    this._bearbeite = null;
-    return this._neuLaden();
-  }
-
-  _formularZu(ev) {
-    ev.stopPropagation();
-    this._bearbeite = null;
+  dialogTitel(art) {
+    const t = this.t;
+    return { neu: t.neue_tankung, details: t.dialog_tankung, aendern: t.bearbeiten }[art];
   }
 
   kopf() {
     return nothing;
   }
 
-  /** Angezeigte Teile eines Eintrags; Leeres bleibt leer. */
-  _teile(e) {
+  /** Angezeigte Werte eines Eintrags; Leeres bleibt leer. */
+  _werte(e) {
     const t = this.t;
     const s = this.sprache;
     const z = this._zeilen.get(e.id);
@@ -198,61 +124,75 @@ export class Tankungen extends AnsichtBasis {
         ? `${dezimal(e.original_betrag_cent / 100, 2, 2, s)} ${e.waehrung ?? ""}`.trim()
         : "";
     return {
-      nummer: { kopf: t.spalte_nummer, wert: z?.nummer ?? "" },
-      datum: { kopf: t.datum, wert: zeitpunktAnzeige(e.zeitpunkt, this.zeitzone) },
-      km: { kopf: t.kilometerstand, wert: e.km === null || e.km === undefined ? "" : zahl(e.km, s) },
-      gefahren: { kopf: t.spalte_gefahren, wert: z && z.gefahren !== null ? dezimal(z.gefahren, 0, 0, s) : "" },
-      liter: { kopf: t.liter, wert: dezimal(e.menge_ml / 1000, 2, 3, s) },
-      betrag: { kopf: t.spalte_betrag, wert: e.betrag_cent === null ? "" : betrag(e.betrag_cent, s) },
-      je_liter: { kopf: t.spalte_je_liter, wert: z ? dezimal(Number(z.cent_je_liter) / 100, 2, 2, s) : "" },
-      verbrauch: { kopf: t.spalte_verbrauch, wert: z ? dezimal(z.l_100km, 2, 2, s) : "" },
-      anzeige: { kopf: t.anzeigeverbrauch, wert: dezimal(e.anzeige_verbrauch, 1, 2, s) },
-      abweichung: { kopf: t.spalte_abweichung, wert: z ? dezimal(z.abweichung, 2, 2, s) : "" },
-      teil: { kopf: t.vollgetankt, wert: Number(e.voll) === 0 ? t.teilbetankung : "" },
-      sorte: { kopf: t.kraftstoffsorte, wert: e.kraftstoffsorte ?? "" },
-      land: { kopf: t.land, wert: e.land ?? "" },
-      fremd: { kopf: t.spalte_fremd, wert: fremd },
-      tags: { kopf: t.tags, wert: (e.tags ?? []).join(", ") },
-      merker: { kopf: t.spalte_merker, wert: (e.merker ?? []).map((m) => t.merker[m] ?? "").filter(Boolean).join(", ") },
-      kommentar: { kopf: t.kommentar, wert: e.kommentar ?? "" },
+      datum: zeitpunktAnzeige(e.zeitpunkt, this.zeitzone),
+      km: e.km === null || e.km === undefined ? "" : `${zahl(e.km, s)} km`,
+      gefahren: z && z.gefahren !== null ? `${dezimal(z.gefahren, 0, 0, s)} km` : "",
+      menge: `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
+      je_liter: z ? `${dezimal(Number(z.cent_je_liter) / 100, 2, 2, s)} €/L` : "",
+      betrag: e.betrag_cent === null ? "" : betrag(e.betrag_cent, s),
+      verbrauch: z ? `${dezimal(z.l_100km, 2, 2, s)} L/100 km` : "",
+      anzeige: e.anzeige_verbrauch === null || e.anzeige_verbrauch === undefined ? "" : dezimal(e.anzeige_verbrauch, 1, 2, s),
+      abweichung: z && z.abweichung !== null && z.abweichung !== undefined ? dezimal(z.abweichung, 2, 2, s) : "",
+      teil: Number(e.voll) === 0 ? t.teilbetankung : "",
+      sorte: e.kraftstoffsorte ?? "",
+      fuellstand:
+        e.fuellstand_prozent === null || e.fuellstand_prozent === undefined ? "" : `${e.fuellstand_prozent} %`,
+      land: e.land ?? "",
+      waehrung: e.original_betrag_cent !== null && e.original_betrag_cent !== undefined ? (e.waehrung ?? "") : "",
+      fremd,
+      tags: (e.tags ?? []).join(", "),
+      merker: (e.merker ?? []).map((m) => t.merker[m] ?? "").filter(Boolean).join(", "),
+      kommentar: e.kommentar ?? "",
     };
   }
 
-  _aktionen(e) {
-    const t = this.t;
-    if (this._loesche === e.id) {
-      return html`<span>${t.papierkorb_frage}</span>
-        <button type="button" ?disabled=${this._beschaeftigt} @click=${() => this._loescheJa(e)}>${t.ja_loeschen}</button>
-        <button type="button" @click=${() => (this._loesche = null)}>${t.abbrechen}</button>`;
-    }
-    if (!this._darfAendern(e)) return nothing;
-    return html`<button
-        type="button"
-        @click=${() => {
-          this._bearbeite = e.id;
-          this._loesche = null;
-        }}
-      >
-        ${t.aendern}</button
-      ><button
-        type="button"
-        @click=${() => {
-          this._loesche = e.id;
-          this._bearbeite = null;
-        }}
-      >
-        ${t.loeschen}
-      </button>`;
+  /** Marken: Teilbetankung, Tags, Fremdwährung. */
+  _marken(e, w) {
+    const liste = [w.teil, ...(e.tags ?? []), w.waehrung].filter(Boolean);
+    return liste.map((m) => html`<span class="marke">${m}</span>`);
   }
 
-  _formular(e, fahrzeug) {
+  _detailKoerper(e) {
+    const t = this.t;
+    const w = this._werte(e);
+    const zeilen = [
+      [t.datum, w.datum],
+      [t.kilometerstand, w.km],
+      [t.spalte_gefahren, w.gefahren],
+      [t.menge, w.menge],
+      [t.preis_je_liter, w.je_liter],
+      [t.spalte_betrag, w.betrag],
+      [t.spalte_fremd, w.fremd],
+      [t.land, w.land],
+      [t.spalte_verbrauch, w.verbrauch],
+      [t.anzeigeverbrauch, w.anzeige],
+      [t.spalte_abweichung, w.abweichung],
+      [t.kraftstoffsorte, w.sorte],
+      [t.vollgetankt, w.teil],
+      [t.fuellstand, w.fuellstand],
+      [t.tags, w.tags],
+      [t.spalte_merker, w.merker],
+      [t.kommentar, w.kommentar],
+    ].filter(([, wert]) => wert !== "");
+    return html`<dl class="steckbrief">
+      ${zeilen.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}
+    </dl>`;
+  }
+
+  detailKoerper(e) {
+    return this._detailKoerper(e);
+  }
+
+  formular(art, e) {
+    const fahrzeug = this._daten.fahrzeuge.find((f) => f.id === this._wahl);
     return html`<ccp-tankung-formular
+      data-formular
       .api=${this.api}
       .sprache=${this.sprache}
       .fahrzeug=${fahrzeug}
       .auswahl=${this._daten.auswahl}
       .tankungen=${this._liste}
-      .eintrag=${e}
+      .eintrag=${art === "aendern" ? e : null}
       .zeitzone=${this.zeitzone}
       .rechte=${this.rechte}
       .benutzer=${this.benutzer}
@@ -263,50 +203,106 @@ export class Tankungen extends AnsichtBasis {
     ></ccp-tankung-formular>`;
   }
 
-  _tabelle(sichtbar, fahrzeug) {
-    const t = this.t;
-    const koepfe = this._teile({ betrag_cent: null });
-    return html`<table>
-      <thead>
-        <tr>
-          ${SPALTEN.map((k) => html`<th>${koepfe[k].kopf}</th>`)}
-          <th>${t.spalte_aktionen}</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${sichtbar.map((e) =>
-          this._bearbeite === e.id
-            ? html`<tr>
-                <td colspan=${SPALTEN.length + 1}>${this._formular(e, fahrzeug)}</td>
-              </tr>`
-            : html`<tr>
-                ${SPALTEN.map((k) => html`<td>${this._teile(e)[k].wert}</td>`)}
-                <td>${this._aktionen(e)}</td>
-              </tr>`,
-        )}
-      </tbody>
-    </table>`;
+  _symbolknopf(name, text, aktion) {
+    return html`<button
+      type="button"
+      class="symbolknopf"
+      aria-label=${text}
+      title=${text}
+      @click=${(ev) => {
+        ev.stopPropagation();
+        aktion();
+      }}
+    >
+      ${symbol(name)}
+    </button>`;
   }
 
-  _karten(sichtbar, fahrzeug) {
-    return html`${sichtbar.map((e) => {
-      if (this._bearbeite === e.id) return html`<article>${this._formular(e, fahrzeug)}</article>`;
-      const teile = this._teile(e);
-      return html`<article>
-        ${SPALTEN.filter((k) => teile[k].wert !== "" && teile[k].wert !== null && teile[k].wert !== undefined).map(
-          (k) =>
-            html`<p>${["teil", "merker", "kommentar"].includes(k) ? nothing : html`<small>${teile[k].kopf}: </small>`}${teile[k].wert}</p>`,
-        )}
-        <div class="aktionen">${this._aktionen(e)}</div>
-      </article>`;
-    })}`;
+  _detailsKnopf(e) {
+    return html`<button
+      type="button"
+      class="knopf ohne"
+      @click=${(ev) => {
+        ev.stopPropagation();
+        this.oeffne("details", e);
+      }}
+    >
+      ${this.t.details}
+    </button>`;
+  }
+
+  _tabelle(sichtbar) {
+    const t = this.t;
+    return html`<div class="tabelle">
+      <table>
+        <thead>
+          <tr>
+            <th>${t.datum}</th>
+            <th class="r">${t.kilometerstand}</th>
+            <th class="r">${t.menge}</th>
+            <th class="r">${t.preis_je_liter}</th>
+            <th class="r">${t.spalte_betrag}</th>
+            <th class="r">${t.spalte_verbrauch}</th>
+            <th class="r breit">${t.anzeigeverbrauch}</th>
+            <th>${t.spalte_kraftstoff}</th>
+            <th>${t.spalte_aktionen}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sichtbar.map((e) => {
+            const w = this._werte(e);
+            return html`<tr @click=${() => this.oeffne("details", e)}>
+              <td>${w.datum}${this._detailsKnopf(e)}</td>
+              <td class="r">${w.km}${w.gefahren ? html`<small>+${w.gefahren}</small>` : nothing}</td>
+              <td class="r">${w.menge}</td>
+              <td class="r">${w.je_liter}</td>
+              <td class="r"><b>${w.betrag}</b></td>
+              <td class="r">${w.verbrauch}</td>
+              <td class="r breit">${w.anzeige}${w.abweichung ? html`<small>${w.abweichung}</small>` : nothing}</td>
+              <td>${w.sorte} ${this._marken(e, w)}</td>
+              <td class="aktionen">
+                ${this.darfAendern(e)
+                  ? html`${this._symbolknopf("stift", t.bearbeiten, () => this.oeffne("aendern", e))}${this._symbolknopf(
+                      "korb",
+                      t.loeschen,
+                      () => this.oeffne("details", e, true),
+                    )}`
+                  : nothing}
+              </td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  _eintraege(sichtbar) {
+    return html`<div class="eintraege">
+      ${sichtbar.map((e) => {
+        const w = this._werte(e);
+        return html`<div class="eintrag" @click=${() => this.oeffne("details", e)}>
+          <b>${w.datum}</b>
+          <b class="r zahl">${w.betrag}</b>
+          <span class="leise zahl">${w.km}, ${w.menge}</span>
+          <span class="r zahl leise">${w.verbrauch}</span>
+          <span>${w.sorte} ${this._marken(e, w)}</span>
+          ${this._detailsKnopf(e)}
+        </div>`;
+      })}
+    </div>`;
   }
 
   inhalt() {
     const t = this.t;
-    const { fahrzeuge } = this._daten;
-    if (fahrzeuge.length === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
+    const { alle } = this._daten;
+    if (alle === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
+    const fahrzeuge = waehlbareFahrzeuge(this._daten.fahrzeuge, {
+      inaktivAnzeigen: this.inaktivAnzeigen,
+      gewaehlt: this._wahl,
+    });
+    if (fahrzeuge.length === 0) return html`<p>${t.kein_fahrzeug_tanken}</p>`;
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
+    const darfNeu = !!(this.rechte.erfassen || this.rechte.verwalten);
     let liste = nothing;
     if (fahrzeug) {
       if (this._liste === null) liste = html`<p class="leise">${t.laedt}</p>`;
@@ -314,26 +310,20 @@ export class Tankungen extends AnsichtBasis {
       else {
         const sortiert = [...this._liste].sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt));
         const sichtbar = sortiert.slice(0, this._anzahl);
-        liste = html`${this.schmal ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
+        liste = html`${this.schmal ? this._eintraege(sichtbar) : this._tabelle(sichtbar)}
         ${sortiert.length > this._anzahl
-          ? html`<button type="button" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
+          ? html`<button type="button" class="knopf" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
           : nothing}`;
       }
     }
-    return html`<div class="wahl">
-        ${fahrzeuge.map((f) => {
-          const beendet = f.besitz && zustand(f.besitz, this.heute) === "zustand_beendet";
-          return html`<button
-            type="button"
-            aria-pressed=${f.id === this._wahl ? "true" : "false"}
-            @click=${() => this._waehle(f.id)}
-          >
-            ${f.name}${beendet ? html` (${t.zustand_beendet})` : nothing}
-          </button>`;
-        })}
+    return html`<div class="werkzeuge">
+        ${fahrzeugwahl({ fahrzeuge, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        <span class="luft"></span>
+        ${darfNeu && fahrzeug
+          ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("neu")}>${symbol("plus")}${t.neue_tankung}</button>`
+          : nothing}
       </div>
-      ${this._meldung ? html`<p class="meldung" role="alert">${this._meldung.text}</p>` : nothing}
-      ${liste}`;
+      ${this.meldungHtml()} ${liste} ${this.dialogHtml()}`;
   }
 }
 

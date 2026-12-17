@@ -95,7 +95,7 @@ export const rahmen = css`
 `;
 
 export const auswahl = css`
-.gruppe { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ccp-ton); max-width: 100%; overflow-x: auto; }
+.gruppe { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ccp-ton); max-width: 100%; flex-wrap: wrap; }
 .gruppe button { height: calc(var(--ccp-hoehe) - 6px); padding: 0 14px; border: 0; border-radius: 8px; background: transparent;
   color: var(--ccp-leise); font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .gruppe button[aria-pressed="true"] { background: var(--ccp-flaeche); color: var(--ccp-text); box-shadow: 0 0 0 1px var(--ccp-rand); }
