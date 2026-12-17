@@ -33,14 +33,14 @@ const tasten = (el, name) => suche(el, "button").filter((b) => b.textContent.rep
 const speicherKnopf = (el) => suche(el, "button").filter((b) => /speichern/i.test(b.textContent)).at(-1);
 const labels = (el, name) => suche(el, "label").filter((l) => l.textContent.includes(name));
 
-async function liste(eintraege, { zeilen = [], rechte = RECHTE.admin, antworten = {}, narrow = false, fahrzeuge = [benziner(1)] } = {}) {
+async function liste(eintraege, { zeilen = [], rechte = RECHTE.admin, antworten = {}, narrow = false, fahrzeuge = [benziner(1)], warteAuf = null } = {}) {
   const r = await rahmen({
     route: adr("tankungen"),
     rechte,
     narrow,
     fahrzeuge,
     antworten: { tankungen: { eintraege }, tankungsliste: { eintraege: zeilen }, ...antworten },
-    warteAuf: fahrzeuge[0].name ?? "Testwagen 1",
+    warteAuf: warteAuf ?? fahrzeuge[0].name ?? "Testwagen 1",
   });
   await ruhe(8);
   return r;
@@ -51,15 +51,15 @@ async function klick(ziel) {
 }
 
 describe("Fahrzeugauswahl", () => {
-  it("kennzeichnet beendete Fahrzeuge, lässt Strom aus und wählt das erste aktive vor", async () => {
+  it("blendet inaktive Fahrzeuge aus, lässt Strom aus und wählt das erste aktive vor", async () => {
     const fahrzeuge = [
       benziner(2, {}, { ende: "2025-01-01" }),
       benziner(1),
       benziner(3, { kraftstoffart: "strom", antrieb: "elektro" }),
     ];
-    const { el, aufrufe } = await liste([], { fahrzeuge });
-    expect(knopf(el, "Testwagen 2").textContent).toContain("beendet");
-    expect(knopf(el, "Testwagen 1").textContent).not.toContain("beendet");
+    const { el, aufrufe } = await liste([], { fahrzeuge, warteAuf: "Testwagen 1" });
+    expect(knopf(el, "Testwagen 2")).toBeUndefined();
+    expect(knopf(el, "Testwagen 1")).toBeTruthy();
     expect(knopf(el, "Testwagen 3")).toBeUndefined();
     expect(aufrufeVon(aufrufe, "tankungen").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
     expect(aufrufeVon(aufrufe, "tankungsliste").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
@@ -543,10 +543,40 @@ describe("Ladefehler und Randfälle", () => {
     expect(text(r.el)).toContain("Noch keine Fahrzeuge erfasst.");
   });
 
-  it("wählt kein Fahrzeug vor, wenn alle beendet sind, und zeigt keine Liste", async () => {
-    const { el, aufrufe } = await liste([], { fahrzeuge: [benziner(2, {}, { ende: "2025-01-01" })] });
+  it("wählt kein Fahrzeug vor, wenn alle inaktiv sind, und zeigt keine Liste", async () => {
+    const { el, aufrufe } = await liste([], { fahrzeuge: [benziner(2, {}, { ende: "2025-01-01" })], warteAuf: "Energie" });
     expect(aufrufeVon(aufrufe, "tankungen")).toEqual([]);
     expect(text(el)).not.toContain("Noch keine Tankungen erfasst.");
+  });
+});
+
+describe("Symbolknöpfe in den Tabellenzeilen (PC)", () => {
+  const symbol = (el, name) => suche(el, "button").filter((b) => b.getAttribute("aria-label") === name);
+
+  it("Bearbeiten und Löschen haben aria-label und title", async () => {
+    const { el } = await liste([tankung(1)]);
+    for (const name of ["Bearbeiten", "Löschen"]) {
+      const k = symbol(el, name);
+      expect(k.length).toBeGreaterThan(0);
+      expect(k[0].getAttribute("title")).toBe(name);
+    }
+  });
+
+  it("der Stift öffnet den Dialog Bearbeiten, der Korb eine Rückfrage ohne Löschen", async () => {
+    const r = await liste([tankung(1)]);
+    await klick(symbol(r.el, "Bearbeiten")[0]);
+    expect(suche(r.el, "ccp-dialog").length).toBeGreaterThan(0);
+    suche(r.el, "ccp-dialog")[0].dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+    await ruhe(6);
+    await klick(symbol(r.el, "Löschen")[0]);
+    expect(suche(r.el, "ccp-dialog").length).toBeGreaterThan(0);
+    expect(aufrufeVon(r.aufrufe, "tankung_loeschen")).toHaveLength(0);
+  });
+
+  it("ohne Recht fehlen die Symbolknöpfe", async () => {
+    const { el } = await liste([tankung(1)], { rechte: RECHTE.finanz });
+    expect(symbol(el, "Bearbeiten")).toHaveLength(0);
+    expect(symbol(el, "Löschen")).toHaveLength(0);
   });
 });
 
@@ -579,13 +609,13 @@ describe("Wiederanzeige der Ansicht", () => {
     expect(aufrufeVon(aufrufe, "tankungen").map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
   });
 
-  it("wählt nichts, wenn das gewählte Fahrzeug fehlt und nur beendete vorhanden sind", async () => {
+  it("wählt nichts, wenn das gewählte Fahrzeug fehlt und nur inaktive vorhanden sind", async () => {
     const { el, aufrufe } = await liste([], {
       antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(2, {}, { ende: "2025-01-01" })]) },
     });
     await wiederEinhaengen(el);
     expect(aufrufeVon(aufrufe, "tankungen").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
-    expect(text(el)).toContain("Testwagen 2");
+    expect(text(el)).not.toContain("Testwagen 2");
   });
 });
 

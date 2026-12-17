@@ -269,7 +269,47 @@ describe("Rechte: Neuer Kostenposten, eigene und fremde Einträge", () => {
   });
 });
 
+describe("Symbolknöpfe in den Tabellenzeilen (PC)", () => {
+  const symbol = (el, name) => suche(el, "button").filter((b) => b.getAttribute("aria-label") === name);
+
+  it("Bearbeiten und Löschen haben aria-label und title", async () => {
+    const { el } = await kosten({ zeilen: [posten(1)] });
+    for (const name of ["Bearbeiten", "Löschen"]) {
+      const k = symbol(el, name);
+      expect(k.length).toBeGreaterThan(0);
+      expect(k[0].getAttribute("title")).toBe(name);
+    }
+  });
+
+  it("der Stift öffnet den Dialog Bearbeiten", async () => {
+    const r = await kosten({ zeilen: [posten(1)] });
+    await klick(symbol(r.el, "Bearbeiten")[0]);
+    expect(dialoge(r.el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(true);
+  });
+
+  it("der Korb öffnet eine Rückfrage zum Löschen", async () => {
+    const r = await kosten({ zeilen: [posten(1)] });
+    await klick(symbol(r.el, "Löschen")[0]);
+    expect(dialoge(r.el).length).toBeGreaterThan(0);
+    expect(aufrufeVon(r.aufrufe, "kostenposten_loeschen")).toHaveLength(0);
+  });
+
+  it("ohne Recht für den Eintrag fehlen die Symbolknöpfe", async () => {
+    const { el } = await kosten({ rechte: RECHTE.finanz, zeilen: [posten(1)] });
+    expect(symbol(el, "Bearbeiten")).toHaveLength(0);
+    expect(symbol(el, "Löschen")).toHaveLength(0);
+  });
+});
+
 describe("Offene Posten in der Kostenliste", () => {
+  it("der Link Offene Posten führt zur Ansicht offen", async () => {
+    const { el } = await kosten({ rechte: RECHTE.admin, zeilen: [posten(2)] });
+    const link = suche(el, "a, button").find((a) => a.textContent.includes("Offene Posten"));
+    expect(link.getAttribute("href")).toBe("/car_cost_pilot/offen");
+    await klick(link);
+    expect(suche(el, "ccp-offen").length + suche(el, "ccp-kosten").length).toBeGreaterThan(0);
+  });
+
   const offene = [posten(1, { bezeichnung: "Regelposten", status: "offen", erstellt_von: null, regel_id: "r1", regel_faellig_am: "2026-12-01" })];
 
   it("werden nicht in der Kostenliste angezeigt, wenn nur gebuchte abgerufen werden", async () => {

@@ -701,6 +701,26 @@ describe("Verbindung beim Speichern verloren (J4)", () => {
     expect(dazwischen.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("scheitert auch die Kontrolle durch Neuladen, wird erneut gesendet", async () => {
+    let versuche = 0;
+    const { el, aufrufe } = await formularOeffnen({
+      antworten: {
+        kostenposten: () => {
+          if (versuche > 0) return wirfOhneCode();
+          return { eintraege: [] };
+        },
+        [SPEICHERN]: () => {
+          versuche += 1;
+          return versuche === 1 ? wirfOhneCode() : { id: "k8" };
+        },
+      },
+    });
+    await kostenFuellen(el);
+    await kostenSpeichern(el);
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(2);
+  });
+
   it.each([
     ["fremder Erfasser", { erstellt_von: "u2" }],
     ["anderes Datum", { datum: "2026-12-14" }],

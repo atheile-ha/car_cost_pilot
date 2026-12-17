@@ -1,0 +1,527 @@
+// AP7b Teil D2 und D4: Detailansicht und Aktueller Wert (Pflichtprüfung 12 und 10). Alle Daten sind erfunden.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RECHTE, aufraeumen, aufschiebbar, aufrufeVon, alleElemente, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
+import { AUSWAHL, feld, knopf, setze } from "./hilfen-erfassung.js";
+import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
+import {
+  ELEKTRISCH,
+  HYBRID,
+  antwortenDetail,
+  benziner,
+  detail,
+  jahreswerte,
+  kennzahlen,
+  ohneKosten,
+  restwert,
+  tankungMit,
+  tankungenAntwort,
+  verlaufspunkte,
+} from "./hilfen-fahrzeuge.js";
+
+beforeEach(() => vorbereiten());
+afterEach(() => {
+  vi.useRealTimers();
+  aufraeumen();
+});
+
+const SCHAD = "<img src=x onerror=window.__ausgefuehrt=1>";
+const ueberschriften = ["Was ein Kilometer kostet", "Kosten je Kilometer", "Kosten je Kalenderjahr", "Aktueller Wert"];
+const bilder = (el) => suche(el, "svg");
+
+describe("Kopf und Navigation", () => {
+  it("zeigt Zurück und den Namen; Zurück führt zur Übersicht", async () => {
+    const { el } = await detail();
+    expect(text(el)).toContain("Testwagen 1");
+    const zurueck = suche(el, "[aria-label='Zurück'], a[title='Zurück'], button[title='Zurück']")[0];
+    expect(zurueck).toBeTruthy();
+  });
+
+  it("eine unbekannte ID zeigt „Nicht gefunden“ mit Link zur Übersicht", async () => {
+    const { el } = await rahmen({ route: adr("fahrzeuge/gibtsnicht"), antworten: antwortenDetail() });
+    expect(text(el)).toContain("Nicht gefunden");
+    expect(suche(el, "a").some((a) => a.getAttribute("href") === adr("fahrzeuge"))).toBe(true);
+  });
+
+  it("mit dem Recht Erfassen stehen „Kosten“ und „Tankung“ im Kopf, bei schmal nicht", async () => {
+    const { el } = await detail({ rechte: RECHTE.erfassen });
+    expect(knopf(el, "Kosten")).toBeTruthy();
+    expect(knopf(el, "Tankung")).toBeTruthy();
+    aufraeumen();
+    const schmal = await detail({ rechte: RECHTE.erfassen, narrow: true });
+    expect(suche(schmal.el, "ccp-fahrzeug-detail button").map((b) => b.textContent.trim())).not.toContain("Tankung");
+  });
+
+  it("ohne das Recht Erfassen gibt es keine der beiden Schaltflächen", async () => {
+    const { el } = await detail({ rechte: RECHTE.finanz });
+    const namen = suche(el, "button").map((b) => b.textContent.trim());
+    expect(namen).not.toContain("Tankung");
+    expect(namen).not.toContain("Kosten");
+  });
+
+  it("„Tankung“ öffnet den Dialog mit vorausgewähltem Fahrzeug", async () => {
+    const { el } = await detail({ rechte: RECHTE.beides, fahrzeuge: [benziner(1), benziner(2)] });
+    knopf(el, "Tankung").click();
+    await ruhe(6);
+    expect(suche(el, "dialog[open]").length).toBe(1);
+    expect(text(el)).toContain("Testwagen 1");
+  });
+
+  it("später Wechsel des Fahrzeugs verwirft die Antwort des alten", async () => {
+    const spaet = aufschiebbar();
+    const f1 = kennzahlen("f1", { km: { ...kennzahlen().km, km_aktuell: 11111 } });
+    const f2 = kennzahlen("f2", { km: { ...kennzahlen().km, km_aktuell: 22222 } });
+    const { el } = await rahmen({
+      route: adr("fahrzeuge/f1"),
+      fahrzeuge: [benziner(1), benziner(2)],
+      antworten: antwortenDetail({
+        extra: { kennzahlen: (n) => (n.fahrzeug_id === "f1" ? spaet.versprechen : f2) },
+      }),
+    });
+    setzeRoute(el, "/fahrzeuge/f2");
+    await ruhe(8);
+    spaet.aufloesen(f1);
+    await ruhe(8);
+    expect(text(el)).toContain("22.222");
+    expect(text(el)).not.toContain("11.111");
+  });
+});
+
+describe("Kennzahlen", () => {
+  it("zeigt die Kennzahlen mit Beschriftung", async () => {
+    const { el } = await detail();
+    const t = text(el);
+    for (const teil of ["In Besitz", "2 Jahre, 2 Tage", "Kilometerstand", "62.000", "km seit Übernahme", "20.000", "Fahrleistung", "9.900", "Verbrauch", "6,60", "Kosten"]) {
+      expect(t).toContain(teil);
+    }
+    expect(t).not.toMatch(/\bnull\b|undefined|NaN/);
+  });
+
+  it("ohne Finanzdetails entfallen die Kosten und alle Kostenbereiche, Verbrauch bleibt", async () => {
+    const { el, aufrufe } = await detail({ rechte: RECHTE.erfassen, k: ohneKosten("f1") });
+    const t = text(el);
+    for (const u of ueberschriften) expect(t).not.toContain(u);
+    expect(t).toContain("6,60");
+    expect(t).toContain("Kraftstoffpreis");
+    for (const name of ["verlauf", "kalenderjahre", "restwerte"]) expect(aufrufeVon(aufrufe, name)).toEqual([]);
+  });
+
+  it("bei Leasing steht die Prognose bei Rückgabe neben der vereinbarten Laufleistung", async () => {
+    const k = kennzahlen("f1", { km: { ...kennzahlen().km, prognose_ende: 48500 } });
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, {}, { art: "leasing_miete", rate_cent: 29900, kaufpreis_cent: null, vereinbarte_laufleistung_km: 45000, laufleistung_bezug: "laufzeit" })],
+      k,
+    });
+    expect(text(el)).toContain("48.500");
+    expect(text(el)).toContain("45.000");
+  });
+
+  it("ohne Leasing steht keine Prognose da", async () => {
+    const { el } = await detail();
+    expect(text(el)).not.toMatch(/Prognose/);
+  });
+});
+
+describe("Bereiche je Antrieb", () => {
+  it("Verbrenner: Verbrauch und Kraftstoffpreis, Schaltfläche Tankung", async () => {
+    const { el } = await detail({ rechte: RECHTE.beides });
+    const t = text(el);
+    expect(t).toContain("Kraftstoffpreis");
+    expect(t).toContain("Verbrauch");
+    expect(t).not.toContain("Kraftstoffverbrauch");
+    expect(knopf(el, "Tankung")).toBeTruthy();
+  });
+
+  it("Plug-in-Hybrid: „Kraftstoffverbrauch“ statt „Verbrauch“", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, HYBRID)] });
+    expect(text(el)).toContain("Kraftstoffverbrauch");
+    expect(text(el)).toContain("Kraftstoffpreis");
+  });
+
+  it("Elektro: weder Verbrauch noch Kraftstoffpreis noch Schaltfläche Tankung", async () => {
+    const { el, aufrufe } = await detail({ rechte: RECHTE.beides, fahrzeuge: [benziner(1, ELEKTRISCH)] });
+    const t = text(el);
+    expect(t).not.toContain("Kraftstoffpreis");
+    expect(t).not.toContain("Kraftstoffverbrauch");
+    expect(knopf(el, "Tankung")).toBeUndefined();
+    expect(t).toContain("Was ein Kilometer kostet");
+    expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(0);
+  });
+});
+
+describe("Bereiche je Besitzart", () => {
+  it("Kauf: Aktueller Wert, Umschalter mit und ohne Wertverlust", async () => {
+    const { el } = await detail();
+    expect(text(el)).toContain("Aktueller Wert");
+    expect(knopf(el, "Mit Wertverlust")).toBeTruthy();
+    expect(knopf(el, "Ohne")).toBeTruthy();
+  });
+
+  it.each([
+    ["Leasing", { art: "leasing_miete", rate_cent: 29900, kaufpreis_cent: null }],
+    ["Dienstwagen", { art: "dienstwagen", kaufpreis_cent: null }],
+  ])("%s: kein Bereich Aktueller Wert, kein Umschalter, kein Restwert-Aufruf", async (_n, b) => {
+    const { el, aufrufe } = await detail({ fahrzeuge: [benziner(1, {}, b)] });
+    expect(text(el)).not.toContain("Aktueller Wert");
+    expect(knopf(el, "Mit Wertverlust")).toBeUndefined();
+    expect(aufrufeVon(aufrufe, "restwerte")).toEqual([]);
+  });
+
+  it("Leasing: die Kosten je Kilometer haben nur eine Linie im Verlauf", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { art: "leasing_miete", rate_cent: 29900, kaufpreis_cent: null })] });
+    expect(text(el)).not.toContain("Mit Wertverlust");
+  });
+});
+
+describe("Was ein Kilometer kostet", () => {
+  it("die große Zahl kommt aus je_km und nicht aus der Summe der Anteile", async () => {
+    const { el } = await detail();
+    // Summe der Anteile: 840000 Cent / 20000 km = 42,0; je_km.gesamt ist 43,26.
+    expect(text(el)).toMatch(/43,3/);
+  });
+
+  it("der Umschalter wechselt auf die Zahl ohne Wertverlust", async () => {
+    const { el } = await detail();
+    knopf(el, "Ohne").click();
+    await ruhe(4);
+    expect(text(el)).toMatch(/13,3/);
+  });
+
+  it("listet alle Anteile mit Summe und Cent je km; Einnahmen als eigene Zeile", async () => {
+    const { el } = await detail();
+    const t = text(el);
+    for (const teil of ["Kraftstoff", "Versicherung", "Wartung", "Einnahme", "Wertverlust"]) expect(t).toContain(teil);
+    expect(t).toMatch(/7,5/); // Kraftstoff 150000 Cent / 20000 km
+    expect(t).toMatch(/-?0,5|−0,5/); // Einnahme -10000 Cent / 20000 km
+  });
+
+  it("die Einnahmen stehen nicht im Band", async () => {
+    const { el } = await detail();
+    const band = suche(el, '[aria-label="Zusammensetzung der Kosten"]')[0];
+    expect(band).toBeTruthy();
+    expect(band.textContent + (band.getAttribute("title") ?? "")).not.toContain("Einnahme");
+    expect(alleElemente(band).map((e) => e.getAttribute?.("title") ?? "").join()).not.toContain("Einnahme");
+  });
+
+  it.each([
+    ["stromverbrauch_nicht_berechnet", "Ohne Stromkosten"],
+    ["restwert_fehlt", "Ohne Wertverlust, aktueller Wert fehlt"],
+  ])("Hinweis %s zeigt „%s“ und fehlt sonst", async (code, satz) => {
+    const mit = await detail({ k: kennzahlen("f1", { hinweise: [{ code, bezug_id: null }] }) });
+    expect(text(mit.el)).toContain(satz);
+    aufraeumen();
+    const ohne = await detail();
+    expect(text(ohne.el)).not.toContain(satz);
+  });
+});
+
+describe("Diagramme", () => {
+  it("zeigt je Bereich ein Diagramm mit role=img und Zusammenfassung", async () => {
+    const { el } = await detail({ antworten: { tankungen: tankungenAntwort([tankungMit(1, 1), tankungMit(2, 20), tankungMit(3, 40)]) } });
+    const bildchen = suche(el, '[role="img"]');
+    expect(bildchen.length).toBeGreaterThanOrEqual(3);
+    for (const b of bildchen) expect((b.getAttribute("aria-label") ?? b.querySelector("title")?.textContent ?? "").length).toBeGreaterThan(3);
+  });
+
+  it("zu jedem Diagramm gibt es „Als Tabelle“", async () => {
+    const { el } = await detail();
+    const tabellen = suche(el, "summary, button").filter((b) => b.textContent.includes("Als Tabelle"));
+    expect(tabellen.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("die Tabelle der Kalenderjahre nennt die letzten fünf Jahre", async () => {
+    const { el } = await detail({ antworten: { kalenderjahre: { eintraege: jahreswerte(7) } } });
+    const t = text(el);
+    for (const j of [2022, 2023, 2024, 2025, 2026]) expect(t).toContain(String(j));
+    expect(t).not.toContain("2021");
+  });
+
+  it("unter zwei Punkten steht „Ab 2.000 km“ statt des Diagramms", async () => {
+    const { el } = await detail({ antworten: { verlauf: verlaufspunkte(1) } });
+    expect(text(el)).toContain("Ab 2.000 km");
+  });
+
+  it("mindest_km_verlauf des Fahrzeugs bestimmt den Wert im Satz", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, { mindest_km_verlauf: 3000 })], antworten: { verlauf: verlaufspunkte(1) } });
+    expect(text(el)).toContain("Ab 3.000 km");
+  });
+
+  it("ohne Tankungen steht ein kurzer Satz statt eines leeren Kraftstoffpreis-Diagramms", async () => {
+    const { el } = await detail();
+    expect(text(el)).toContain("Kraftstoffpreis");
+    expect(text(el)).toMatch(/Noch keine|Keine Daten|Zu wenige/);
+  });
+
+  it("Pfeiltasten zeigen das Kästchen mit Datum und Werten", async () => {
+    const { el } = await detail();
+    const d = suche(el, '[role="img"]').find((b) => b.getAttribute("tabindex") === "0") ?? suche(el, '[role="img"]')[0];
+    d.focus();
+    for (let i = 0; i < 2; i++) d.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, composed: true }));
+    await ruhe(4);
+    const kaestchen = suche(el, '[role="tooltip"]');
+    expect(kaestchen.length).toBeGreaterThan(0);
+    expect(kaestchen[0].textContent).toMatch(/\d{2}\.\d{2}\.\d{4}/);
+  });
+});
+
+describe("Fehler und Rechte der Bereiche", () => {
+  it.each([
+    ["verlauf", "Kosten je Kilometer"],
+    ["kalenderjahre", "Kosten je Kalenderjahr"],
+    ["restwerte", "Aktueller Wert"],
+  ])("ein Fehler bei %s betrifft nur den Bereich", async (befehl, bereich) => {
+    const { el } = await detail({ antworten: { [befehl]: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    const t = text(el);
+    expect(t).toContain(bereich);
+    expect(t).toContain("Was ein Kilometer kostet");
+    expect(t).toContain("Kilometerstand");
+    expect(suche(el, '[role="alert"], [role="status"]').length).toBeGreaterThan(0);
+  });
+
+  it("schlägt kennzahlen fehl, bleiben Kopf und Fahrzeugdaten", async () => {
+    const { el } = await detail({ antworten: { kennzahlen: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    expect(text(el)).toContain("Testwagen 1");
+    expect(text(el)).toContain("Fahrzeugdaten");
+  });
+});
+
+describe("Fahrzeugdaten", () => {
+  it("zeigt alle gelieferten Angaben, die FIN nur hier, leere entfallen", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, { fin: "TESTFIN0000000001", baujahr: null, kennzeichen: "" })] });
+    const t = text(el);
+    expect(t).toContain("Fahrzeugdaten");
+    expect(t).toContain("TESTFIN0000000001");
+    expect(t).toContain("Beispielwerk");
+    expect(t).toContain("Super E10");
+    expect(t).toContain("50");
+    expect(t).not.toMatch(/\bnull\b|undefined|NaN/);
+  });
+
+  it("Tankvolumen nur mit Tank, Akku nur mit Stecker", async () => {
+    const e = await detail({ fahrzeuge: [benziner(1, ELEKTRISCH)] });
+    expect(text(e.el)).not.toContain("Tankvolumen");
+    expect(text(e.el)).toContain("Akku");
+    aufraeumen();
+    const v = await detail();
+    expect(text(v.el)).toContain("Tankvolumen");
+    expect(text(v.el)).not.toContain("Akku");
+  });
+
+  it("Kauf: Kaufpreis und Aktueller Wert (geschätzt); Leasing: Rate statt Kaufpreis", async () => {
+    const kauf = await detail();
+    expect(text(kauf.el)).toContain("Kaufpreis");
+    expect(text(kauf.el)).toContain("Aktueller Wert (geschätzt)");
+    aufraeumen();
+    const leasing = await detail({ fahrzeuge: [benziner(1, {}, { art: "leasing_miete", rate_cent: 29900, kaufpreis_cent: null, versicherung_inklusive: 1 })] });
+    expect(text(leasing.el)).toContain("Rate");
+    expect(text(leasing.el)).not.toContain("Kaufpreis");
+    expect(text(leasing.el)).not.toContain("Aktueller Wert (geschätzt)");
+  });
+
+  it("nach dem Verkauf stehen Verkaufsdatum und Verkaufspreis", async () => {
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, {}, { ende: "2026-06-30", verkaufspreis_cent: 1650000 })],
+      k: kennzahlen("f1", { beendet: true }),
+    });
+    expect(text(el)).toContain("Verkaufspreis");
+    expect(text(el)).toMatch(/16\.500,00/);
+    expect(text(el)).toMatch(/30\.06\.2026/);
+  });
+
+  it("ohne Finanzdetails nur gelieferte Felder: kein Kaufpreis", async () => {
+    const b = benziner(1);
+    delete b.besitz.kaufpreis_cent;
+    const { el } = await detail({ rechte: RECHTE.erfassen, fahrzeuge: [b], k: ohneKosten("f1") });
+    expect(text(el)).not.toMatch(/Kaufpreis|€/);
+  });
+});
+
+describe("Formate der Fahrzeugdaten (ersetzen Beträge und Datum aus AP6)", () => {
+  const berlin = { config: { time_zone: "America/New_York" } };
+
+  it.each([
+    [0, /0,00\s?€/],
+    [-12345, /[-−]123,45\s?€/],
+    [123456789, /1\.234\.567,89\s?€/],
+    [5, /0,05\s?€/],
+  ])("Kaufpreis %s Cent", async (cent, muster) => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { kaufpreis_cent: cent })] });
+    expect(text(el)).toMatch(muster);
+  });
+
+  it("englisch: Zahlen und Währung", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { kaufpreis_cent: 123456789 })], hass: { language: "en", ...berlin } });
+    expect(text(el)).toMatch(/€\s?1,234,567\.89/);
+  });
+
+  it("ein reines Datum verschiebt sich nicht (Deutsch und Englisch)", async () => {
+    const de = await detail({ fahrzeuge: [benziner(1, {}, { beginn: "2026-03-01" })], hass: berlin });
+    expect(text(de.el)).toMatch(/\b0?1\.\s?(0?3\.|März)\s?2026/);
+    expect(text(de.el)).not.toMatch(/28\.\s?(0?2\.|Februar)/);
+    aufraeumen();
+    const en = await detail({ fahrzeuge: [benziner(1, {}, { beginn: "2026-03-01" })], hass: { language: "en", ...berlin } });
+    expect(text(en.el)).toMatch(/3\/1\/2026|Mar(ch)? 1, 2026/);
+    expect(text(en.el)).not.toMatch(/2\/28\/2026|Feb(ruary)? 28/);
+  });
+
+  it("ein fehlender Betrag erscheint nicht als Zahl", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { kaufpreis_cent: null })] });
+    expect(text(el)).not.toMatch(/\bnull\b|NaN|undefined/);
+  });
+});
+
+// ------------------------------------------------------------------ D4 Aktueller Wert
+describe("Aktueller Wert", () => {
+  const eintraege = (...e) => ({ restwerte: { eintraege: e } });
+
+  it("ohne Eintrag: Satz und Rechnung mit dem Kaufpreis", async () => {
+    const { el } = await detail();
+    expect(text(el)).toContain("Noch kein Wert eingetragen, gerechnet wird mit dem Kaufpreis");
+    expect(text(el)).toContain("Kaufpreis");
+    expect(text(el)).toContain("geschätzt");
+  });
+
+  it("mehrere Einträge: „Geschätzt aus 3 eingetragenen Werten, zuletzt am …“", async () => {
+    const { el } = await detail({
+      antworten: eintraege(
+        restwert(1, "2021-05-01", 2300000),
+        restwert(2, "2022-05-01", 2100000, "dat_schwacke"),
+        restwert(3, "2026-10-01", 1900000, "haendlerangebot"),
+      ),
+    });
+    const t = text(el);
+    expect(t).toContain("Geschätzt aus 3 eingetragenen Werten, zuletzt am 01.10.2026");
+    for (const q of ["Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot"]) expect(t).toContain(q);
+    expect(t).toMatch(/23\.000,00/);
+  });
+
+  it("ein Eintrag: „dem eingetragenen Wert“", async () => {
+    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(text(el)).toContain("Geschätzt aus dem eingetragenen Wert, zuletzt am 01.10.2026");
+  });
+
+  it("veralteter Eintrag: zusätzlicher Satz bei restwert_veraltet", async () => {
+    const k = kennzahlen("f1", { hinweise: [{ code: "restwert_veraltet", bezug_id: "r1" }] });
+    const { el } = await detail({ k, antworten: eintraege(restwert(1, "2025-06-01", 2000000)) });
+    expect(text(el)).toContain("Letzter Eintrag ist älter als zwölf Monate");
+    aufraeumen();
+    const frisch = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(text(frisch.el)).not.toContain("älter als zwölf Monate");
+  });
+
+  it("verkauft: Überschrift „Wertverlauf“, Verkaufspreis statt der Schätzung", async () => {
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, {}, { ende: "2026-06-30", verkaufspreis_cent: 1650000 })],
+      k: kennzahlen("f1", { beendet: true }),
+      antworten: eintraege(restwert(1, "2025-10-01", 2000000)),
+    });
+    const t = text(el);
+    expect(t).toContain("Wertverlauf");
+    expect(t).toContain("Verkauft am 30.06.2026");
+    expect(t).not.toContain("Aktueller Wert\n");
+    expect(t).not.toContain("Geschätzt aus");
+    expect(t).toMatch(/16\.500,00/);
+  });
+
+  it("die Liste nennt Datum, Quelle und Wert jedes Eintrags und den Kaufpreis", async () => {
+    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, "dat_schwacke")) });
+    const t = text(el);
+    expect(t).toContain("01.10.2026");
+    expect(t).toContain("DAT oder Schwacke");
+    expect(t).toMatch(/19\.000,00/);
+    expect(t).toContain("04.05.2020");
+    expect(t).toMatch(/25\.999,00/);
+  });
+
+  it("die Schätzung von heute kommt aus kosten.wertverlust.restwert_cent", async () => {
+    const { el } = await detail();
+    expect(text(el)).toMatch(/19\.000,00/);
+  });
+
+  it("Admins sehen „Wert eintragen“ und Bearbeiten, andere nicht", async () => {
+    const admin = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(knopf(admin.el, "Wert eintragen")).toBeTruthy();
+    expect(suche(admin.el, "[aria-label='Wert bearbeiten']").length).toBeGreaterThan(0);
+    aufraeumen();
+    const finanz = await detail({ rechte: RECHTE.finanz, antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(knopf(finanz.el, "Wert eintragen")).toBeUndefined();
+    expect(suche(finanz.el, "[aria-label='Wert bearbeiten']")).toEqual([]);
+  });
+
+  async function dialogOeffnen() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T10:00:00Z"));
+    const r = await detail();
+    knopf(r.el, "Wert eintragen").click();
+    await ruhe(6);
+    return r;
+  }
+
+  it("der Dialog hat Datum, Wert, Quelle und Kilometerstand, ohne die Quelle Verkauf", async () => {
+    const { el } = await dialogOeffnen();
+    for (const f of ["Datum", "Wert", "Quelle", "Kilometerstand"]) expect(feld(el, f)).toBeTruthy();
+    const quellen = [...feld(el, "Quelle").options].map((o) => o.textContent.trim());
+    expect(quellen).toEqual(["Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot"]);
+    expect(knopf(el, "Löschen")).toBeUndefined();
+  });
+
+  it("speichert mit restwert_speichern und lädt Kennzahlen und Diagramme neu", async () => {
+    const { el, aufrufe } = await dialogOeffnen();
+    const vorher = aufrufeVon(aufrufe, "kennzahlen").length;
+    setze(el, "Datum", "2026-12-01");
+    setze(el, "Wert", "18500,00");
+    setze(el, "Quelle", "dat_schwacke");
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+    const s = aufrufeVon(aufrufe, "restwert_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ fahrzeug_id: "f1", datum: "2026-12-01", wert_cent: 1850000 });
+    expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(vorher);
+    expect(aufrufeVon(aufrufe, "verlauf").length).toBeGreaterThan(1);
+  });
+
+  it.each([
+    ["vor der Übernahme", "2020-05-03", false],
+    ["am Tag der Übernahme", "2020-05-04", true],
+    ["heute", "2026-12-14", true],
+    ["morgen", "2026-12-15", false],
+  ])("Datum %s: %s ist erlaubt = %s", async (_n, datum, erlaubt) => {
+    const { el, aufrufe } = await dialogOeffnen();
+    setze(el, "Datum", datum);
+    setze(el, "Wert", "18500,00");
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "restwert_speichern")).toHaveLength(erlaubt ? 1 : 0);
+    if (!erlaubt) expect(suche(el, '[aria-invalid="true"]').length).toBeGreaterThan(0);
+  });
+
+  it("Bearbeiten zeigt „Löschen“, das mit restwert_loeschen nach Bestätigung löscht", async () => {
+    const { el, aufrufe } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    suche(el, "[aria-label='Wert bearbeiten']")[0].click();
+    await ruhe(6);
+    expect(feld(el, "Wert").value).toMatch(/19000/);
+    knopf(el, "Löschen").click();
+    await ruhe(4);
+    expect(aufrufeVon(aufrufe, "restwert_loeschen")).toEqual([]);
+    const bestaetigen = suche(el, "dialog[open] button").filter((b) => b.textContent.trim() === "Löschen").pop();
+    bestaetigen.click();
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "restwert_loeschen")[0]).toMatchObject({ id: "r1" });
+  });
+});
+
+// ------------------------------------------------------------------ Pflichtprüfung 10
+describe("Maskierung in der Detailansicht", () => {
+  it("Freitext, Stammdaten und Kategoriename erscheinen als Text, auch im Diagramm und im title", async () => {
+    const auswahl = { ...AUSWAHL, kategorien: [{ schluessel: "wartung", name: SCHAD, aktiv: true }] };
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, { name: SCHAD, notiz: SCHAD, fin: SCHAD, kennzeichen: SCHAD })],
+      antworten: { auswahllisten: auswahl, kalenderjahre: { eintraege: jahreswerte(5) } },
+    });
+    expect(text(el)).toContain(SCHAD);
+    expect(alleElemente(el).filter((e) => e.localName === "img" || e.localName === "script")).toEqual([]);
+    expect(window.__ausgefuehrt).toBeUndefined();
+    expect(bilder(el).length).toBeGreaterThan(0);
+  });
+});

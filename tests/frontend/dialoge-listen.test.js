@@ -167,7 +167,7 @@ describe("Kostenposten: Liste und Einzelansicht (C4)", () => {
 
   it.each([
     ["admin", RECHTE.admin, true, true],
-    ["nur Finanzdetails", RECHTE.finanzdetails, false, false],
+    ["nur Finanzdetails", RECHTE.finanz, false, false],
   ])("Bearbeiten und Löschen bei %s: %s/%s", async (_n, rechte, bearbeiten, loeschen) => {
     const { el } = await kosten({ zeilen: [zeile], rechte });
     await klick(el, "Inspektion");

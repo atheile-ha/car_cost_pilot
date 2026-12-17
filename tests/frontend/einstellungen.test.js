@@ -1,0 +1,383 @@
+// AP7b Teil E, Pflichtprüfung 14: Ansicht „Einstellungen“ (Adresse verwaltung). Alle Daten sind erfunden.
+// Ersetzt die Beschreibung „Verwaltung“ aus ansichten.test.js (Version, Papierkorb, Protokoll, Ladefehler).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RECHTE, VERSION, aufraeumen, aufrufeVon, alleElemente, aufschiebbar, ruhe, suche, text, wirfFehler } from "./hilfen.js";
+import { feld, knopf, setze } from "./hilfen-erfassung.js";
+import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
+
+beforeEach(() => vorbereiten());
+afterEach(() => {
+  vi.useRealTimers();
+  aufraeumen();
+});
+
+const SCHAD = "<img src=x onerror=window.__ausgefuehrt=1>";
+const KAT = ["versicherung", "behoerde", "wartung", "pflege", "leasing_miete", "dienstwagen", "sonstiges", "einnahme", "einnahme_energie"];
+
+const liste = (extra = {}) => ({
+  tags: ["Urlaub", "Arbeit"],
+  unterarten: { ...Object.fromEntries(KAT.map((k) => [k, []])), wartung: ["Inspektion", "Reifen"], ...extra.unterarten },
+  kraftstoffsorten: { benzin: ["Super E10", "Super E5"], diesel: ["Diesel"], lpg: [], cng: [] },
+  kategorien: KAT.map((schluessel, i) => ({ schluessel, name: `Kat ${i + 1}`, aktiv: true })),
+  ...extra.rest,
+});
+
+async function oeffnen({ auswahl = liste(), antworten = {}, rechte = RECHTE.admin } = {}) {
+  const r = await rahmen({
+    route: adr("verwaltung"),
+    rechte,
+    antworten: {
+      auswahllisten: auswahl,
+      auswahlliste_speichern: {},
+      auswahlwert_umbenennen: { geaendert: 3 },
+      einstellungen: { papierkorb_tage: 30, protokoll_monate: 24, sync: {} },
+      einstellungen_speichern: { papierkorb_tage: 30, protokoll_monate: 24, sync: {} },
+      ...antworten,
+    },
+  });
+  return r;
+}
+
+/** Zeile (Listenelement) zu einem sichtbaren Namen. */
+function zeile(el, name) {
+  const treffer = alleElemente(el).filter((e) => !e.children.length && e.textContent.trim() === name);
+  const feldMitWert = suche(el, "input").filter((i) => i.value === name);
+  const start = treffer[0] ?? feldMitWert[0];
+  return start?.closest("li, tr, [role=listitem], [role=row]") ?? undefined;
+}
+const inZeile = (z, name) => [...z.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim().startsWith(name));
+const sendungen = (aufrufe, name) => aufrufeVon(aufrufe, name);
+
+describe("Zugang", () => {
+  it("zeigt Titel Einstellungen, Version, und die Bereiche", async () => {
+    const { el } = await oeffnen();
+    const t = text(el);
+    for (const teil of ["Einstellungen", "Kategorien", "Unterarten", "Kraftstoffsorten", "Tags", "Aufbewahrung", "Papierkorb", "Protokoll", "Version", VERSION]) {
+      expect(t).toContain(teil);
+    }
+  });
+
+  it.each([
+    ["nur Erfassen", RECHTE.erfassen],
+    ["nur Finanzdetails", RECHTE.finanz],
+    ["beides", RECHTE.beides],
+    ["ohne Recht", RECHTE.ohne],
+  ])("%s: die Ansicht ist nicht erreichbar und es wird nichts geladen", async (_n, rechte) => {
+    const { el, aufrufe } = await oeffnen({ rechte });
+    expect(text(el)).not.toContain("Aufbewahrung");
+    expect(suche(el, "nav a").some((a) => a.textContent.includes("Einstellungen"))).toBe(false);
+    expect(sendungen(aufrufe, "einstellungen")).toEqual([]);
+  });
+
+  it("ein Fehler beim Laden der Einstellungen zeigt eine Meldung", async () => {
+    const { el } = await oeffnen({ antworten: { einstellungen: wirfFehler("nicht_bereit", "x") } });
+    expect(text(el)).toContain("Car Cost Pilot ist nicht geladen.");
+  });
+
+  it("zeigt die gespeicherten Aufbewahrungswerte", async () => {
+    const { el } = await oeffnen();
+    expect(feld(el, "Papierkorb").value).toBe("30");
+    expect(feld(el, "Protokoll").value).toBe("24");
+  });
+});
+
+describe("Kategorien", () => {
+  it("benennt eine Kategorie um und sendet die ganze Liste", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const z = zeile(el, "Kat 3");
+    expect(z).toBeTruthy();
+    const eingabe = [...z.querySelectorAll("input[type=text], input:not([type])")][0];
+    eingabe.value = "Technik";
+    eingabe.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    const s = sendungen(aufrufe, "auswahlliste_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0].liste).toBe("kategorien");
+    expect(s[0].werte).toHaveLength(9);
+    expect(s[0].werte.find((w) => w.schluessel === "wartung")).toMatchObject({ name: "Technik", aktiv: true });
+    expect(s[0].werte.filter((w) => w.name !== "Technik" && w.name !== null).length).toBe(8);
+  });
+
+  it("ein leerer Name setzt den Standardnamen (null)", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const eingabe = [...zeile(el, "Kat 3").querySelectorAll("input")][0];
+    eingabe.value = "";
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    const w = sendungen(aufrufe, "auswahlliste_speichern")[0].werte.find((x) => x.schluessel === "wartung");
+    expect(w.name).toBeNull();
+  });
+
+  it("blendet eine Kategorie aus und wieder ein", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const sw = [...zeile(el, "Kat 3").querySelectorAll("[role=switch], input[type=checkbox]")][0];
+    sw.click();
+    await ruhe(8);
+    const s = sendungen(aufrufe, "auswahlliste_speichern");
+    expect(s[0].werte.find((w) => w.schluessel === "wartung").aktiv).toBe(false);
+  });
+
+  it("die letzte aktive Kategorie lässt sich nicht ausblenden", async () => {
+    const auswahl = liste();
+    auswahl.kategorien.forEach((k) => (k.aktiv = k.schluessel === "wartung"));
+    const { el, aufrufe } = await oeffnen({ auswahl });
+    const sw = [...zeile(el, "Kat 3").querySelectorAll("[role=switch], input[type=checkbox]")][0];
+    expect(sw.disabled || sw.getAttribute("aria-disabled") === "true").toBe(true);
+    sw.click();
+    await ruhe(5);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+  });
+
+  it("verschiebt eine Kategorie nach oben und nach unten", async () => {
+    const { el, aufrufe } = await oeffnen();
+    inZeile(zeile(el, "Kat 3"), "Nach oben").click();
+    await ruhe(8);
+    const reihenfolge = sendungen(aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel);
+    expect(reihenfolge.slice(0, 3)).toEqual(["versicherung", "wartung", "behoerde"]);
+    aufraeumen();
+    const r2 = await oeffnen();
+    inZeile(zeile(r2.el, "Kat 3"), "Nach unten").click();
+    await ruhe(8);
+    expect(sendungen(r2.aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel).slice(2, 5)).toEqual(["pflege", "wartung", "leasing_miete"]);
+  });
+
+  it("das erste kann nicht nach oben, das letzte nicht nach unten", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const erste = inZeile(zeile(el, "Kat 1"), "Nach oben");
+    const letzte = inZeile(zeile(el, "Kat 9"), "Nach unten");
+    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
+    erste.click();
+    letzte.click();
+    await ruhe(4);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+  });
+
+  it("Umbenennen ändert vorhandene Einträge: Hinweis ist sichtbar", async () => {
+    const { el } = await oeffnen();
+    expect(text(el)).toContain("Umbenennen ändert auch vorhandene Einträge.");
+    expect(text(el)).toContain("Entfernen ändert vorhandene Einträge nicht.");
+  });
+});
+
+describe("Unterarten, Kraftstoffsorten und Tags", () => {
+  it("zeigt die Unterarten der gewählten Kategorie unter ihrem Namen", async () => {
+    const { el } = await oeffnen();
+    expect(text(el)).toContain("Unterarten von");
+    zeile(el, "Kat 3").querySelector("button, [role=radio], a")?.click?.();
+    await ruhe(4);
+    expect(text(el)).toMatch(/Inspektion/);
+  });
+
+  it("fügt einen Tag hinzu und sendet die ganze Liste", async () => {
+    const { el, aufrufe } = await oeffnen();
+    setze(el, "Neuer Tag", "Winter");
+    knopf(el, "Tag hinzufügen").click();
+    await ruhe(8);
+    const s = sendungen(aufrufe, "auswahlliste_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ liste: "tags", werte: ["Urlaub", "Arbeit", "Winter"] });
+  });
+
+  it.each([
+    ["leerer Name", ""],
+    ["nur Leerzeichen", "   "],
+    ["doppelter Name", "Urlaub"],
+    ["doppelt mit Randleerzeichen", " Urlaub "],
+  ])("%s wird abgelehnt und nicht gesendet", async (_n, wert) => {
+    const { el, aufrufe } = await oeffnen();
+    setze(el, "Neuer Tag", wert);
+    knopf(el, "Tag hinzufügen").click();
+    await ruhe(5);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    expect(suche(el, '[aria-invalid="true"], [role=alert]').length).toBeGreaterThan(0);
+  });
+
+  it("ein Name über 60 Zeichen wird abgelehnt", async () => {
+    const { el, aufrufe } = await oeffnen();
+    setze(el, "Neuer Tag", "x".repeat(61));
+    knopf(el, "Tag hinzufügen").click();
+    await ruhe(5);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+  });
+
+  it("benennt einen Tag mit auswahlwert_umbenennen um und nennt die Zahl der geänderten Einträge", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlwert_umbenennen: { geaendert: 7 } } });
+    const eingabe = [...zeile(el, "Arbeit").querySelectorAll("input")][0];
+    eingabe.value = "Büro";
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    const s = sendungen(aufrufe, "auswahlwert_umbenennen");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toEqual({ liste: "tags", alt: "Arbeit", neu: "Büro" });
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    expect(text(el)).toContain("7");
+  });
+
+  it("benennt eine Kraftstoffsorte mit der Kraftstoffart als Gruppe um", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const eingabe = [...zeile(el, "Diesel").querySelectorAll("input")][0];
+    eingabe.value = "Diesel B7";
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ liste: "kraftstoffsorten", gruppe: "diesel", alt: "Diesel", neu: "Diesel B7" });
+  });
+
+  it("benennt eine Unterart mit der Kategorie als Gruppe um", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const z = zeile(el, "Reifen");
+    expect(z).toBeTruthy();
+    const eingabe = [...z.querySelectorAll("input")][0];
+    eingabe.value = "Räder";
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ liste: "unterarten", gruppe: "wartung", alt: "Reifen", neu: "Räder" });
+  });
+
+  it("entfernt einen Tag und sendet die Liste ohne ihn", async () => {
+    const { el, aufrufe } = await oeffnen();
+    inZeile(zeile(el, "Urlaub"), "Entfernen").click();
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit"] });
+  });
+
+  it("entfernt die letzte Unterart; die gespeicherte leere Liste bleibt leer", async () => {
+    const auswahl = liste({ unterarten: { wartung: ["Inspektion"] } });
+    const { el, aufrufe } = await oeffnen({ auswahl });
+    inZeile(zeile(el, "Inspektion"), "Entfernen").click();
+    await ruhe(8);
+    const s = sendungen(aufrufe, "auswahlliste_speichern")[0];
+    expect(s.liste).toBe("unterarten");
+    expect(s.werte.wartung).toEqual([]);
+  });
+
+  it("verschiebt Tags mit Nach oben und Nach unten; Grenzen sind gesperrt", async () => {
+    const { el, aufrufe } = await oeffnen();
+    const erste = inZeile(zeile(el, "Urlaub"), "Nach oben");
+    const letzte = inZeile(zeile(el, "Arbeit"), "Nach unten");
+    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
+    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
+  });
+
+  it("während des Speicherns ist der Bereich gesperrt", async () => {
+    const spaet = aufschiebbar();
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: () => spaet.versprechen } });
+    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    await ruhe(4);
+    const knoepfe = [...zeile(el, "Urlaub").querySelectorAll("button, input")];
+    expect(knoepfe.every((b) => b.disabled || b.getAttribute("aria-disabled") === "true")).toBe(true);
+    inZeile(zeile(el, "Urlaub"), "Entfernen").click();
+    await ruhe(3);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toHaveLength(1);
+    spaet.aufloesen({});
+    await ruhe(8);
+  });
+
+  it("bei einem Fehler wird die Liste neu geladen und eine Meldung gezeigt", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: wirfFehler("ungueltige_daten", "Servertext xyz") } });
+    const vorher = sendungen(aufrufe, "auswahllisten").length;
+    inZeile(zeile(el, "Urlaub"), "Entfernen").click();
+    await ruhe(10);
+    expect(sendungen(aufrufe, "auswahllisten").length).toBeGreaterThan(vorher);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+    expect(zeile(el, "Urlaub")).toBeTruthy();
+  });
+
+  it("ein Fehler beim Umbenennen lädt die Liste neu", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlwert_umbenennen: wirfFehler("ungueltige_daten", "Servertext xyz") } });
+    const vorher = sendungen(aufrufe, "auswahllisten").length;
+    const eingabe = [...zeile(el, "Arbeit").querySelectorAll("input")][0];
+    eingabe.value = "Büro";
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(10);
+    expect(sendungen(aufrufe, "auswahllisten").length).toBeGreaterThan(vorher);
+  });
+});
+
+describe("Aufbewahrung", () => {
+  it("speichert beide Werte mit einstellungen_speichern", async () => {
+    const { el, aufrufe } = await oeffnen();
+    setze(el, "Papierkorb", "60");
+    setze(el, "Protokoll", "36");
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+    const s = sendungen(aufrufe, "einstellungen_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ papierkorb_tage: 60, protokoll_monate: 36 });
+  });
+
+  it.each([
+    ["Papierkorb", "0", false],
+    ["Papierkorb", "1", true],
+    ["Papierkorb", "3650", true],
+    ["Papierkorb", "3651", false],
+    ["Papierkorb", "abc", false],
+    ["Protokoll", "0", false],
+    ["Protokoll", "1", true],
+    ["Protokoll", "120", true],
+    ["Protokoll", "121", false],
+    ["Protokoll", "", false],
+  ])("%s = %s ist erlaubt: %s", async (name, wert, erlaubt) => {
+    const { el, aufrufe } = await oeffnen();
+    setze(el, name, wert);
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(6);
+    expect(sendungen(aufrufe, "einstellungen_speichern")).toHaveLength(erlaubt ? 1 : 0);
+    if (!erlaubt) expect(suche(el, '[aria-invalid="true"]').length).toBeGreaterThan(0);
+  });
+
+  it("der Hinweis zum endgültigen Löschen erscheint nur beim Verkürzen", async () => {
+    const { el } = await oeffnen();
+    expect(text(el)).not.toMatch(/nächsten täglichen Aufgabe/);
+    setze(el, "Papierkorb", "60");
+    await ruhe(3);
+    expect(text(el)).not.toMatch(/nächsten täglichen Aufgabe/);
+    setze(el, "Papierkorb", "10");
+    await ruhe(3);
+    expect(text(el)).toMatch(/nächsten täglichen Aufgabe.*endgültig gelöscht/s);
+    setze(el, "Papierkorb", "30");
+    setze(el, "Protokoll", "12");
+    await ruhe(3);
+    expect(text(el)).toMatch(/nächsten täglichen Aufgabe/);
+  });
+
+  it("ein Fehler beim Speichern zeigt eine Meldung und behält die Eingabe", async () => {
+    const { el } = await oeffnen({ antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    setze(el, "Papierkorb", "60");
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+    expect(feld(el, "Papierkorb").value).toBe("60");
+  });
+});
+
+describe("Maskierung und Sprache", () => {
+  it("Kategorienamen und Listenwerte erscheinen als Text", async () => {
+    const auswahl = liste();
+    auswahl.kategorien[2].name = SCHAD;
+    auswahl.tags = [SCHAD];
+    auswahl.unterarten.wartung = [SCHAD];
+    auswahl.kraftstoffsorten.benzin = [SCHAD];
+    const { el } = await oeffnen({ auswahl });
+    expect(suche(el, "input").some((i) => i.value === SCHAD)).toBe(true);
+    expect(alleElemente(el).filter((e) => ["img", "script"].includes(e.localName))).toEqual([]);
+    expect(window.__ausgefuehrt).toBeUndefined();
+  });
+
+  it("die Ansicht ist auch auf Englisch vollständig", async () => {
+    const { el } = await rahmen({
+      route: adr("verwaltung"),
+      antworten: { auswahllisten: liste(), einstellungen: { papierkorb_tage: 30, protokoll_monate: 24, sync: {} } },
+      hass: { language: "en" },
+    });
+    expect(text(el)).toContain("Settings");
+    expect(text(el)).not.toContain("Kategorien");
+  });
+});

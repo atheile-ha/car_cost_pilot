@@ -466,7 +466,9 @@ describe("Hinweise sperren das Speichern nie", () => {
     const niedrig = await textMit(el, { km: "1500" });
     const passend = await textMit(el, { km: "2500" });
     expect(niedrig).not.toBe(passend);
-    expect(await textMit(el, { km: "3000" })).toBe(passend);
+    expect(niedrig).not.toContain("km seit der letzten Tankung");
+    expect(passend).toContain("500 km seit der letzten Tankung");
+    expect(await textMit(el, { km: "2600" })).toContain("600 km seit der letzten Tankung");
   });
 
   it("Kilometerstand über dem der nächsten Tankung zeigt einen Hinweis (nach Zeitpunkt)", async () => {

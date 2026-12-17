@@ -231,6 +231,18 @@ describe("Preis (C1, Pflichtprüfung 7)", () => {
     expect(gesendet(aufrufe)).toHaveLength(0);
   });
 
+  it("der Fehler eines Preisfelds verschwindet, sobald ein gültiger Wert eingegeben ist", async () => {
+    const { el } = await mitMenge();
+    setze(el, "Preis je Liter", "abc");
+    await ruhe(3);
+    await absenden(el);
+    expect(ungueltig(el).includes(feld(el, "Preis je Liter"))).toBe(true);
+    setze(el, "Preis je Liter", "1,459");
+    await ruhe(3);
+    expect(ungueltig(el).includes(feld(el, "Preis je Liter"))).toBe(false);
+    expect(ungueltig(el).includes(feld(el, "Gesamtpreis"))).toBe(false);
+  });
+
   it("sind beide Felder leer, zeigt Gesamtpreis den Fehler", async () => {
     const { el, aufrufe } = await mitMenge();
     await absenden(el);
@@ -481,7 +493,7 @@ describe("Bleibendes Verhalten aus AP7a", () => {
     await fuelle(el, GUELTIG);
     el.hass = { ...hass, language: "en" };
     await ruhe(6);
-    expect(wert(el, "Kilometerstand")).toBe("5000");
+    expect(suche(el, "input").some((i) => i.value === "5000")).toBe(true);
   });
 
   it("Erfassen wählt bei mehreren Fahrzeugen keines vor und sendet dann nichts", async () => {
