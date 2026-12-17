@@ -1,0 +1,511 @@
+import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
+import { betrag, besitzdauer, datum, dezimal, zahl } from "../format.js";
+import { betragZuCent, kilometer } from "../eingabe.js";
+import { eingabefeld, festText, schluesselfeld } from "../formular.js";
+import { aktuellerWert, formular, karten } from "../stile.js";
+import { symbol } from "../symbole.js";
+import { band, bandAnteile, kategorieName } from "../bausteine/diagramm.js";
+import { umschaltgruppe } from "../bausteine/wahl.js";
+import "../bausteine/tankung-formular.js";
+import "../bausteine/kosten-formular.js";
+import { DialogeBasis } from "./dialoge-basis.js";
+
+const QUELLEN = ["schaetzung", "dat_schwacke", "haendlerangebot"];
+const LISTE = "/car_cost_pilot/fahrzeuge";
+
+const istElektro = (f) => f.kraftstoffart === "strom";
+const istKauf = (f) => f.besitz?.art === "kauf";
+
+/** Detailansicht eines Fahrzeugs: Kennzahlen, Diagramme, Aktueller Wert, Fahrzeugdaten. */
+export class FahrzeugDetail extends DialogeBasis {
+  static properties = {
+    ...DialogeBasis.properties,
+    unterpfad: { type: String },
+    _b: { state: true },
+    _mit: { state: true },
+    _w: { state: true },
+    _fe: { state: true },
+    _laeuft: { state: true },
+    _loeschFrage: { state: true },
+  };
+
+  static styles = [
+    DialogeBasis.styles,
+    karten,
+    formular,
+    aktuellerWert,
+    css`
+      .kopfzeile { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+      .kopfzeile h1 { flex: 1; margin: 0; font-size: 20px; }
+      .gross { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+      .gross small { font-size: 14px; font-weight: 400; color: var(--ccp-leise); }
+      .karte h2 { margin: 0 0 8px; font-size: 14px; }
+      .karte .leise, .karte .hinweis { margin: 4px 0; }
+      .bestaetigung { display: flex; gap: 8px; align-items: center; }
+    `,
+  ];
+
+  constructor() {
+    super();
+    this._b = {};
+    this._mit = true;
+    this._w = null;
+    this._fe = {};
+    this._loeschFrage = false;
+  }
+
+  updated(geaendert) {
+    if (geaendert.has("unterpfad") && geaendert.get("unterpfad") !== undefined) {
+      this._daten = null;
+      this._b = {};
+      this.lade();
+    }
+  }
+
+  async laden() {
+    const nr = this._nr;
+    const liste = await this.api.fahrzeuge(true);
+    const f = (liste.eintraege ?? liste).find((x) => x.id === this.unterpfad) ?? null;
+    if (!f) return { fahrzeug: null, k: null };
+    const r = this.rechte ?? {};
+    const bereich = (schluessel, aufruf) =>
+      aufruf().then(
+        (w) => (schluessel === "auswahl" || Array.isArray(w?.eintraege) ? { w } : { fehler: true }),
+        () => ({ fehler: true }),
+      ).then((e) => {
+        if (nr === this._nr) this._b = { ...this._b, [schluessel]: e };
+      });
+    if (r.finanzdetails) {
+      bereich("verlauf", () => this.api.verlauf(f.id));
+      bereich("kalenderjahre", () => this.api.kalenderjahre(f.id));
+      if (istKauf(f)) bereich("restwerte", () => this.api.restwerte(f.id));
+    }
+    if (!istElektro(f)) bereich("tankungen", () => this.api.tankungen(f.id));
+    if (r.erfassen || r.verwalten) bereich("auswahl", () => this.api.auswahllisten());
+    const k = await this.api.kennzahlen(f.id).catch(() => null);
+    return { fahrzeug: f, k };
+  }
+
+  neuLaden() {
+    return this.lade();
+  }
+
+  kopf() {
+    const t = this.t;
+    const f = this._daten?.fahrzeug;
+    const erfassen = f && this.rechte?.erfassen && !this.schmal;
+    return html`<div class="kopfzeile">
+      <a class="symbolknopf" href=${LISTE} aria-label=${t.zurueck} title=${t.zurueck}>${symbol("zurueck")}</a>
+      ${f ? html`<h1>${f.name}</h1>` : html`<h1></h1>`}
+      ${erfassen
+        ? html`<button type="button" class="knopf" @click=${() => this.oeffne("kosten")}>${t.kosten}</button>
+            ${istElektro(f)
+              ? nothing
+              : html`<button type="button" class="knopf" @click=${() => this.oeffne("tankung")}>${t.dialog_tankung}</button>`}`
+        : nothing}
+    </div>`;
+  }
+
+  inhalt() {
+    const t = this.t;
+    const { fahrzeug: f, k } = this._daten;
+    if (!f) {
+      return html`<p class="leer">${t.nicht_gefunden} <a href=${LISTE}>${t.zu_den_fahrzeugen}</a></p>`;
+    }
+    const fin = this.rechte?.finanzdetails;
+    const kauf = istKauf(f);
+    return html`${this.meldungHtml()}
+      <div class="raster">
+        <section class="karte ganz">${this._kennzahlen(f, k)}</section>
+        ${k?.kosten ? html`<section class="karte ganz">${this._kmKosten(f, k)}</section>` : nothing}
+        ${fin ? html`<section class="karte">${this._kmVerlauf(f)}</section>` : nothing}
+        ${fin ? html`<section class="karte">${this._jahre()}</section>` : nothing}
+        ${istElektro(f) ? nothing : html`<section class="karte">${this._preis()}</section>`}
+        ${istElektro(f) ? nothing : html`<section class="karte">${this._verbrauch(f)}</section>`}
+        ${fin && kauf ? html`<section class="karte ganz">${this._wert(f, k)}</section>` : nothing}
+        <section class="karte ganz">${this._daten_block(f, k)}</section>
+      </div>
+      ${this.dialogHtml()}`;
+  }
+
+  // ---- Kennzahlen ----
+  _kz(name, wert, klein) {
+    return html`<div><dt>${name}</dt><dd>${wert}${klein ? html` <small>${klein}</small>` : nothing}</dd></div>`;
+  }
+
+  _kennzahlen(f, k) {
+    const t = this.t;
+    if (!k) return html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`;
+    const l = k.verbrauch?.real_l_100km;
+    const zeilen = [
+      this._kz(f.besitz?.ende ? t.besitzdauer : t.in_besitz, besitzdauer(k.zeit.besitzmonate, this.sprache)),
+      this._kz(t.kilometerstand, html`${zahl(k.km.km_aktuell, this.sprache)} <small>km</small>`),
+      this._kz(t.km_seit_uebernahme, html`${zahl(k.km.gefahren, this.sprache)} <small>km</small>`),
+      this._kz(t.fahrleistung, zahl(k.km.fahrleistung_jahr, this.sprache), t.je_jahr_einheit),
+    ];
+    if (!istElektro(f) && l != null) {
+      zeilen.push(this._kz(f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch, dezimal(l, 2, 2, this.sprache), "L/100 km"));
+    }
+    if (k.kosten) zeilen.push(this._kz(t.kosten, betrag(k.kosten.je_monat.gesamt, this.sprache), t.im_monat));
+    if (k.km.prognose_ende != null) zeilen.push(this._kz(t.prognose, zahl(k.km.prognose_ende, this.sprache), "km"));
+    if (f.besitz?.vereinbarte_laufleistung_km != null) {
+      zeilen.push(this._kz(t.km_vereinbart, zahl(f.besitz.vereinbarte_laufleistung_km, this.sprache), "km"));
+    }
+    return html`<dl class="kennzahlen">${zeilen}</dl>`;
+  }
+
+  // ---- Was ein Kilometer kostet ----
+  _kmKosten(f, k) {
+    const t = this.t;
+    const kauf = istKauf(f);
+    const mit = kauf ? this._mit : false;
+    const kosten = k.kosten;
+    const je = mit ? kosten.je_km.gesamt : kosten.je_km.gesamt_ohne_wertverlust;
+    const gefahren = k.km.gefahren;
+    const zeile = (name, farbe, cent) => html`<div>
+      <i class="punkt" style="background:var(${farbe})"></i><span>${name}</span>
+      <span>${gefahren > 0 ? html`${dezimal(cent / gefahren, 1, 1, this.sprache)} ${t.cent_km_kurz}` : nothing}</span>
+      <span>${betrag(cent, this.sprache)}</span>
+    </div>`;
+    const kat = Object.entries(kosten.kategorien).map(([n, v]) => zeile(kategorieName(t, n), `--ccp-d-${n}`, v.angerechnet_cent));
+    const wv = kauf && mit ? zeile(t.kat_wertverlust, "--ccp-d-wertverlust", kosten.wertverlust?.wertverlust_cent ?? 0) : nothing;
+    const anteile = bandAnteile(kosten, t).filter((a) => mit || a.farbe !== "--ccp-d-wertverlust");
+    const hinweise = (k.hinweise ?? []).map((h) => ({ stromverbrauch_nicht_berechnet: t.ohne_stromkosten, restwert_fehlt: t.ohne_wertverlust_fehlt })[h.code]).filter(Boolean);
+    return html`<h2 class="abschnitt">${t.was_km_kostet}</h2>
+      ${kauf
+        ? umschaltgruppe({
+            eintraege: [{ wert: "mit", text: t.mit_wertverlust }, { wert: "ohne", text: t.ohne_wertverlust }],
+            gewaehlt: mit ? "mit" : "ohne",
+            bei: (w) => (this._mit = w === "mit"),
+            beschriftung: t.was_km_kostet,
+          })
+        : nothing}
+      <p class="gross">${je == null ? t.keine_kosten_je_km : html`${dezimal(je, 1, 1, this.sprache)} <small>${t.cent_je_km}</small>`}</p>
+      ${band(anteile, t.zusammensetzung)}
+      <div class="anteile">${kat}${wv}</div>
+      ${hinweise.map((h) => html`<p class="hinweis">${h}</p>`)}`;
+  }
+
+  // ---- Diagramme ----
+  _bereich(titel, schluessel, inhalt) {
+    const t = this.t;
+    const e = this._b[schluessel];
+    return html`<h2 class="abschnitt">${titel}</h2>
+      ${e === undefined
+        ? html`<p class="leise">${t.laedt}</p>`
+        : e.fehler
+          ? html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`
+          : inhalt(e.w)}`;
+  }
+
+  _kmVerlauf(f) {
+    const t = this.t;
+    const kauf = istKauf(f);
+    return this._bereich(t.kosten_je_km, "verlauf", (w) => {
+      const pk = w.eintraege
+        .filter((p) => p.je_km != null && (!kauf || p.je_km_ohne_wertverlust != null))
+        .map((p) => ({ text: datum(p.datum, this.sprache), werte: kauf ? [p.je_km, p.je_km_ohne_wertverlust] : [p.je_km] }));
+      if (pk.length < 2) return html`<p class="leer">${t.ab_km.replace("{km}", zahl(f.mindest_km_verlauf ?? 2000, this.sprache))}</p>`;
+      const reihen = kauf
+        ? [{ name: t.mit_wertverlust, farbe: "--ccp-akzent" }, { name: t.ohne_wertverlust, farbe: "--ccp-leise" }]
+        : [{ name: t.kosten_je_km, farbe: "--ccp-akzent" }];
+      return html`<ccp-diagramm
+        .sprache=${this.sprache}
+        ?schmal=${this.schmal}
+        .konfig=${{ art: "linien", titel: t.kosten_je_km, kopf: t.daten_x_achse, einheit: t.cent_km_kurz, stellen: 1, punkte: pk, reihen }}
+      ></ccp-diagramm>`;
+    });
+  }
+
+  _jahre() {
+    const t = this.t;
+    return this._bereich(t.kosten_je_jahr, "kalenderjahre", (w) => {
+      const jahre = [...w.eintraege].sort((a, b) => a.jahr - b.jahr).slice(-5);
+      const namen = [...new Set(jahre.flatMap((j) => Object.keys(j.kategorien)))].filter((n) => n !== "einnahme");
+      const wert = (j, n) => (n === "wertverlust" ? j.wertverlust_cent : j.kategorien[n]?.angerechnet_cent) ?? 0;
+      const alle = [...namen, "wertverlust"].filter((n) => jahre.some((j) => wert(j, n) > 0));
+      if (!alle.length) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+      return html`<ccp-diagramm
+        .sprache=${this.sprache}
+        ?schmal=${this.schmal}
+        .konfig=${{
+          art: "saeulen",
+          titel: t.kosten_je_jahr,
+          kopf: t.einheit.jahr[0],
+          einheit: "€",
+          stellen: 0,
+          punkte: jahre.map((j) => ({ text: String(j.jahr), werte: alle.map((n) => wert(j, n) / 100) })),
+          reihen: alle.map((n) => ({ name: n === "wertverlust" ? t.kat_wertverlust : kategorieName(t, n), farbe: `--ccp-d-${n}` })),
+        }}
+      ></ccp-diagramm>`;
+    });
+  }
+
+  _sortiert(w) {
+    return [...(w?.eintraege ?? [])].sort((a, b) => String(a.zeitpunkt).localeCompare(String(b.zeitpunkt)));
+  }
+
+  _linie(titel, punkte, einheit, stellen) {
+    const t = this.t;
+    if (punkte.length < 2) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+    return html`<ccp-diagramm
+      .sprache=${this.sprache}
+      ?schmal=${this.schmal}
+      .konfig=${{
+        art: "linien",
+        titel,
+        kopf: t.daten_x_achse,
+        einheit,
+        stellen,
+        punkte: punkte.map((p) => ({ text: datum(p.tag, this.sprache), werte: [p.wert] })),
+        reihen: [{ name: titel, farbe: "--ccp-akzent" }],
+      }}
+    ></ccp-diagramm>`;
+  }
+
+  _preis() {
+    const t = this.t;
+    return this._bereich(t.kraftstoffpreis, "tankungen", (w) => {
+      const p = this._sortiert(w)
+        .filter((x) => x.menge_ml > 0 && x.betrag_cent != null)
+        .map((x) => ({ tag: String(x.zeitpunkt).slice(0, 10), wert: (x.betrag_cent * 10) / x.menge_ml / 100 }));
+      return this._linie(t.kraftstoffpreis, p, "€/L", 3);
+    });
+  }
+
+  _verbrauch(f) {
+    const t = this.t;
+    const titel = f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch;
+    return this._bereich(titel, "tankungen", (w) => {
+      const punkte = [];
+      let vorKm = null;
+      let ml = 0;
+      for (const x of this._sortiert(w)) {
+        ml += x.menge_ml ?? 0;
+        if (!x.voll) continue;
+        if (vorKm !== null && typeof x.km === "number" && x.km > vorKm) {
+          punkte.push({ tag: String(x.zeitpunkt).slice(0, 10), wert: ((ml / 1000) / (x.km - vorKm)) * 100 });
+        }
+        vorKm = typeof x.km === "number" ? x.km : null;
+        ml = 0;
+      }
+      return this._linie(titel, punkte, "L/100 km", 1);
+    });
+  }
+
+  // ---- Aktueller Wert ----
+  _wert(f, k) {
+    const t = this.t;
+    const verkauft = Boolean(f.besitz?.ende);
+    const e = this._b.restwerte;
+    const eintraege = e?.w ? [...(e.w.eintraege ?? [])].sort((a, b) => b.datum.localeCompare(a.datum)) : [];
+    const verwalten = this.rechte?.verwalten;
+    const veraltet = (k?.hinweise ?? []).some((h) => h.code === "restwert_veraltet");
+    let kopfteil = nothing;
+    if (verkauft) {
+      kopfteil = html`<p class="gross">${f.besitz.verkaufspreis_cent != null ? betrag(f.besitz.verkaufspreis_cent, this.sprache) : nothing}</p>
+        <p class="leise">${t.verkauft_am} ${datum(f.besitz.ende, this.sprache)}</p>`;
+    } else if (k?.kosten) {
+      const n = eintraege.length;
+      const sub = n === 0 ? t.kein_wert : (n === 1 ? t.geschaetzt_aus_1 : t.geschaetzt_aus_n.replace("{n}", n)).replace("{datum}", datum(eintraege[0].datum, this.sprache));
+      kopfteil = html`<p class="gross">${betrag(k.kosten.wertverlust.restwert_cent, this.sprache)} <small>${t.geschaetzt}</small></p>
+        <p class="leise">${sub}</p>
+        ${n === 0 ? html`<p class="leise">${t.kaufpreis}</p>` : nothing}
+        ${veraltet ? html`<p class="hinweis">${t.wert_veraltet}</p>` : nothing}`;
+    }
+    return html`<h2 class="abschnitt">${verkauft ? t.wertverlauf : t.aktueller_wert}</h2>
+      ${kopfteil}
+      ${e === undefined
+        ? html`<p class="leise">${t.laedt}</p>`
+        : e.fehler
+          ? html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`
+          : html`<div class="wertverlauf">
+              <div>
+                ${eintraege.map(
+                  (x) => html`<div class="zeile">
+                    <span>${datum(x.datum, this.sprache)}</span>
+                    <span>${t.quelle_art[x.quelle_art] ?? ""}</span>
+                    <span class="r">${betrag(x.wert_cent, this.sprache)}</span>
+                    ${verwalten
+                      ? html`<button type="button" class="symbolknopf" aria-label=${t.wert_bearbeiten} title=${t.wert_bearbeiten} @click=${() => this._wertOeffnen(x)}>${symbol("stift")}</button>`
+                      : html`<span></span>`}
+                  </div>`,
+                )}
+                ${f.besitz?.kaufpreis_cent != null
+                  ? html`<div class="zeile">
+                      <span>${datum(f.besitz.beginn, this.sprache)}</span>
+                      <span>${t.kaufpreis}</span>
+                      <span class="r">${betrag(f.besitz.kaufpreis_cent, this.sprache)}</span>
+                      <span></span>
+                    </div>`
+                  : nothing}
+              </div>
+            </div>`}
+      ${verwalten ? html`<p><button type="button" class="knopf" @click=${() => this._wertOeffnen(null)}>${t.wert_eintragen}</button></p>` : nothing}`;
+  }
+
+  // ---- Fahrzeugdaten ----
+  _daten_block(f, k) {
+    const t = this.t;
+    const b = f.besitz ?? {};
+    const fin = this.rechte?.finanzdetails;
+    const z = [];
+    const add = (name, wert) => {
+      if (wert != null && wert !== "") z.push(html`<div><dt>${name}</dt><dd>${wert}</dd></div>`);
+    };
+    add(t.fin, f.fin);
+    add(t.hersteller, f.hersteller);
+    add(t.modell, f.modell);
+    add(t.antrieb_name, t.antrieb?.[f.antrieb]);
+    add(t.kraftstoffsorte_standard, f.kraftstoffsorte_standard);
+    add(t.kennzeichen, f.kennzeichen);
+    add(t.baujahr, f.baujahr);
+    add(t.besitz_seit, b.beginn ? datum(b.beginn, this.sprache) : null);
+    if (!istElektro(f) && f.tankvolumen_ml != null) add(t.tankvolumen, `${zahl(f.tankvolumen_ml / 1000, this.sprache)} L`);
+    if (f.akku_netto_wh != null) add(t.akku, `${zahl(f.akku_netto_wh / 1000, this.sprache)} kWh`);
+    if (fin) {
+      if (b.kaufpreis_cent != null) add(t.kaufpreis, betrag(b.kaufpreis_cent, this.sprache));
+      if (b.rate_cent != null) add(t.rate, betrag(b.rate_cent, this.sprache));
+      if (istKauf(f) && k?.kosten && !b.ende) add(t.aktueller_wert_geschaetzt, betrag(k.kosten.wertverlust.restwert_cent, this.sprache));
+      if (b.ende) {
+        if (b.verkaufspreis_cent != null) add(t.verkaufspreis, betrag(b.verkaufspreis_cent, this.sprache));
+        add(t.verkauft_am, datum(b.ende, this.sprache));
+      }
+    }
+    return html`<h2 class="abschnitt">${t.fahrzeugdaten}</h2><dl class="steckbrief">${z}</dl>`;
+  }
+
+  // ---- Dialoge ----
+  dialogTitel(art) {
+    const t = this.t;
+    return { tankung: t.neue_tankung, kosten: t.neuer_kostenposten, restwert: t.wert_dialog }[art];
+  }
+
+  formular(art, eintrag) {
+    const f = this._daten.fahrzeug;
+    const auswahl = this._b.auswahl?.w;
+    if (art === "tankung") {
+      return html`<ccp-tankung-formular
+        data-formular
+        .api=${this.api}
+        .sprache=${this.sprache}
+        .fahrzeug=${f}
+        .auswahl=${auswahl}
+        .tankungen=${this._b.tankungen?.w?.eintraege ?? []}
+        .eintrag=${null}
+        .zeitzone=${this.zeitzone}
+        .rechte=${this.rechte}
+        .benutzer=${this.benutzer}
+        ?schmal=${this.schmal}
+        @ccp-gespeichert=${(ev) => this._formularGespeichert(ev)}
+        @ccp-neuladen=${(ev) => this._formularNeuLaden(ev)}
+        @ccp-geschlossen=${(ev) => this._formularZu(ev)}
+      ></ccp-tankung-formular>`;
+    }
+    if (art === "kosten") {
+      return html`<ccp-kosten-formular
+        data-formular
+        .api=${this.api}
+        .sprache=${this.sprache}
+        .fahrzeuge=${[f]}
+        .auswahl=${auswahl}
+        .eintrag=${null}
+        .zeitzone=${this.zeitzone}
+        .rechte=${this.rechte}
+        .benutzer=${this.benutzer}
+        ?schmal=${this.schmal}
+        @ccp-gespeichert=${(ev) => this._formularGespeichert(ev)}
+        @ccp-neuladen=${(ev) => this._formularNeuLaden(ev)}
+        @ccp-geschlossen=${(ev) => this._formularZu(ev)}
+      ></ccp-kosten-formular>`;
+    }
+    return this._wertFormular(eintrag);
+  }
+
+  _wertOeffnen(x) {
+    this._w = x
+      ? { datum: x.datum, wert: festText(x.wert_cent, 2, ","), quelle: x.quelle_art ?? "schaetzung", km: x.km != null ? String(x.km) : "" }
+      : { datum: "", wert: "", quelle: "schaetzung", km: "" };
+    this._fe = {};
+    this._loeschFrage = false;
+    this.oeffne("restwert", x);
+  }
+
+  _setze(feld, wert) {
+    this._w = { ...this._w, [feld]: wert };
+  }
+
+  _wertFormular(eintrag) {
+    const t = this.t;
+    const w = this._w;
+    const fe = this._fe;
+    return html`<form class="formular" novalidate @submit=${(ev) => this._wertSpeichern(ev, eintrag)}>
+      ${eingabefeld({ id: "w-datum", label: t.datum, art: "date", wert: w.datum, bei: (v) => this._setze("datum", v), pflicht: true, fehler: fe.datum })}
+      ${eingabefeld({ id: "w-wert", label: t.wert, modus: "decimal", wert: w.wert, bei: (v) => this._setze("wert", v), pflicht: true, einheit: "€", fehler: fe.wert })}
+      ${schluesselfeld({
+        id: "w-quelle",
+        label: t.quelle,
+        wert: w.quelle,
+        bei: (v) => this._setze("quelle", v),
+        optionen: QUELLEN.map((q) => ({ wert: q, text: t.quelle_art[q] })),
+        leer: false,
+      })}
+      ${eingabefeld({ id: "w-km", label: t.kilometerstand, modus: "numeric", wert: w.km, bei: (v) => this._setze("km", v), optional: true, einheit: "km", fehler: fe.km })}
+      ${eintrag && this._loeschFrage
+        ? html`<div class="bestaetigung">
+            <button type="button" class="knopf" @click=${() => (this._loeschFrage = false)}>${t.abbrechen}</button>
+            <button type="button" class="knopf gefahr" ?disabled=${this._laeuft} @click=${() => this._wertLoeschen(eintrag)}>${t.wert_loeschen}</button>
+          </div>`
+        : nothing}
+      <div class="aktionen">
+        ${eintrag && !this._loeschFrage
+          ? html`<button type="button" class="knopf" @click=${() => (this._loeschFrage = true)}>${t.wert_loeschen}</button>`
+          : nothing}
+        <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
+        <button type="submit" class="knopf haupt" ?disabled=${this._laeuft}>${t.speichern}</button>
+      </div>
+    </form>`;
+  }
+
+  async _wertSpeichern(ev, eintrag) {
+    ev.preventDefault();
+    const t = this.t;
+    const f = this._daten.fahrzeug;
+    const w = this._w;
+    const fe = {};
+    if (!w.datum || w.datum < f.besitz.beginn || w.datum > this.heute) fe.datum = t.datum_wert_fehler;
+    const cent = betragZuCent(w.wert);
+    if (cent === null) fe.wert = t.wert_fehler;
+    const km = w.km.trim() === "" ? undefined : kilometer(w.km);
+    if (km === null) fe.km = t.fehler_km;
+    this._fe = fe;
+    if (Object.keys(fe).length) return;
+    const werte = { fahrzeug_id: f.id, datum: w.datum, wert_cent: cent, quelle_art: w.quelle };
+    if (km !== undefined) werte.km = km;
+    this._laeuft = true;
+    try {
+      await this.api.restwertSpeichern(werte, eintrag?.id);
+      this.schliesse();
+      await this.neuLaden();
+    } catch (err) {
+      this._meldeFehler(err);
+    } finally {
+      this._laeuft = false;
+    }
+  }
+
+  async _wertLoeschen(eintrag) {
+    this._laeuft = true;
+    try {
+      await this.api.restwertLoeschen(eintrag.id);
+      this.schliesse();
+      await this.neuLaden();
+    } catch (err) {
+      this._meldeFehler(err);
+    } finally {
+      this._laeuft = false;
+    }
+  }
+}
+
+if (!customElements.get("ccp-fahrzeug-detail")) customElements.define("ccp-fahrzeug-detail", FahrzeugDetail);

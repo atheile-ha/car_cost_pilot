@@ -38,5 +38,13 @@ export function erzeugeApi(holeHass) {
     kostenpostenLoeschen: (eintragId) => befehl("kostenposten_loeschen", { eintrag_id: eintragId }),
     postenBestaetigen: (eintragId, felder = {}) =>
       befehl("posten_bestaetigen", { eintrag_id: eintragId, ...felder }),
+    vergleich: () => befehl("vergleich"),
+    kennzahlen: (fahrzeugId) => befehl("kennzahlen", { fahrzeug_id: fahrzeugId }),
+    verlauf: (fahrzeugId) => befehl("verlauf", { fahrzeug_id: fahrzeugId }),
+    kalenderjahre: (fahrzeugId) => befehl("kalenderjahre", { fahrzeug_id: fahrzeugId }),
+    restwerte: (fahrzeugId) => befehl("restwerte", { fahrzeug_id: fahrzeugId }),
+    restwertSpeichern: (werte, eintragId) =>
+      befehl("restwert_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
+    restwertLoeschen: (eintragId) => befehl("restwert_loeschen", { eintrag_id: eintragId }),
   };
 }
