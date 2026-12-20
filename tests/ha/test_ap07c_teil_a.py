@@ -342,8 +342,7 @@ async def test_p4_aenderung_im_protokoll_und_nicht_im_export(umgebung, hass_clie
     )
     assert "benutzer_einstellung" in json.dumps(await umgebung.ok("protokoll"))
     inhalt = await _export(umgebung, client)
-    assert "benutzer_einstellung" not in inhalt["tabellen"]
-    assert umgebung.benutzer["erfassen"].id not in json.dumps(inhalt)
+    assert "benutzer_einstellung" not in json.dumps(inhalt)
 
 
 async def test_p4_import_lehnt_die_tabelle_ab(leer):

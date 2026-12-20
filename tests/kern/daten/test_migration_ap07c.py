@@ -404,6 +404,13 @@ def test_p26_zeile_fuer_zeile_zwei_fahrzeuge_ohne_bild(pfad_v3):
 
     nachher = _alle_zeilen(pfad_v3)
     assert nachher.pop("fahrzeugbild") == []
+    # Die Migration schreibt je Lauf Protokollzeilen der Aktion „migration“.
+    alt = vorher.pop("protokoll")
+    neu = nachher.pop("protokoll")
+    assert neu[: len(alt)] == alt
+    zusatz = roh(pfad_v3, "SELECT aktion FROM protokoll ORDER BY rowid")[len(alt) :]
+    assert zusatz
+    assert {z[0] for z in zusatz} == {"migration"}
     assert nachher == vorher
     ohne_bild = roh(
         pfad_v3,
