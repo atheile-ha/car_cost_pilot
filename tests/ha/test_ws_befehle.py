@@ -435,7 +435,14 @@ async def test_auswahllisten_gespeichert_wird_ganz_und_unveraendert(umgebung):
 # ----------------------------------------------------------------- Einstellungen (D9)
 async def test_einstellungen_lesen_und_speichern(umgebung):
     vorher = await umgebung.ok("einstellungen")
-    assert set(vorher) == {"papierkorb_tage", "protokoll_monate", "sync"}
+    assert set(vorher) == {
+        "papierkorb_tage",
+        "protokoll_monate",
+        "sync",
+        "standard_land",
+        "standard_waehrung",
+    }
+    assert (vorher["standard_land"], vorher["standard_waehrung"]) == ("DE", "EUR")
     assert (vorher["papierkorb_tage"], vorher["protokoll_monate"]) == (30, 24)
     assert not vorher["sync"]
     ergebnis = await umgebung.ok("einstellungen_speichern", papierkorb_tage=10)

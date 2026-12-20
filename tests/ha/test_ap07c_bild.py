@@ -123,7 +123,7 @@ async def test_p26_beschaedigte_datei_wird_abgelehnt(umgebung, fall):
     teil, wert, grund = _faelle()[fall]
     nachricht = await _grund(umgebung, **{teil: wert})
     assert grund in nachricht, (grund, nachricht)
-    assert wert[:20] not in nachricht
+    assert not wert or wert[:20] not in nachricht
 
 
 @pytest.mark.parametrize("wert", ["%%%", "abc", "AAAA====", " " + b64(jpeg(160, 120)), PRAEFIX + "AAAA"])
@@ -214,7 +214,7 @@ async def test_p26_fahrzeug_im_papierkorb_not_found_und_endgueltig_loeschen(umge
         "papierkorb_endgueltig_loeschen", tabelle="fahrzeug", eintrag_id=leer, bestaetigt=True
     )
     zeilen = await umgebung.db(
-        lambda v: v.verbindung.execute(
+        lambda v: v.execute(
             "SELECT count(*) FROM fahrzeugbild WHERE fahrzeug_id = ?", (leer,)
         ).fetchone()[0]
     )

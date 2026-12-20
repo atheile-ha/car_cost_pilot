@@ -49,6 +49,7 @@ SOLL_VORGAENGE = {
     "kostenposten_lesen": "ERFASSEN_ODER_FINANZDETAILS",
     "kostenposten_schreiben": "ERFASSEN",
     "offene_posten_bestaetigen": "ERFASSEN_UND_FINANZDETAILS",
+    "eigene_einstellungen": "ERFASSEN_ODER_FINANZDETAILS",
     "kosten_lesen": "FINANZDETAILS",
     "haushalt_lesen": "FINANZDETAILS",
     "finanzstammdaten_lesen": "FINANZDETAILS",

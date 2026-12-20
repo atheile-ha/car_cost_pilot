@@ -264,6 +264,7 @@ def test_hinweis_codes_feste_liste():
         "anzeige_bezug_reset",
         "nachzahlung_nicht_berechnet",
         "stromverbrauch_nicht_berechnet",
+        "tankvolumen_fehlt",
     }
 
 

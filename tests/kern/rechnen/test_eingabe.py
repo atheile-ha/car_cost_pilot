@@ -193,6 +193,7 @@ def test_fahrzeug():
         kraftstoffart="benzin",
         anzeige_bezug="tankung",
         mindest_km_verlauf=1500,
+        tankvolumen_ml=50_000,
     )
 
 

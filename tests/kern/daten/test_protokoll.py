@@ -227,8 +227,10 @@ def test_aufbewahrung_standard_24_monate(db):
     _eintrag_am(db, datetime(2030, 5, 14, 12, 0, tzinfo=UTC), "zu_alt")
     _eintrag_am(db, datetime(2030, 5, 16, 12, 0, tzinfo=UTC), "bleibt")
     jetzt = datetime(2032, 5, 15, 12, 0, tzinfo=UTC)
-    # Die Migrationseinträge beider Schemaschritte vom 2030-03-01 sind ebenfalls zu alt.
-    assert rufe(db, protokoll.bereinigen, jetzt) == 3
+    # Die Migrationseinträge aller Schemaschritte vom 2030-03-01 sind ebenfalls zu alt.
+    migrationen = len(_alle(db)) - len(_fachlich(db))
+    assert migrationen >= 1
+    assert rufe(db, protokoll.bereinigen, jetzt) == 1 + migrationen
     assert _ids(db) == ["bleibt"]
     assert _alle(db) == _fachlich(db)
 
@@ -256,8 +258,10 @@ def test_aufbewahrung_mit_anderer_zeitzone(db):
     _eintrag_am(db, datetime(2030, 5, 15, 12, 30, tzinfo=MEZ), "zu_alt")
     _eintrag_am(db, datetime(2030, 5, 15, 12, 30, tzinfo=UTC), "bleibt")
     jetzt = datetime(2032, 5, 15, 13, 0, tzinfo=MEZ)
-    # Die Migrationseinträge beider Schemaschritte vom 2030-03-01 sind ebenfalls zu alt.
-    assert rufe(db, protokoll.bereinigen, jetzt) == 3
+    # Die Migrationseinträge aller Schemaschritte vom 2030-03-01 sind ebenfalls zu alt.
+    migrationen = len(_alle(db)) - len(_fachlich(db))
+    assert migrationen >= 1
+    assert rufe(db, protokoll.bereinigen, jetzt) == 1 + migrationen
     assert _ids(db) == ["bleibt"]
     assert _alle(db) == _fachlich(db)
 
