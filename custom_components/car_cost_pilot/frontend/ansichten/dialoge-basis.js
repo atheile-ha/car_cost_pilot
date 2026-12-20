@@ -205,11 +205,9 @@ export class DialogeBasis extends AnsichtBasis {
       ${loeschen
         ? html`<button type="button" class="knopf links" @click=${() => (this._frage = true)}>${t.loeschen}</button>`
         : nothing}
-      ${aendern
-        ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("aendern", eintrag)}>
-            ${this.aendernText(eintrag)}
-          </button>`
-        : nothing}
+      <button type="button" class="knopf haupt" @click=${() => this.oeffne("aendern", eintrag)}>
+        ${this.aendernText(eintrag)}
+      </button>
     </div>`;
   }
 

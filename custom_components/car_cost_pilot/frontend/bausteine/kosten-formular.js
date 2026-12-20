@@ -315,7 +315,7 @@ export class KostenFormular extends LitElement {
     const diff = {};
     for (const [k, v] of Object.entries(werte)) {
       if (k === "tags") {
-        if (JSON.stringify([...e.tags].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
+        if (JSON.stringify([...(e.tags ?? [])].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
       } else if (k === "positionen") {
         const alt = e.positionen ? e.positionen.map((p) => ({ bezeichnung: p.bezeichnung, betrag_cent: p.betrag_cent })) : null;
         if (!gleich(alt, v)) diff[k] = v;
@@ -624,7 +624,7 @@ export class KostenFormular extends LitElement {
         ${draussen("tags") ? nothing : tagsFeld()}
       </details>
       ${this._meldung
-        ? html`<p class="meldung" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
+        ? html`<p class="meldung" role="alert">${this._meldung.text}</p>`
         : nothing}
     </form>`;
   }
