@@ -31,6 +31,9 @@ export function erzeugeApi(holeHass) {
       }),
     tankungLoeschen: (eintragId) => befehl("tankung_loeschen", { eintrag_id: eintragId }),
     auswahllisten: () => befehl("auswahllisten"),
+    auswahllisteSpeichern: (liste, werte) => befehl("auswahlliste_speichern", { liste, werte }),
+    auswahlwertUmbenennen: (daten) => befehl("auswahlwert_umbenennen", daten),
+    einstellungenSpeichern: (werte) => befehl("einstellungen_speichern", werte),
     kostenposten: (fahrzeugId, status) =>
       befehl("kostenposten", status === undefined ? { fahrzeug_id: fahrzeugId } : { fahrzeug_id: fahrzeugId, status }),
     kostenpostenSpeichern: (werte, eintragId) =>
