@@ -1,0 +1,163 @@
+"""AP7b-K (Pflichtprüfungen 2 und 3): Betrieb auf migriertem Bestand, Fehlerprotokoll.
+
+Alle Werte sind erfunden.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+
+import pytest
+
+from custom_components.car_cost_pilot.kern.daten import zugriff
+from custom_components.car_cost_pilot.websocket import BEFEHLE as REGISTRIERUNG
+
+from ..kern.daten.test_migration_fuellstand import FAHRZEUG_A, altbestand_anlegen
+from .hilfen_ha import db_pfad, gesamter_logtext, roh, zeilen_der_integration
+from .hilfen_ws import Umgebung, umgebung_fixture  # noqa: F401
+
+SCHREIBEND = (
+    "_speichern",
+    "_loeschen",
+    "_umbenennen",
+    "_bestaetigen",
+    "_wiederherstellen",
+    "_ausfuehren",
+)
+LESEND = sorted(n for n in REGISTRIERUNG if not n.endswith(SCHREIBEND))
+EINGABE_GEHEIM = "EINGABE-AUFF-71"
+LOGGER_NAME = "custom_components.car_cost_pilot"
+
+
+def test_auswahl_der_lesenden_befehle():
+    assert {
+        "tankungen",
+        "kennzahlen",
+        "kalenderjahre",
+        "verlauf",
+        "vergleich",
+        "auswahllisten",
+    } <= set(LESEND)
+
+
+@pytest.fixture
+async def altbestand(hass, hass_ws_client):
+    await hass.async_add_executor_job(altbestand_anlegen, db_pfad(hass))
+    umgebung = await Umgebung(hass, hass_ws_client).aufbauen(daten=False)
+    umgebung.ids = {"a": FAHRZEUG_A}
+    yield umgebung
+    await umgebung.schliessen()
+
+
+@pytest.mark.parametrize("befehl", LESEND)
+async def test_lesender_befehl_auf_migriertem_bestand(altbestand, befehl):
+    assert await roh(altbestand.hass, "PRAGMA user_version") == [(2,)]
+    eingabe = await altbestand.eingabe(befehl, "admin")
+    if befehl == "vergleich":
+        eingabe = {"fahrzeug_ids": [FAHRZEUG_A]}
+    await altbestand.ok(befehl, **eingabe)
+
+
+# ------------------------------------------------------------ Fehlerprotokoll
+def _werfen(ausnahme: Exception):
+    def funktion(*args, **kwargs):
+        raise ausnahme
+
+    return funktion
+
+
+async def _ausloesen(umgebung, monkeypatch, caplog, ausnahme) -> list:
+    await umgebung.client("admin")
+    monkeypatch.setattr(zugriff, "auflisten", _werfen(ausnahme))
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    caplog.clear()
+    await umgebung.erwarte("unknown_error", "fahrzeuge")
+    return zeilen_der_integration(caplog)
+
+
+def _fehlerzeilen(saetze) -> list[str]:
+    for satz in saetze:
+        if satz.levelno >= logging.INFO:
+            assert satz.exc_info is None
+    return [s.getMessage() for s in saetze if s.levelno >= logging.ERROR]
+
+
+def _einzelheiten_auf_debug(saetze, ausnahme) -> None:
+    passend = [
+        s
+        for s in saetze
+        if s.levelno == logging.DEBUG
+        and s.getMessage() == "Befehl fahrzeuge: Einzelheiten"
+    ]
+    assert len(passend) == 1
+    assert passend[0].exc_info[1] is ausnahme
+
+
+@pytest.mark.parametrize(
+    "ausnahme",
+    [
+        sqlite3.OperationalError("no such column: x"),
+        sqlite3.IntegrityError("CHECK constraint failed: probe"),
+        sqlite3.DatabaseError("database disk image is malformed"),
+    ],
+    ids=lambda a: type(a).__name__,
+)
+async def test_fehler_von_sqlite_mit_meldung(
+    umgebung, monkeypatch, caplog, ausnahme
+):
+    saetze = await _ausloesen(umgebung, monkeypatch, caplog, ausnahme)
+    erwartet = (
+        f"Befehl fahrzeuge fehlgeschlagen ({type(ausnahme).__name__}: {ausnahme})"
+    )
+    assert _fehlerzeilen(saetze) == [erwartet]
+    _einzelheiten_auf_debug(saetze, ausnahme)
+
+
+async def test_meldung_von_sqlite_auf_200_zeichen_gekuerzt(
+    umgebung, monkeypatch, caplog
+):
+    ausnahme = sqlite3.OperationalError("a" * 200 + "b" * 100)
+    saetze = await _ausloesen(umgebung, monkeypatch, caplog, ausnahme)
+    assert _fehlerzeilen(saetze) == [
+        f"Befehl fahrzeuge fehlgeschlagen (OperationalError: {'a' * 200})"
+    ]
+
+
+async def test_andere_ausnahme_nur_mit_typ(umgebung, monkeypatch, caplog):
+    ausnahme = RuntimeError(EINGABE_GEHEIM)
+    saetze = await _ausloesen(umgebung, monkeypatch, caplog, ausnahme)
+    assert _fehlerzeilen(saetze) == ["Befehl fahrzeuge fehlgeschlagen (RuntimeError)"]
+    _einzelheiten_auf_debug(saetze, ausnahme)
+
+
+async def test_fehlende_tabelle_ohne_pfad_und_eingaben(umgebung, caplog):
+    """Echter Fehler von SQLite: Ursache im Log, Antwort ohne Ursache."""
+    await umgebung.client("admin")
+    await roh(umgebung.hass, "DROP TABLE tankung")
+    werte = {
+        "fahrzeug_id": umgebung.ids["a"],
+        "zeitpunkt": "2025-07-01T12:00:00+02:00",
+        "km": 12_500,
+        "menge_ml": 40_000,
+        "betrag_cent": 7_000,
+        "kommentar": EINGABE_GEHEIM,
+    }
+    caplog.clear()
+    fehler = await umgebung.erwarte("unknown_error", "tankung_speichern", werte=werte)
+    assert "tankung" not in fehler["message"]
+    meldungen = [
+        s.getMessage()
+        for s in zeilen_der_integration(caplog)
+        if s.levelno >= logging.INFO
+    ]
+    assert any("tankung_speichern" in m and "no such table" in m for m in meldungen)
+    text = "\n".join(meldungen)
+    for verboten in (
+        EINGABE_GEHEIM,
+        umgebung.ids["a"],
+        umgebung.benutzer["admin"].id,
+        "SELECT ",
+    ):
+        assert verboten not in text
+    assert umgebung.hass.config.config_dir not in gesamter_logtext(caplog)

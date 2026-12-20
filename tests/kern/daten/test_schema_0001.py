@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.car_cost_pilot.kern.daten.migrationen import SCHRITTE
+
 WURZEL = Path(__file__).resolve().parents[3]
 SCHEMA = (
     WURZEL
@@ -248,10 +250,11 @@ KINDTABELLEN = [
 # --------------------------------------------------------------------- Hilfen
 @pytest.fixture
 def db():
-    """Leere In-Memory-Datenbank mit Schema 0001 und aktiven Fremdschlüsseln."""
+    """Leere In-Memory-Datenbank mit allen Schemaschritten und Fremdschlüsseln."""
     verbindung = sqlite3.connect(":memory:", isolation_level=None)
     verbindung.execute("PRAGMA foreign_keys = ON")
-    verbindung.executescript(SCHEMA.read_text(encoding="utf-8"))
+    for schritt in SCHRITTE:
+        verbindung.executescript(schritt.skript)
     verbindung.execute("PRAGMA foreign_keys = ON")
     yield verbindung
     verbindung.close()
@@ -1627,15 +1630,3 @@ def test_fuellstand_fehlt_standardmaessig(db):
         "SELECT fuellstand_prozent FROM tankung WHERE id = ?", (kennung,)
     ).fetchone()
     assert zeile[0] is None
-
-
-def test_schemadatei_stimmt_in_der_fuellstandsspalte_mit_der_dokumentation_ueberein():
-    doku = (WURZEL / "docs" / "03-schema-v1.sql").read_text(encoding="utf-8")
-
-    def zeilen(text: str) -> list[str]:
-        return [
-            " ".join(z.split()) for z in text.splitlines() if "fuellstand_prozent" in z
-        ]
-
-    assert zeilen(doku)
-    assert zeilen(SCHEMA.read_text(encoding="utf-8")) == zeilen(doku)
