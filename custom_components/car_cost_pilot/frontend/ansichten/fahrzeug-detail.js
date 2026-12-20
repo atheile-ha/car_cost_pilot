@@ -101,7 +101,7 @@ export class FahrzeugDetail extends DialogeBasis {
         ? html`<button type="button" class="knopf" @click=${() => this.oeffne("kosten")}>${t.kosten}</button>
             ${istElektro(f)
               ? nothing
-              : html`<button type="button" class="knopf" @click=${() => this.oeffne("tankung")}>${t.dialog_tankung}</button>`}`
+              : html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("tankung")}>${t.dialog_tankung}</button>`}`
         : nothing}
     </div>`;
   }

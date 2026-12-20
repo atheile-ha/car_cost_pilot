@@ -130,7 +130,7 @@ export class Tankungen extends DialogeBasis {
       menge: `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
       je_liter: z ? `${dezimal(Number(z.cent_je_liter) / 100, 2, 2, s)} €/L` : "",
       betrag: e.betrag_cent === null ? "" : betrag(e.betrag_cent, s),
-      verbrauch: z ? `${dezimal(z.l_100km, 2, 2, s)} L/100 km` : "",
+      verbrauch: z && z.l_100km !== null ? `${dezimal(z.l_100km, 2, 2, s)} L/100 km` : "",
       anzeige: e.anzeige_verbrauch === null || e.anzeige_verbrauch === undefined ? "" : dezimal(e.anzeige_verbrauch, 1, 2, s),
       abweichung: z && z.abweichung !== null && z.abweichung !== undefined ? dezimal(z.abweichung, 2, 2, s) : "",
       teil: Number(e.voll) === 0 ? t.teilbetankung : "",
@@ -148,7 +148,8 @@ export class Tankungen extends DialogeBasis {
 
   /** Marken: Teilbetankung, Tags, Fremdwährung. */
   _marken(e, w) {
-    const liste = [w.teil, ...(e.tags ?? []), w.waehrung].filter(Boolean);
+    const teil = w.teil && w.fuellstand ? `${w.teil}, ${w.fuellstand}` : w.teil;
+    const liste = [teil, ...(e.tags ?? []), w.waehrung].filter(Boolean);
     return liste.map((m) => html`<span class="marke">${m}</span>`);
   }
 
@@ -257,8 +258,8 @@ export class Tankungen extends DialogeBasis {
               <td class="r">${w.menge}</td>
               <td class="r">${w.je_liter}</td>
               <td class="r"><b>${w.betrag}</b></td>
-              <td class="r">${w.verbrauch}</td>
-              <td class="r breit">${w.anzeige}${w.abweichung ? html`<small>${w.abweichung}</small>` : nothing}</td>
+              <td class="r">${w.verbrauch || "–"}</td>
+              <td class="r breit">${w.anzeige || "–"}${w.abweichung ? html`<small>${w.abweichung}</small>` : nothing}</td>
               <td>${w.sorte} ${this._marken(e, w)}</td>
               <td class="aktionen">
                 ${this.darfAendern(e)

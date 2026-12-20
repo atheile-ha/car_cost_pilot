@@ -95,7 +95,7 @@ export class Fahrzeuge extends AnsichtBasis {
   _karte(f, k) {
     const t = this.t;
     const zst = zustand(f.besitz, this.heute);
-    const technik = [f.hersteller, f.modell, t.antrieb[f.antrieb]].filter(Boolean).join(" · ");
+    const technik = [[f.hersteller, f.modell].filter(Boolean).join(" "), t.antrieb[f.antrieb]].filter(Boolean).join(", ");
     return html`<a class="karte" href=${`/car_cost_pilot/fahrzeuge/${f.id}`}>
       <div class="titelzeile">
         <b>${f.name}</b>
