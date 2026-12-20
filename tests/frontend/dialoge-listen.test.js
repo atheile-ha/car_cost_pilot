@@ -211,6 +211,18 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
     expect(hatTaste(el, "Tankung speichern")).toBe(true);
   });
 
+  it("das Formular im Dialog zeigt die Hinweise: Kilometer seit der letzten Tankung und Berechnet aus", async () => {
+    const { el } = await energie({ antworten: { tankungen: { eintraege: [tankung(1, { km: 1000 })] } } });
+    await klick(el, "Neue Tankung");
+    expect(dialoge(el)).toHaveLength(1);
+    setze(el, "Kilometerstand", "1234");
+    setze(el, "Menge", "42,10");
+    setze(el, "Preis je Liter", "1,459");
+    await ruhe(4);
+    expect(text(el)).toContain("234 km seit der letzten Tankung");
+    expect(text(el)).toContain("Berechnet aus");
+  });
+
   it("Details öffnet den Dialog Tankung mit allen Werten", async () => {
     const { el } = await energie({ zeilen: [zeile] });
     await klick(el, "Details");

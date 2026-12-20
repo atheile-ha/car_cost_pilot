@@ -151,6 +151,26 @@ describe("Liste", () => {
     for (const teil of ["Teilbetankung", "Tag-Y", "CZK"]) expect(t, teil).toContain(teil);
   });
 
+  it("Tabelle: Bordcomputer mit Abweichung in eigener Spalte, Füllstand an der Marke, Strich bei fehlenden Werten", async () => {
+    const teil = tankung(3, { id: "t3", voll: 0, fuellstand_prozent: 60, anzeige_verbrauch: "7.5" });
+    const leer = tankung(2, { id: "t2", voll: 1, fuellstand_prozent: null, anzeige_verbrauch: null });
+    const zeilen = [ruecklauf({ tankung_id: "t3", nummer: 3, gefahren: 411, l_100km: "7.20", abweichung: "0.15" }), ruecklauf({ tankung_id: "t2", nummer: 2, gefahren: 300, l_100km: null, abweichung: null })];
+    const { el } = await liste([teil, leer], { zeilen });
+    const kopf = suche(el, "th").map((h) => h.textContent.replace(/\s+/g, " ").trim().toLowerCase());
+    const spalte = (name) => kopf.findIndex((k) => k.includes(name));
+    const zellen = suche(el, "tbody tr").map((tr) => suche(tr, "td").map((z) => z.textContent.replace(/\s+/g, " ").trim()));
+    const mitTeil = zellen.find((z) => z.join(" ").includes("Teilbetankung"));
+    const ohne = zellen.find((z) => !z.join(" ").includes("Teilbetankung"));
+    expect(spalte("bordcomputer")).toBeGreaterThan(-1);
+    expect(spalte("l/100")).toBeGreaterThan(-1);
+    expect(mitTeil[spalte("bordcomputer")]).toContain("7,5");
+    expect(mitTeil[spalte("bordcomputer")]).toContain("0,15");
+    expect(mitTeil.join(" ")).toMatch(/Teilbetankung,?\s*60\s*%/);
+    expect(ohne.join(" ")).not.toContain("Teilbetankung");
+    expect(ohne[spalte("l/100")]).toBe("–");
+    expect(ohne[spalte("bordcomputer")]).toBe("–");
+  });
+
   it("der Dialog zeigt alle Werte eines Eintrags, auch Kommentar, Merker, Land und Originalbetrag", async () => {
     const eintrag = tankung(3, {
       land: "CZ",

@@ -1634,9 +1634,7 @@ def test_schemadatei_stimmt_in_der_fuellstandsspalte_mit_der_dokumentation_ueber
 
     def zeilen(text: str) -> list[str]:
         return [
-            " ".join(z.split())
-            for z in text.splitlines()
-            if "fuellstand_prozent" in z
+            " ".join(z.split()) for z in text.splitlines() if "fuellstand_prozent" in z
         ]
 
     assert zeilen(doku)

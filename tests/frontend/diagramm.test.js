@@ -44,8 +44,8 @@ describe("Teilung der Achse", () => {
 
 describe("Diagramme der Detailansicht", () => {
   it("die Beschriftung der Achse enthält keine gleichen Marken bei kleinem Schritt", async () => {
-    const punkte = verlaufspunkte(4).map((p, i) => ({ ...p, je_km: 0.05 + i * 0.01, je_km_ohne_wertverlust: 0.04 + i * 0.01 }));
-    const { el } = await detail({ antworten: { verlauf: punkte } });
+    const punkte = verlaufspunkte(4).eintraege.map((p, i) => ({ ...p, je_km: 0.05 + i * 0.01, je_km_ohne_wertverlust: 0.04 + i * 0.01 }));
+    const { el } = await detail({ antworten: { verlauf: { eintraege: punkte } } });
     const marken = suche(el, "svg text").map((t) => t.textContent.trim()).filter((t) => /^[-−]?\d/.test(t));
     expect(marken.length).toBeGreaterThan(0);
     const rechte = marken.filter((m) => !/\d{2}\.\d{2}/.test(m));
@@ -63,7 +63,7 @@ describe("Diagramme der Detailansicht", () => {
   });
 
   it("eine leere Reihe zeigt einen Satz statt eines leeren Diagramms", async () => {
-    const { el } = await detail({ antworten: { kalenderjahre: { eintraege: [] }, verlauf: [] } });
+    const { el } = await detail({ antworten: { kalenderjahre: { eintraege: [] }, verlauf: { eintraege: [] } } });
     expect(text(el)).toMatch(/Noch keine|Keine Daten|Ab 2\.000 km/);
     expect(suche(el, '[role="img"]').every((d) => (d.getAttribute("aria-label") ?? "").length > 0)).toBe(true);
   });

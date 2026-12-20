@@ -26,6 +26,17 @@ describe("Inhalt der Kachel", () => {
     expect(link.textContent).toContain("Cent je Kilometer");
   });
 
+  it("zeigt unter dem Namen die Zeile Hersteller Modell, Antrieb und darunter das Kennzeichen", async () => {
+    const { el } = await kachel();
+    const t = text(el).replace(/\s+/g, " ");
+    const name = t.indexOf("Testwagen 1");
+    const untertitel = t.indexOf("Beispielwerk Modell 1,");
+    const kennzeichen = t.indexOf("XX-T 1");
+    expect(name).toBeGreaterThan(-1);
+    expect(untertitel).toBeGreaterThan(name);
+    expect(kennzeichen).toBeGreaterThan(untertitel);
+  });
+
   it("zeigt Kilometerstand und km seit Übernahme ohne Einheit und lässt Übernahme und Kaufpreis weg", async () => {
     const { el } = await kachel();
     const t = text(el);

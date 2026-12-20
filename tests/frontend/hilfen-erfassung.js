@@ -2,7 +2,7 @@
 // Die Ansichten werden nur über das Panel und seine Adressen erreicht; Felder findet man
 // über ihre sichtbare Beschriftung, Schaltflächen über ihren Text.
 import { vi } from "vitest";
-import { alleElemente, besitz, erzeugeHass, fahrzeug, oeffne, ruhe, suche, text, warte } from "./hilfen.js";
+import { alleElemente, besitz, erzeugeHass, fahrzeug, oeffne, ruhe, suche, text, unterartenVoll, warte } from "./hilfen.js";
 
 export const TANKEN = "/car_cost_pilot/tanken";
 export const TANKUNGEN = "/car_cost_pilot/tankungen";
@@ -54,7 +54,7 @@ export function schreibt(aufrufe) {
 
 export const AUSWAHL = {
   tags: ["Urlaub", "Dienstreise"],
-  unterarten: {},
+  unterarten: unterartenVoll(),
   kraftstoffsorten: { benzin: ["Super E10", "Super E5"], diesel: ["Diesel", "Premium-Diesel"], lpg: [], cng: [] },
   kategorien: [
     "behoerde",

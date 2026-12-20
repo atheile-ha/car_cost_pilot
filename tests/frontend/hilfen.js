@@ -41,6 +41,30 @@ export function besitz(extra = {}) {
   };
 }
 
+/** Die neun Kategorien in der Reihenfolge der Vorgabe (A2). */
+export const KATEGORIEN_REIHE = [
+  "versicherung",
+  "behoerde",
+  "wartung",
+  "pflege",
+  "leasing_miete",
+  "dienstwagen",
+  "sonstiges",
+  "einnahme",
+  "einnahme_energie",
+];
+
+/** Unterarten in der echten Form (A2): alle neun Kategorien kommen immer vor, auch leer. */
+export const unterartenVoll = (extra = {}) => ({ ...Object.fromEntries(KATEGORIEN_REIHE.map((k) => [k, []])), ...extra });
+
+/** Antwort von `auswahllisten` in der echten Form (A2), alle Listen leer, alle Kategorien aktiv. */
+export const AUSWAHL_LEER = {
+  tags: [],
+  unterarten: unterartenVoll(),
+  kraftstoffsorten: { benzin: [], diesel: [], lpg: [], cng: [] },
+  kategorien: KATEGORIEN_REIHE.map((schluessel) => ({ schluessel, name: null, aktiv: true })),
+};
+
 /** Fehler, wie ihn `hass.callWS` auslöst. */
 export function fehler(code, message = "Servertext") {
   return { code, message };
@@ -56,6 +80,7 @@ export function erzeugeHass({ rechte = RECHTE.admin, antworten = {}, ...rest } =
     rechte: () => rechte,
     fahrzeuge: () => ({ eintraege: [] }),
     einstellungen: () => ({ papierkorb_tage: 41, protokoll_monate: 17, sync: {} }),
+    auswahllisten: () => AUSWAHL_LEER,
     ...antworten,
   };
   const hass = {

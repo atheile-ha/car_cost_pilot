@@ -475,7 +475,7 @@ describe("Aktueller Wert", () => {
     await ruhe(8);
     const s = aufrufeVon(aufrufe, "restwert_speichern");
     expect(s).toHaveLength(1);
-    expect(s[0]).toMatchObject({ fahrzeug_id: "f1", datum: "2026-12-01", wert_cent: 1850000 });
+    expect(s[0].werte).toMatchObject({ fahrzeug_id: "f1", datum: "2026-12-01", wert_cent: 1850000, quelle_art: "dat_schwacke" });
     expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(vorher);
     expect(aufrufeVon(aufrufe, "verlauf").length).toBeGreaterThan(1);
   });
@@ -504,10 +504,11 @@ describe("Aktueller Wert", () => {
     knopf(el, "Löschen").click();
     await ruhe(4);
     expect(aufrufeVon(aufrufe, "restwert_loeschen")).toEqual([]);
-    const bestaetigen = suche(el, "dialog[open] button").filter((b) => b.textContent.trim() === "Löschen").pop();
+    const bestaetigen = suche(el, "button").filter((b) => /^(Löschen|Ja|In den Papierkorb|Bestätigen)$/.test(b.textContent.trim())).pop();
+    expect(bestaetigen).toBeDefined();
     bestaetigen.click();
     await ruhe(8);
-    expect(aufrufeVon(aufrufe, "restwert_loeschen")[0]).toMatchObject({ id: "r1" });
+    expect(aufrufeVon(aufrufe, "restwert_loeschen")[0]).toMatchObject({ eintrag_id: "r1" });
   });
 });
 

@@ -109,7 +109,11 @@ async def test_a2_gespeicherte_leere_liste_bleibt_leer(umgebung):
     assert antwort["unterarten"]["wartung"] == []
     assert antwort["unterarten"]["pflege"] == VORGABEN_UNTERARTEN["pflege"]
     assert antwort["kraftstoffsorten"]["benzin"] == []
-    assert antwort["kraftstoffsorten"]["diesel"] == ["Diesel", "Premium-Diesel", "HVO100"]
+    assert antwort["kraftstoffsorten"]["diesel"] == [
+        "Diesel",
+        "Premium-Diesel",
+        "HVO100",
+    ]
 
 
 def _werte(liste: str, wert) -> object:
@@ -166,17 +170,20 @@ async def test_a2_altes_und_falsches_format_abgelehnt(umgebung, liste, werte):
 
 
 def _kat(**abweichung) -> list[dict]:
-    return [dict(k) for k in KATEGORIEN_VOLL] if not abweichung else [
-        k | abweichung.get(k["schluessel"], {}) for k in KATEGORIEN_VOLL
-    ]
+    return (
+        [dict(k) for k in KATEGORIEN_VOLL]
+        if not abweichung
+        else [k | abweichung.get(k["schluessel"], {}) for k in KATEGORIEN_VOLL]
+    )
 
 
 async def test_a2_kategorien_speichern_und_reihenfolge_bleibt(umgebung):
     werte = list(reversed(_kat(wartung={"name": "Werkstatt", "aktiv": False})))
     werte[0] = werte[0] | {"name": "n" * 60}
-    assert await umgebung.ok(
-        "auswahlliste_speichern", liste="kategorien", werte=werte
-    ) == {}
+    assert (
+        await umgebung.ok("auswahlliste_speichern", liste="kategorien", werte=werte)
+        == {}
+    )
     assert (await umgebung.ok("auswahllisten", "finanz"))["kategorien"] == werte
 
 
@@ -408,7 +415,10 @@ async def _bestand(u) -> dict[str, str]:
     await u.ok(
         "auswahlliste_speichern",
         liste="unterarten",
-        werte={"versicherung": ["Haftpflicht", "Teilkasko"], "wartung": ["Haftpflicht"]},
+        werte={
+            "versicherung": ["Haftpflicht", "Teilkasko"],
+            "wartung": ["Haftpflicht"],
+        },
     )
     await u.ok(
         "auswahlliste_speichern",
@@ -421,21 +431,87 @@ async def _bestand(u) -> dict[str, str]:
     async def neu(name, tabelle, werte, wer=None, quelle="manuell"):
         k[name] = await u.db(anlegen, tabelle, werte, wer, quelle)
 
-    await neu("fb", "fahrzeug", FAHRZEUG | {"name": "Benzin Eins", "kraftstoffsorte_standard": "Premium"})
+    await neu(
+        "fb",
+        "fahrzeug",
+        FAHRZEUG | {"name": "Benzin Eins", "kraftstoffsorte_standard": "Premium"},
+    )
     await neu(
         "fd",
         "fahrzeug",
         FAHRZEUG
-        | {"name": "Diesel Eins", "kraftstoffart": "diesel", "kraftstoffsorte_standard": "Premium"},
+        | {
+            "name": "Diesel Eins",
+            "kraftstoffart": "diesel",
+            "kraftstoffsorte_standard": "Premium",
+        },
     )
-    await neu("tb", "tankung", tankung(k["fb"], "2025-07-01", 30000, tags=["Urlaub", "Arbeit"], kraftstoffsorte="Premium"))
-    await neu("td", "tankung", tankung(k["fd"], "2025-07-02", 5000, tags=["Urlaub"], kraftstoffsorte="Premium"))
-    await neu("tbp", "tankung", tankung(k["fb"], "2025-07-03", 30100, tags=["Urlaub"], kraftstoffsorte="Premium"))
-    await neu("pv", "kostenposten", posten(a, "2025-07-04", kategorie="versicherung", unterart="Haftpflicht", tags=["Urlaub"]))
-    await neu("pw", "kostenposten", posten(a, "2025-07-05", kategorie="wartung", unterart="Haftpflicht", tags=["Dienstreise", "Urlaub"]))
-    await neu("pt", "kostenposten", posten(a, "2025-07-06", kategorie="wartung", unterart="Haftpflicht"))
-    await neu("pk", "kostenposten", posten(a, "2025-07-07", kategorie="versicherung", unterart="Haftpflicht", tags=["Urlaub"]))
-    await neu("rv", "regel", regel(a, unterart="Haftpflicht", bezeichnung="Haftpflicht Zwei"))
+    await neu(
+        "tb",
+        "tankung",
+        tankung(
+            k["fb"],
+            "2025-07-01",
+            30000,
+            tags=["Urlaub", "Arbeit"],
+            kraftstoffsorte="Premium",
+        ),
+    )
+    await neu(
+        "td",
+        "tankung",
+        tankung(
+            k["fd"], "2025-07-02", 5000, tags=["Urlaub"], kraftstoffsorte="Premium"
+        ),
+    )
+    await neu(
+        "tbp",
+        "tankung",
+        tankung(
+            k["fb"], "2025-07-03", 30100, tags=["Urlaub"], kraftstoffsorte="Premium"
+        ),
+    )
+    await neu(
+        "pv",
+        "kostenposten",
+        posten(
+            a,
+            "2025-07-04",
+            kategorie="versicherung",
+            unterart="Haftpflicht",
+            tags=["Urlaub"],
+        ),
+    )
+    await neu(
+        "pw",
+        "kostenposten",
+        posten(
+            a,
+            "2025-07-05",
+            kategorie="wartung",
+            unterart="Haftpflicht",
+            tags=["Dienstreise", "Urlaub"],
+        ),
+    )
+    await neu(
+        "pt",
+        "kostenposten",
+        posten(a, "2025-07-06", kategorie="wartung", unterart="Haftpflicht"),
+    )
+    await neu(
+        "pk",
+        "kostenposten",
+        posten(
+            a,
+            "2025-07-07",
+            kategorie="versicherung",
+            unterart="Haftpflicht",
+            tags=["Urlaub"],
+        ),
+    )
+    await neu(
+        "rv", "regel", regel(a, unterart="Haftpflicht", bezeichnung="Haftpflicht Zwei")
+    )
     await neu(
         "offen",
         "kostenposten",
@@ -497,7 +573,10 @@ async def test_a3_tags_umbenennen(umgebung):
         alt="Urlaub",
         neu="Dienstreise",
     )
-    assert (await u.ok("auswahllisten", "erfassen"))["tags"] == ["Dienstreise", "Arbeit"]
+    assert (await u.ok("auswahllisten", "erfassen"))["tags"] == [
+        "Dienstreise",
+        "Arbeit",
+    ]
     for name, soll in (
         ("tb", ["Dienstreise", "Arbeit"]),
         ("td", ["Dienstreise"]),
@@ -526,7 +605,11 @@ async def test_a3_unterart_nur_in_der_gruppe_umbenennen(umgebung):
     antwort = await u.ok("auswahllisten", "erfassen")
     assert antwort["unterarten"]["versicherung"] == ["Haftpflicht Plus", "Teilkasko"]
     assert antwort["unterarten"]["wartung"] == ["Haftpflicht"]
-    for name, tabelle in (("pv", "kostenposten"), ("offen", "kostenposten"), ("rv", "regel")):
+    for name, tabelle in (
+        ("pv", "kostenposten"),
+        ("offen", "kostenposten"),
+        ("rv", "regel"),
+    ):
         assert (await u.lesen(tabelle, k[name]))["unterart"] == "Haftpflicht Plus"
     for name, alt in vorher.items():
         assert await u.lesen("kostenposten", k[name]) == alt
@@ -556,7 +639,9 @@ async def test_a3_kraftstoffsorte_nur_beim_kraftstofftyp_umbenennen(umgebung):
     assert antwort["kraftstoffsorten"]["benzin"] == ["Super E10", "Premium Plus"]
     assert antwort["kraftstoffsorten"]["diesel"] == ["Diesel", "Premium"]
     assert (await u.lesen("tankung", k["tb"]))["kraftstoffsorte"] == "Premium Plus"
-    assert (await u.lesen("fahrzeug", k["fb"]))["kraftstoffsorte_standard"] == "Premium Plus"
+    assert (await u.lesen("fahrzeug", k["fb"]))[
+        "kraftstoffsorte_standard"
+    ] == "Premium Plus"
     for name, tabelle in (("td", "tankung"), ("fd", "fahrzeug"), ("tbp", "tankung")):
         assert await u.lesen(tabelle, k[name]) == vorher[name]
 
@@ -576,7 +661,12 @@ async def test_a3_kraftstoffsorte_nur_beim_kraftstofftyp_umbenennen(umgebung):
             "gruppe",
         ),
         (
-            {"liste": "unterarten", "gruppe": "versicherung", "alt": "Wäsche", "neu": "N"},
+            {
+                "liste": "unterarten",
+                "gruppe": "versicherung",
+                "alt": "Wäsche",
+                "neu": "N",
+            },
             "alt",
         ),
         (
@@ -590,7 +680,12 @@ async def test_a3_kraftstoffsorte_nur_beim_kraftstofftyp_umbenennen(umgebung):
         ),
         ({"liste": "kraftstoffsorten", "alt": "Super E10", "neu": "Neu"}, "gruppe"),
         (
-            {"liste": "kraftstoffsorten", "gruppe": "diesel", "alt": "Super E10", "neu": "N"},
+            {
+                "liste": "kraftstoffsorten",
+                "gruppe": "diesel",
+                "alt": "Super E10",
+                "neu": "N",
+            },
             "alt",
         ),
     ],
@@ -707,7 +802,9 @@ async def test_a6_tankung_mit_adblue_legt_beide_datensaetze_an(umgebung):
     assert ab["datum"] == "2025-07-01"
     assert ab["km"] == 40000
     assert ab["erstellt_von"] == umgebung.benutzer["erfassen"].id
-    neu = [e for e in (await _protokoll(umgebung))[len(vorher) :] if e[0] != "einstellung"]
+    neu = [
+        e for e in (await _protokoll(umgebung))[len(vorher) :] if e[0] != "einstellung"
+    ]
     assert sorted((t, a) for t, _, a in neu) == [
         ("kostenposten", "anlegen"),
         ("tankung", "anlegen"),

@@ -29,8 +29,8 @@ from .hilfen_ap05 import (
 )
 from .hilfen_ha import db_pfad, gesamter_logtext, kontext
 from .hilfen_ws import (
-    KATEGORIEN_VOLL,
     BESITZ,
+    KATEGORIEN_VOLL,
     PROFILE,
     TEXTE,
     Umgebung,
@@ -608,7 +608,9 @@ async def test_demodatensatz_fehlerfrei_und_wiederholbar(leer):
         codes = {h["code"] for h in kennzahlen["hinweise"]}
         assert not codes & {"km_nicht_monoton", "segment_km_ungueltig"}
         await umgebung.ok("tankungsliste", fahrzeug_id=fahrzeug["id"])
-    for fahrzeug in (f for f in fahrzeuge if f["name"] in ("Musterkombi", "Stadtflitzer")):
+    for fahrzeug in (
+        f for f in fahrzeuge if f["name"] in ("Musterkombi", "Stadtflitzer")
+    ):
         kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
         assert kennzahlen["kosten"]["gesamt_cent"] > 0
         assert kennzahlen["verbrauch"]["real_l_100km"]

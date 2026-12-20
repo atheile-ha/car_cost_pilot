@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alleElemente, aufraeumen, aufruftypen, RECHTE, setzeRoute, suche, text, warte } from "./hilfen.js";
 import { adr, navTexte, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { benziner } from "./hilfen-erfassung.js";
+import { antwortenDetail, kennzahlen, ohneKosten } from "./hilfen-fahrzeuge.js";
 
 beforeEach(vorbereiten);
 afterEach(aufraeumen);
@@ -10,20 +11,32 @@ afterEach(aufraeumen);
 const link = (el, wort) => suche(el, "nav a").find((a) => a.textContent.includes(wort));
 
 describe("Rechte-Matrix: Befehle beim Start und Kaufpreis", () => {
+  const KAUFPREIS = "12.345,00";
+  const mitPreis = (r) => {
+    const f = benziner(1);
+    if (!r.finanzdetails) delete f.besitz.kaufpreis_cent;
+    else f.besitz.kaufpreis_cent = 1234500;
+    return f;
+  };
+
   it.each([
     ["Admin", RECHTE.admin, true],
     ["nur Erfassen", RECHTE.erfassen, false],
     ["nur Finanzdetails", RECHTE.finanz, true],
     ["Erfassen und Finanzdetails", RECHTE.beides, true],
-  ])("%s: Kaufpreis sichtbar=%s", async (_n, rechte, kaufpreis) => {
-    const fz = (r) => {
-      const f = benziner(1);
-      if (!r.finanzdetails) delete f.besitz.kaufpreis_cent;
-      else f.besitz.kaufpreis_cent = 1234500;
-      return f;
-    };
-    const { el } = await rahmen({ rechte, fahrzeuge: [fz(rechte)], route: adr("fahrzeuge"), warteAuf: "Testwagen 1" });
-    expect(/\d[.,]\d{3}[.,]\d{2}\s?€/.test(text(el))).toBe(kaufpreis);
+  ])("%s: Kaufpreis nie auf der Kachel (D1), in der Detailansicht nur mit Finanzdetails (sichtbar=%s)", async (_n, rechte, sichtbar) => {
+    const kachelAnsicht = await rahmen({ rechte, fahrzeuge: [mitPreis(rechte)], route: adr("fahrzeuge"), warteAuf: "Testwagen 1" });
+    expect(text(kachelAnsicht.el)).not.toContain(KAUFPREIS);
+    aufraeumen();
+    const f = mitPreis(rechte);
+    const { el } = await rahmen({
+      rechte,
+      fahrzeuge: [f],
+      route: adr(`fahrzeuge/${f.id}`),
+      antworten: antwortenDetail({ k: rechte.finanzdetails ? kennzahlen(f.id) : ohneKosten(f.id) }),
+      warteAuf: "Testwagen 1",
+    });
+    expect(text(el).includes(KAUFPREIS)).toBe(sichtbar);
   });
 
   it("nur Verwalten ruft nie fahrzeuge ab", async () => {

@@ -74,9 +74,9 @@ describe("Laden", () => {
   it("Sprachwechsel zeichnet neu", async () => {
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
     const el = await oeffne(hass);
-    await warte(el, (t) => t.includes("Beendete anzeigen"));
+    await warte(el, (t) => t.includes("Inaktive Fahrzeuge anzeigen"));
     el.hass = { ...hass, language: "en-GB" };
-    await warte(el, (t) => !t.includes("Beendete anzeigen") && t.includes("Testwagen 1"));
+    await warte(el, (t) => !t.includes("Inaktive Fahrzeuge anzeigen") && t.includes("Show inactive vehicles") && t.includes("Testwagen 1"));
   });
 
   it("Wechsel von narrow zeichnet neu und zeigt den Menüknopf", async () => {

@@ -205,7 +205,6 @@ def test_einstellungen_fuer_erfassen_nur_auswahllisten(name):
     ]
 
 
-
 def test_nur_eigene_kostenposten_fuer_erfassen():
     p = profil("nur_erfassen")
     eigen_1 = datensatz("kostenposten", id="kp-1", erstellt_von=ERFASSER_ID)

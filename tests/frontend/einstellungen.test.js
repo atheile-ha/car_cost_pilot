@@ -210,7 +210,7 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
     await ruhe(8);
     const s = sendungen(aufrufe, "auswahlwert_umbenennen");
     expect(s).toHaveLength(1);
-    expect(s[0]).toEqual({ liste: "tags", alt: "Arbeit", neu: "Büro" });
+    expect(s[0]).toEqual({ type: "car_cost_pilot/auswahlwert_umbenennen", liste: "tags", alt: "Arbeit", neu: "Büro" });
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
     expect(text(el)).toContain("7");
   });
@@ -221,7 +221,7 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
     eingabe.value = "Diesel B7";
     eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
     await ruhe(8);
-    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ liste: "kraftstoffsorten", gruppe: "diesel", alt: "Diesel", neu: "Diesel B7" });
+    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ type: "car_cost_pilot/auswahlwert_umbenennen", liste: "kraftstoffsorten", gruppe: "diesel", alt: "Diesel", neu: "Diesel B7" });
   });
 
   it("benennt eine Unterart mit der Kategorie als Gruppe um", async () => {
@@ -232,7 +232,7 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
     eingabe.value = "Räder";
     eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
     await ruhe(8);
-    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ liste: "unterarten", gruppe: "wartung", alt: "Reifen", neu: "Räder" });
+    expect(sendungen(aufrufe, "auswahlwert_umbenennen")[0]).toEqual({ type: "car_cost_pilot/auswahlwert_umbenennen", liste: "unterarten", gruppe: "wartung", alt: "Reifen", neu: "Räder" });
   });
 
   it("entfernt einen Tag und sendet die Liste ohne ihn", async () => {
