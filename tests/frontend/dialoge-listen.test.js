@@ -208,7 +208,7 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
     expect(dialoge(el)).toHaveLength(1);
     expect(feld(el, "Kilometerstand")).toBeTruthy();
     expect(schalter(el, "Vollgetankt")).toBeTruthy();
-    expect(hatTaste(el, "Tankung speichern")).toBe(true);
+    expect(hatTaste(el, "Speichern")).toBe(true);
   });
 
   it("das Formular im Dialog zeigt die Hinweise: Kilometer seit der letzten Tankung und Berechnet aus", async () => {
@@ -250,6 +250,69 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
     await klick(el, "Löschen");
     expect(text(el)).toContain("In den Papierkorb?");
     expect(aufrufeVon(aufrufe, "tankung_loeschen")).toHaveLength(0);
+  });
+});
+
+describe("Fußzeile der Formulardialoge (B4, C3)", () => {
+  const fuss = (el) => suche(el, '[slot="fuss"]').filter((f) => dialoge(el).some((d) => d.contains(f)));
+  const tasten = (f) => f.flatMap((x) => suche(x, "button"));
+  const namen = (bs) => bs.map((b) => b.textContent.replace(/\s+/g, " ").trim());
+
+  const faelle = [
+    ["Neuer Kostenposten", () => kosten(), "Kostenposten"],
+    ["Neue Tankung", () => energie(), "Tankung"],
+  ];
+
+  it.each(faelle)("%s: die Fußzeile hat Abbrechen und genau eine Hauptschaltfläche Speichern", async (knopfName, start) => {
+    const { el } = await start();
+    await klick(el, knopfName);
+    const f = fuss(el);
+    expect(f.length).toBeGreaterThan(0);
+    const bs = tasten(f);
+    expect(namen(bs)).toContain("Abbrechen");
+    const haupt = bs.filter((b) => b.classList.contains("haupt"));
+    expect(haupt).toHaveLength(1);
+    expect(namen(haupt)).toEqual(["Speichern"]);
+  });
+
+  it.each(faelle)("%s: Abbrechen ohne Änderung schließt den Dialog sofort", async (knopfName, start) => {
+    const { el } = await start();
+    await klick(el, knopfName);
+    const abbrechen = tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen");
+    abbrechen.click();
+    await ruhe(5);
+    expect(text(el)).not.toContain("Änderungen verwerfen?");
+    expect(dialoge(el)).toHaveLength(0);
+  });
+
+  it.each(faelle)("%s: nach einer Änderung steht die Verwerfen-Frage in der Fußzeile", async (knopfName, start) => {
+    const { el } = await start();
+    await klick(el, knopfName);
+    setze(el, knopfName === "Neue Tankung" ? "Kilometerstand" : "Bezeichnung", knopfName === "Neue Tankung" ? "1234" : "Wäsche");
+    await ruhe(3);
+    tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen").click();
+    await ruhe(5);
+    const f = fuss(el);
+    const t = f.map((x) => text(x)).join(" ");
+    expect(t).toContain("Änderungen verwerfen?");
+    expect(namen(tasten(f))).toEqual(expect.arrayContaining(["Verwerfen", "Weiter bearbeiten"]));
+    expect(namen(tasten(f))).not.toContain("Speichern");
+    await klick(el, "Weiter bearbeiten");
+    expect(dialoge(el)).toHaveLength(1);
+    expect(namen(tasten(fuss(el)))).toEqual(expect.arrayContaining(["Abbrechen", "Speichern"]));
+    tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen").click();
+    await ruhe(5);
+    await klick(el, "Verwerfen");
+    expect(dialoge(el)).toHaveLength(0);
+  });
+
+  it("beim Bearbeiten hat die Fußzeile Abbrechen und Speichern, Speichern ist die einzige Hauptschaltfläche", async () => {
+    const { el } = await energie({ zeilen: [tankung(1, { km: 5000 })], rechte: RECHTE.admin });
+    await klick(el, "Details");
+    await klick(el, "Bearbeiten");
+    const bs = tasten(fuss(el).filter((f) => dialoge(el).at(-1).contains(f)));
+    expect(namen(bs)).toEqual(expect.arrayContaining(["Abbrechen", "Speichern"]));
+    expect(bs.filter((b) => b.classList.contains("haupt"))).toHaveLength(1);
   });
 });
 

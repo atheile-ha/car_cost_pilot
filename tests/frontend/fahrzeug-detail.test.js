@@ -391,6 +391,13 @@ describe("Formate der Fahrzeugdaten (ersetzen Beträge und Datum aus AP6)", () =
     const { el } = await detail({ fahrzeuge: [benziner(1, {}, { kaufpreis_cent: null })] });
     expect(text(el)).not.toMatch(/\bnull\b|NaN|undefined/);
   });
+
+  it("ein Besitz ohne Beginn stürzt nicht ab und zeigt „Kein Besitz erfasst“ (D1)", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { beginn: null })] });
+    expect(text(el)).toContain("Testwagen 1");
+    expect(text(el)).toContain("Kein Besitz erfasst");
+    expect(text(el)).not.toMatch(/\bnull\b|NaN|undefined/);
+  });
 });
 
 // ------------------------------------------------------------------ D4 Aktueller Wert
