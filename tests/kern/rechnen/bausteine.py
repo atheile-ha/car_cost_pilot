@@ -12,6 +12,10 @@ Beschreibung die Feldnamen der Ergebnisse offenlässt, legen die Tests sie fest:
   `unterhalt_cent`, `unterhalt_ohne_wertverlust_cent`, `energie_cent`, `gesamt_cent`,
   `gesamt_ohne_wertverlust_cent`, `offen_anzahl`, `offen_summe_cent`,
   `je_tag`, `je_monat`, `je_jahr`, `je_km` (je Block → Decimal bzw. None)
+* AP7c (R5a): `Fahrzeug.tankvolumen_ml`, `Tankung.fuellstand_prozent` und
+  `Tankung.fuellstand_vorher_prozent` (alle optional, Vorgabe `None`);
+  `Kennzahlen.verbrauch.zwischenstuecke` (Tupel; je Eintrag `start_id`, `ende_id`,
+  `km`, `liter_ml`, `l_100km`, `aus_fuellstand`, `ausgeschlossen`)
 * `Kennzahlen.verbrauch`: `segmente`, `real_l_100km`, `anzeige_l_100km`,
   `vergleich_real_l_100km`, `abweichung_l_100km`, `abweichung_prozent`,
   `min_segment`, `max_segment`, `preis_je_liter_cent`
@@ -78,6 +82,7 @@ def fahrzeug(
     kraftstoffart: str = "benzin",
     anzeige_bezug: str = "tankung",
     mindest_km_verlauf: int = 2000,
+    tankvolumen_ml: int | None = None,
 ) -> typen.Fahrzeug:
     return typen.Fahrzeug(
         id=id,
@@ -85,6 +90,7 @@ def fahrzeug(
         kraftstoffart=kraftstoffart,
         anzeige_bezug=anzeige_bezug,
         mindest_km_verlauf=mindest_km_verlauf,
+        tankvolumen_ml=tankvolumen_ml,
     )
 
 
@@ -129,6 +135,8 @@ def tankung(
     waehrung: str = "EUR",
     original_betrag_cent: int | None = None,
     kurs_eur: str | None = None,
+    fuellstand: int | None = None,
+    fuellstand_vorher: int | None = None,
 ) -> typen.Tankung:
     tag = d(datum)
     return typen.Tankung(
@@ -144,6 +152,8 @@ def tankung(
         waehrung=waehrung,
         original_betrag_cent=original_betrag_cent,
         kurs_eur=None if kurs_eur is None else Decimal(kurs_eur),
+        fuellstand_prozent=fuellstand,
+        fuellstand_vorher_prozent=fuellstand_vorher,
     )
 
 

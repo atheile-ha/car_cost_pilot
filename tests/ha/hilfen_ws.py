@@ -19,6 +19,7 @@ from pytest_homeassistant.common import CLIENT_ID
 from custom_components.car_cost_pilot.kern.daten import papierkorb, zugriff
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank
 
+from .hilfen_bild import jpeg_base64
 from .hilfen_ha import DOMAIN, einrichten, im_thread, kontext
 
 PRAEFIX = f"{DOMAIN}/"
@@ -60,6 +61,13 @@ BEFEHLE = {
     "regeln": "finanzstammdaten_lesen",
     "regel_speichern": "stammdaten_schreiben",
     "regel_loeschen": "stammdaten_schreiben",
+    "eigene_einstellungen": "eigene_einstellungen",
+    "eigene_einstellung_speichern": "eigene_einstellungen",
+    "kostenposten_vorschlaege": "kostenposten_lesen",
+    "fahrzeugbilder_klein": "fahrzeuge_lesen",
+    "fahrzeugbild": "fahrzeuge_lesen",
+    "fahrzeugbild_speichern": "stammdaten_schreiben",
+    "fahrzeugbild_loeschen": "stammdaten_schreiben",
     "auswahllisten": "auswahllisten_lesen",
     "auswahlliste_speichern": "stammdaten_schreiben",
     "auswahlwert_umbenennen": "stammdaten_schreiben",
@@ -112,6 +120,7 @@ def darf(profil: str, befehl: str) -> bool:
         "rechte_eigene": True,
         "fahrzeuge_lesen": erfassen or finanz,
         "auswahllisten_lesen": erfassen or finanz,
+        "eigene_einstellungen": erfassen or finanz,
         "kennzahlen_lesen": erfassen or finanz,
         "belege_lesen": erfassen or finanz,
         "belege_schreiben": erfassen,
@@ -401,6 +410,14 @@ class Umgebung:
             return {"liste": "tags", "alt": "Urlaub", "neu": "Dienstreise"}
         if befehl == "verlauf":
             return {"fahrzeug_id": a}
+        if befehl == "eigene_einstellung_speichern":
+            return {"schluessel": "darstellung", "wert": "dunkel"}
+        if befehl == "kostenposten_vorschlaege":
+            return {"feld": "material", "fahrzeug_id": a}
+        if befehl in ("fahrzeugbild", "fahrzeugbild_loeschen"):
+            return {"fahrzeug_id": a}
+        if befehl == "fahrzeugbild_speichern":
+            return {"fahrzeug_id": a, "klein": jpeg_base64(64, 48), "gross": jpeg_base64(640, 480)}
         if befehl == "tankung_speichern":
             werte = tankung(a, "2025-07-01", 12500)
             return {"werte": werte}

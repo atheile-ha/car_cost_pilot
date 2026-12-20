@@ -373,7 +373,7 @@ KOPF_FALSCH = {
     "version": {"version": 2},
     "version_als_text": {"version": "1"},
     "schema_version_aelter": {"schema_version": 1},
-    "schema_version_neuer": {"schema_version": 3},
+    "schema_version_neuer": {"schema_version": 5},
     "tabellen_als_liste": {"tabellen": []},
 }
 

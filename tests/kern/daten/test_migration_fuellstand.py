@@ -22,6 +22,7 @@ from custom_components.car_cost_pilot.kern.daten.migrationen import (
 from .hilfen import roh, user_version
 from .hilfen_uhr import FesteUhr
 
+BIS_V2 = [s for s in SCHRITTE if s.version <= 2]
 SCHEMA_AP07A = Path(__file__).with_name("schema_ap07a.sql")
 ZEIT = "2025-01-05T10:00:00+00:00"
 FAHRZEUG_A = "10000000-0000-4000-8000-000000000001"
@@ -89,12 +90,14 @@ def _tankung(v, nummer: int, fahrzeug: str, tag: str, km: int, **abweichungen) -
     )
 
 
-def altbestand_anlegen(pfad: Path, einstellungen: dict | None = None) -> None:
-    """Datenbank im Stand AP7a mit Zeilen im damaligen Format."""
+def altbestand_anlegen(
+    pfad: Path, einstellungen: dict | None = None, schema: Path = SCHEMA_AP07A
+) -> None:
+    """Datenbank im Stand AP7a (oder eines späteren Schemas) mit Zeilen im damaligen Format."""
     pfad.parent.mkdir(parents=True, exist_ok=True)
     v = sqlite3.connect(pfad)
     try:
-        v.executescript(SCHEMA_AP07A.read_text(encoding="utf-8"))
+        v.executescript(schema.read_text(encoding="utf-8"))
         _fahrzeug(v, FAHRZEUG_A, "Testwagen Alpha")
         _fahrzeug(v, FAHRZEUG_B, "Testwagen Beta")
         _zeile(
@@ -211,7 +214,7 @@ def test_migration_legt_spalte_an_und_laesst_tankungen_unveraendert(pfad):
     vorher = _tankungen(pfad, spalten)
     assert "fuellstand_prozent" not in spalten
 
-    assert migrieren(pfad, uhr=FesteUhr()) == 2
+    assert migrieren(pfad, schritte=BIS_V2, uhr=FesteUhr()) == 2
 
     assert user_version(pfad) == 2
     assert _spalten(pfad, "tankung") == [*spalten, "fuellstand_prozent"]
@@ -221,7 +224,7 @@ def test_migration_legt_spalte_an_und_laesst_tankungen_unveraendert(pfad):
 
 def test_sortenliste_wird_zu_vier_gruppen_andere_einstellungen_bleiben(pfad):
     vorher = _einstellungen(pfad)
-    migrieren(pfad, uhr=FesteUhr())
+    migrieren(pfad, schritte=BIS_V2, uhr=FesteUhr())
     nachher = _einstellungen(pfad)
 
     assert json.loads(nachher["auswahl_kraftstoffsorten"]) == {
@@ -236,12 +239,12 @@ def test_einstellung_im_neuen_format_bleibt(tmp_path):
     neu = {"benzin": ["Super E5"], "diesel": ["Diesel B7"], "lpg": [], "cng": []}
     altbestand_anlegen(ziel, {"auswahl_kraftstoffsorten": neu})
     vorher = _einstellungen(ziel)["auswahl_kraftstoffsorten"]
-    assert migrieren(ziel, uhr=FesteUhr()) == 2
+    assert migrieren(ziel, schritte=BIS_V2, uhr=FesteUhr()) == 2
     assert _einstellungen(ziel)["auswahl_kraftstoffsorten"] == vorher
 
 
 def test_sicherungskopie_im_alten_stand(pfad):
-    migrieren(pfad, uhr=FesteUhr())
+    migrieren(pfad, schritte=BIS_V2, uhr=FesteUhr())
     kopie = pfad.with_name("car_cost_pilot.vor_v2.db")
     assert kopie.is_file()
     assert user_version(kopie) == 1
@@ -261,9 +264,9 @@ def test_fehler_im_schritt_rollt_alles_zurueck(pfad):
 
 
 def test_zweiter_lauf_aendert_nichts(pfad):
-    migrieren(pfad, uhr=FesteUhr())
+    migrieren(pfad, schritte=BIS_V2, uhr=FesteUhr())
     inhalt = pfad.read_bytes()
-    assert migrieren(pfad, uhr=FesteUhr()) == 2
+    assert migrieren(pfad, schritte=BIS_V2, uhr=FesteUhr()) == 2
     assert pfad.read_bytes() == inhalt
 
 
@@ -273,7 +276,7 @@ def ziel(request, tmp_path) -> Path:
     datei = tmp_path / "car_cost_pilot.db"
     if request.param == "migriert":
         altbestand_anlegen(datei)
-    assert migrieren(datei, uhr=FesteUhr()) == 2
+    assert migrieren(datei, schritte=BIS_V2, uhr=FesteUhr()) == 2
     if request.param == "frisch":
         v = sqlite3.connect(datei)
         _fahrzeug(v, FAHRZEUG_A, "Testwagen Alpha")
@@ -287,7 +290,7 @@ def test_frisch_und_migriert_haben_dieselben_spalten(tmp_path):
     alt = tmp_path / "alt" / "car_cost_pilot.db"
     altbestand_anlegen(alt)
     for datei in (frisch, alt):
-        migrieren(datei, uhr=FesteUhr())
+        migrieren(datei, schritte=BIS_V2, uhr=FesteUhr())
     tabellen = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
     assert roh(frisch, tabellen) == roh(alt, tabellen)
     for (tabelle,) in roh(frisch, tabellen):

@@ -11,6 +11,7 @@ import sqlite3
 import pytest
 
 from custom_components.car_cost_pilot.kern.daten import zugriff
+from custom_components.car_cost_pilot.kern.daten.migrationen import SCHRITTE
 from custom_components.car_cost_pilot.websocket import BEFEHLE as REGISTRIERUNG
 
 from ..kern.daten.test_migration_fuellstand import FAHRZEUG_A, altbestand_anlegen
@@ -52,7 +53,7 @@ async def altbestand(hass, hass_ws_client):
 
 @pytest.mark.parametrize("befehl", LESEND)
 async def test_lesender_befehl_auf_migriertem_bestand(altbestand, befehl):
-    assert await roh(altbestand.hass, "PRAGMA user_version") == [(2,)]
+    assert await roh(altbestand.hass, "PRAGMA user_version") == [(SCHRITTE[-1].version,)]
     eingabe = await altbestand.eingabe(befehl, "admin")
     if befehl == "vergleich":
         eingabe = {"fahrzeug_ids": [FAHRZEUG_A]}
