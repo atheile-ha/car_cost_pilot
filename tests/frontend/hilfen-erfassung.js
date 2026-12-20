@@ -2,7 +2,7 @@
 // Die Ansichten werden nur über das Panel und seine Adressen erreicht; Felder findet man
 // über ihre sichtbare Beschriftung, Schaltflächen über ihren Text.
 import { vi } from "vitest";
-import { alleElemente, besitz, erzeugeHass, fahrzeug, oeffne, ruhe, suche, text, warte } from "./hilfen.js";
+import { alleElemente, besitz, erzeugeHass, fahrzeug, oeffne, ruhe, suche, text, unterartenVoll, warte } from "./hilfen.js";
 
 export const TANKEN = "/car_cost_pilot/tanken";
 export const TANKUNGEN = "/car_cost_pilot/tankungen";
@@ -54,8 +54,19 @@ export function schreibt(aufrufe) {
 
 export const AUSWAHL = {
   tags: ["Urlaub", "Dienstreise"],
-  unterarten: {},
-  kraftstoffsorten: ["Super E10", "Diesel"],
+  unterarten: unterartenVoll(),
+  kraftstoffsorten: { benzin: ["Super E10", "Super E5"], diesel: ["Diesel", "Premium-Diesel"], lpg: [], cng: [] },
+  kategorien: [
+    "behoerde",
+    "versicherung",
+    "leasing_miete",
+    "pflege",
+    "wartung",
+    "sonstiges",
+    "dienstwagen",
+    "einnahme",
+    "einnahme_energie",
+  ].map((schluessel) => ({ schluessel, name: null, aktiv: true })),
 };
 
 /** Öffnet die Ansicht über die Adresse, mit Standardantworten. */
@@ -176,7 +187,7 @@ export function istPflicht(ctrl) {
 
 export async function fuelle(el, { km, liter, preis }) {
   if (km !== undefined) setze(el, "Kilometerstand", km);
-  if (liter !== undefined) setze(el, "Liter", liter);
+  if (liter !== undefined) setze(el, "Menge", liter);
   if (preis !== undefined) setze(el, "Gesamtpreis", preis);
   await ruhe(3);
 }

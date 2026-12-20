@@ -1,70 +1,58 @@
-// Ansicht „Kosten“: Kostenposten je Fahrzeug, Erfassen, Ändern und Löschen.
+// Ansicht „Kosten“: Kostenposten je Fahrzeug mit Einzelansicht, Neu, Bearbeiten und Löschen in Dialogen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, datum, zahl, zustand } from "../format.js";
 import { schluesselfeld } from "../formular.js";
-import { AnsichtBasis } from "./basis.js";
+import { symbol } from "../symbole.js";
+import { DialogeBasis } from "./dialoge-basis.js";
+import { fahrzeugwahl, waehlbareFahrzeuge } from "../bausteine/wahl.js";
 import { KATEGORIEN } from "../bausteine/kosten-formular.js";
 
 const SEITE = 50;
 const OFFEN_ADRESSE = "/car_cost_pilot/offen";
 
-export class Kosten extends AnsichtBasis {
+export class Kosten extends DialogeBasis {
   static properties = {
-    ...AnsichtBasis.properties,
-    rechte: { attribute: false },
-    benutzer: {},
-    zeitzone: {},
+    ...DialogeBasis.properties,
+    inaktivAnzeigen: { type: Boolean },
+    fahrzeugwahl: {},
     _wahl: { state: true },
     _liste: { state: true },
     _anzahl: { state: true },
     _filter: { state: true },
-    _neu: { state: true },
-    _bearbeite: { state: true },
-    _loesche: { state: true },
-    _meldung: { state: true },
   };
 
   static styles = [
-    AnsichtBasis.styles,
+    DialogeBasis.styles,
     css`
-      .wahl,
-      .aktionen {
+      .tabelle {
+        container-type: inline-size;
+      }
+      @container (max-width: 1000px) {
+        .breit {
+          display: none;
+        }
+      }
+      tbody tr {
+        cursor: pointer;
+      }
+      .steckbrief dd,
+      .text {
+        white-space: pre-line;
+      }
+      .abschnitt h3 {
+        margin: 16px 0 8px;
+        font-size: 1em;
+      }
+      .positionsliste {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .positionsliste li {
         display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 16px;
-        align-items: center;
-      }
-      button[aria-pressed="true"] {
-        font-weight: 600;
-        outline: 2px solid var(--primary-color, #03a9f4);
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 6px 8px;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
-        vertical-align: top;
-      }
-      article {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, #e0e0e0);
-        border-radius: 12px;
-        padding: 12px;
-        margin-bottom: 12px;
-      }
-      article p {
-        margin: 2px 0;
-      }
-      a {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        color: var(--primary-color, #03a9f4);
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 0;
       }
     `,
   ];
@@ -75,12 +63,7 @@ export class Kosten extends AnsichtBasis {
     this._liste = null;
     this._anzahl = SEITE;
     this._filter = "";
-    this._neu = false;
-    this._bearbeite = null;
-    this._loesche = null;
-    this._meldung = null;
     this._lnr = 0;
-    this._beschaeftigt = false;
   }
 
   async laden() {
@@ -92,18 +75,23 @@ export class Kosten extends AnsichtBasis {
     const eintraege = fahrzeuge.eintraege;
     if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
     if (this._wahl === null) {
-      const erstes = eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
+      const gemerkt = eintraege.find((f) => f.id === this.fahrzeugwahl);
+      const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }
     return { fahrzeuge: eintraege, auswahl };
+  }
+
+  _waehleNutzer(id) {
+    this.dispatchEvent(new CustomEvent("ccp-fahrzeug-gewaehlt", { detail: { id }, bubbles: true, composed: true }));
+    return this._waehle(id);
   }
 
   _waehle(id) {
     this._wahl = id;
     this._liste = null;
     this._anzahl = SEITE;
-    this._bearbeite = null;
-    this._loesche = null;
+    this.schliesse();
     this._meldung = null;
     return this._ladeListe(id);
   }
@@ -116,59 +104,31 @@ export class Kosten extends AnsichtBasis {
     if (nr !== this._lnr) return;
     if (antwort instanceof Error || !antwort || !Array.isArray(antwort.eintraege)) {
       this._liste = [];
-      this._meldung = { text: antwort?.text ?? this.t.keine_verbindung };
+      this._meldung = { text: antwort?.text ?? this.t.keine_verbindung, fehler: true };
       return;
     }
     this._liste = antwort.eintraege;
   }
 
-  _neuLaden() {
+  neuLaden() {
     return this._wahl === null ? Promise.resolve() : this._ladeListe(this._wahl);
   }
 
-  _darfAendern(e) {
-    if (e.status === "offen") return false;
-    const r = this.rechte;
-    return !!r.verwalten || (!!r.erfassen && e.erstellt_von === this.benutzer);
+  loescheBefehl(e) {
+    return this.api.kostenpostenLoeschen(e.id);
   }
 
-  async _loescheJa(e) {
-    if (this._beschaeftigt) return;
-    this._beschaeftigt = true;
-    try {
-      await this.api.kostenpostenLoeschen(e.id);
-      this._loesche = null;
-      this._meldung = null;
-      await this._neuLaden();
-    } catch (err) {
-      this._loesche = null;
-      this._meldung = { text: err?.text ?? this.t.fehler_intern };
-      if (err?.code === "unauthorized") {
-        this.dispatchEvent(new CustomEvent("ccp-unauthorized", { bubbles: true, composed: true }));
-      }
-      if (err?.code === "unauthorized" || err?.code === "not_found") await this._neuLaden();
-    } finally {
-      this._beschaeftigt = false;
-    }
+  darfAendern(e) {
+    return e.status !== "offen" && super.darfAendern(e);
   }
 
-  _formularGespeichert(ev) {
-    ev.stopPropagation();
-    this._bearbeite = null;
-    this._meldung = null;
-    return this._neuLaden();
+  dialogTitel(art, e) {
+    const t = this.t;
+    return { neu: t.neuer_kostenposten, details: e?.bezeichnung ?? t.dialog_kostenposten, aendern: t.bearbeiten }[art];
   }
 
-  _formularNeuLaden(ev) {
-    ev.stopPropagation();
-    this._meldung = { text: ev.detail?.text ?? this.t.fehler_intern };
-    this._bearbeite = null;
-    return this._neuLaden();
-  }
-
-  _formularZu(ev) {
-    ev.stopPropagation();
-    this._bearbeite = null;
+  kopf() {
+    return nothing;
   }
 
   _zuOffen(ev) {
@@ -178,134 +138,188 @@ export class Kosten extends AnsichtBasis {
     );
   }
 
-  kopf() {
-    return nothing;
+  /** Kategoriename aus den Auswahllisten, sonst der Standardtext; Unbekanntes bleibt leer. */
+  _katName(schluessel) {
+    const eintrag = this._daten.auswahl?.kategorien?.find((k) => k.schluessel === schluessel);
+    return eintrag?.name ?? this.t.kat?.[schluessel] ?? "";
   }
 
-  _weitere(e) {
+  /** Angezeigte Werte; Leeres bleibt leer. */
+  _werte(e, fahrzeug) {
     const s = this.sprache;
     const t = this.t;
-    const teile = [];
-    if (e.km !== null && e.km !== undefined) teile.push(`${t.kilometerstand}: ${zahl(e.km, s)}`);
-    if (e.leistung_von && e.leistung_bis) {
-      teile.push(`${t.leistung_von}: ${datum(e.leistung_von, s)} – ${datum(e.leistung_bis, s)}`);
-    }
-    if (e.durchgefuehrt_von) teile.push(`${t.durchgefuehrt_von}: ${e.durchgefuehrt_von}`);
-    if (e.material) teile.push(`${t.material}: ${e.material}`);
-    if ((e.tags ?? []).length) teile.push(`${t.tags}: ${e.tags.join(", ")}`);
-    if (e.bemerkung) teile.push(`${t.bemerkung}: ${e.bemerkung}`);
-    return teile;
+    const hat = (x) => x !== null && x !== undefined && x !== "";
+    return {
+      datum: datum(e.datum, s),
+      kategorie: this._katName(e.kategorie),
+      unterart: e.unterart ?? "",
+      km: hat(e.km) ? `${zahl(e.km, s)} km` : "",
+      betrag: hat(e.betrag_cent) ? betrag(e.betrag_cent, s) : "",
+      von: e.durchgefuehrt_von ?? "",
+      zeitraum: e.leistung_von && e.leistung_bis ? `${datum(e.leistung_von, s)} – ${datum(e.leistung_bis, s)}` : "",
+      anzahl: (e.positionen ?? []).length ? `${e.positionen.length} ${t.positionen}` : "",
+      vorher: !!(fahrzeug?.besitz?.beginn && e.datum < fahrzeug.besitz.beginn),
+    };
   }
 
-  _kategorie(e) {
-    const k = this.t.kat?.[e.kategorie] ?? "";
-    return e.unterart ? `${k} / ${e.unterart}` : k;
+  /** Dritte Zeile unter der Bezeichnung: Positionen oder Leistungszeitraum. */
+  _zusatz(w) {
+    return w.anzahl || w.zeitraum;
   }
 
-  _bezeichnung(e, fahrzeug) {
+  _bezeichnung(e, w) {
     const t = this.t;
-    const vorher = fahrzeug?.besitz?.beginn && e.datum < fahrzeug.besitz.beginn;
-    return html`${e.bezeichnung}
-    ${e.status === "offen" ? html`<em> (${t.status_offen})</em>` : nothing}
-    ${vorher ? html`<em> (${t.vor_uebernahme})</em>` : nothing}
-    ${(e.positionen ?? []).length
-      ? html`<details>
-          <summary>${t.positionen}</summary>
-          <ul>
-            ${e.positionen.map((p) => html`<li>${p.bezeichnung}: ${betrag(p.betrag_cent, this.sprache)}</li>`)}
-          </ul>
-        </details>`
-      : nothing}`;
-  }
-
-  _aktionen(e) {
-    const t = this.t;
-    if (this._loesche === e.id) {
-      return html`<span>${t.papierkorb_frage}</span>
-        <button type="button" ?disabled=${this._beschaeftigt} @click=${() => this._loescheJa(e)}>${t.ja_loeschen}</button>
-        <button type="button" @click=${() => (this._loesche = null)}>${t.abbrechen}</button>`;
-    }
-    if (!this._darfAendern(e)) return nothing;
     return html`<button
         type="button"
-        @click=${() => {
-          this._bearbeite = e.id;
-          this._loesche = null;
+        class="knopf ohne"
+        @click=${(ev) => {
+          ev.stopPropagation();
+          this.oeffne("details", e);
         }}
       >
-        ${t.aendern}</button
-      ><button
-        type="button"
-        @click=${() => {
-          this._loesche = e.id;
-          this._bearbeite = null;
-        }}
-      >
-        ${t.loeschen}
-      </button>`;
+        ${e.bezeichnung}</button
+      >${w.vorher ? html`<span class="marke">${t.vor_uebernahme}</span>` : nothing}${this._zusatz(w)
+        ? html`<small>${this._zusatz(w)}</small>`
+        : nothing}`;
   }
 
-  _formular(e) {
+  detailKoerper(e) {
+    const t = this.t;
+    const w = this._werte(e);
+    const zeilen = [
+      [t.datum, w.datum],
+      [t.kategorie, w.kategorie],
+      [t.unterart, w.unterart],
+      [t.kilometerstand, w.km],
+      [t.leistung_von, w.zeitraum],
+      [t.durchgefuehrt_von, w.von],
+      [t.material, e.material ?? ""],
+      [t.tags, (e.tags ?? []).join(", ")],
+      [t.spalte_betrag, w.betrag],
+    ].filter(([, wert]) => wert !== "");
+    const positionen = e.positionen ?? [];
+    return html`<dl class="steckbrief">
+        ${zeilen.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}
+      </dl>
+      ${positionen.length
+        ? html`<section class="abschnitt">
+            <h3>${t.positionen}</h3>
+            <ul class="positionsliste">
+              ${positionen.map(
+                (p) => html`<li><span>${p.bezeichnung}</span><span class="zahl">${betrag(p.betrag_cent, this.sprache)}</span></li>`,
+              )}
+              <li><b>${t.gesamtbetrag}</b><b class="zahl">${w.betrag}</b></li>
+            </ul>
+          </section>`
+        : nothing}
+      ${e.bemerkung
+        ? html`<section class="abschnitt">
+            <h3>${t.bemerkung}</h3>
+            <p class="text">${e.bemerkung}</p>
+          </section>`
+        : nothing}`;
+  }
+
+  formular(art, e) {
     return html`<ccp-kosten-formular
+      data-formular
       .api=${this.api}
       .sprache=${this.sprache}
       .fahrzeuge=${this._daten.fahrzeuge}
       .auswahl=${this._daten.auswahl}
-      .eintrag=${e}
+      .eintrag=${art === "aendern" ? e : null}
       .zeitzone=${this.zeitzone}
       .rechte=${this.rechte}
       .benutzer=${this.benutzer}
-      ?narrow=${this.narrow}
+      ?schmal=${this.schmal}
       @ccp-gespeichert=${(ev) => this._formularGespeichert(ev)}
       @ccp-neuladen=${(ev) => this._formularNeuLaden(ev)}
       @ccp-geschlossen=${(ev) => this._formularZu(ev)}
     ></ccp-kosten-formular>`;
   }
 
-  _tabelle(sichtbar, fahrzeug) {
-    const t = this.t;
-    return html`<table>
-      <thead>
-        <tr>
-          <th>${t.datum}</th>
-          <th>${t.kategorie}</th>
-          <th>${t.bezeichnung}</th>
-          <th>${t.spalte_betrag}</th>
-          <th>${t.weitere_angaben}</th>
-          <th>${t.spalte_aktionen}</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${sichtbar.map((e) =>
-          this._bearbeite === e.id
-            ? html`<tr class="eintrag">
-                <td colspan="6">${this._formular(e)}</td>
-              </tr>`
-            : html`<tr class="eintrag">
-                <td>${datum(e.datum, this.sprache)}</td>
-                <td>${this._kategorie(e)}</td>
-                <td>${this._bezeichnung(e, fahrzeug)}</td>
-                <td>${betrag(e.betrag_cent, this.sprache)}</td>
-                <td>${this._weitere(e).map((z) => html`<div>${z}</div>`)}</td>
-                <td>${this._aktionen(e)}</td>
-              </tr>`,
-        )}
-      </tbody>
-    </table>`;
+  _symbolknopf(name, text, aktion) {
+    return html`<button
+      type="button"
+      class="symbolknopf"
+      aria-label=${text}
+      title=${text}
+      @click=${(ev) => {
+        ev.stopPropagation();
+        aktion();
+      }}
+    >
+      ${symbol(name)}
+    </button>`;
   }
 
-  _karten(sichtbar, fahrzeug) {
-    return html`${sichtbar.map((e) => {
-      if (this._bearbeite === e.id) return html`<article class="eintrag">${this._formular(e)}</article>`;
-      return html`<article class="eintrag">
-        <p>${datum(e.datum, this.sprache)}</p>
-        <p>${this._kategorie(e)}</p>
-        <p>${this._bezeichnung(e, fahrzeug)}</p>
-        <p>${betrag(e.betrag_cent, this.sprache)}</p>
-        ${this._weitere(e).map((z) => html`<p>${z}</p>`)}
-        <div class="aktionen">${this._aktionen(e)}</div>
-      </article>`;
-    })}`;
+  _detailsKnopf(e) {
+    return html`<button
+      type="button"
+      class="knopf ohne"
+      @click=${(ev) => {
+        ev.stopPropagation();
+        this.oeffne("details", e);
+      }}
+    >
+      ${this.t.details}
+    </button>`;
+  }
+
+  _tabelle(sichtbar, fahrzeug) {
+    const t = this.t;
+    return html`<div class="tabelle">
+      <table>
+        <thead>
+          <tr>
+            <th>${t.datum}</th>
+            <th>${t.bezeichnung}</th>
+            <th>${t.kategorie}</th>
+            <th class="r">${t.kilometerstand}</th>
+            <th class="breit">${t.durchgefuehrt_von}</th>
+            <th class="r">${t.spalte_betrag}</th>
+            <th>${t.spalte_aktionen}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${sichtbar.map((e) => {
+            const w = this._werte(e, fahrzeug);
+            return html`<tr @click=${() => this.oeffne("details", e)}>
+              <td>${w.datum}${this._detailsKnopf(e)}</td>
+              <td>${this._bezeichnung(e, w)}</td>
+              <td>${w.kategorie}${w.unterart ? html`<small>${w.unterart}</small>` : nothing}</td>
+              <td class="r">${w.km}</td>
+              <td class="breit">${w.von}</td>
+              <td class="r"><b>${w.betrag}</b></td>
+              <td class="aktionen">
+                ${this.darfAendern(e)
+                  ? html`${this._symbolknopf("stift", t.bearbeiten, () => this.oeffne("aendern", e))}${this._symbolknopf(
+                      "korb",
+                      t.loeschen,
+                      () => this.oeffne("details", e, true),
+                    )}`
+                  : nothing}
+              </td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  _eintraege(sichtbar, fahrzeug) {
+    return html`<div class="eintraege">
+      ${sichtbar.map((e) => {
+        const w = this._werte(e, fahrzeug);
+        return html`<div class="eintrag" @click=${() => this.oeffne("details", e)}>
+          <span class="leise zahl">${w.datum}</span>
+          <b class="r zahl">${w.betrag}</b>
+          <span>${this._bezeichnung(e, w)}</span>
+          <span class="leise">${w.kategorie}${w.unterart ? ` / ${w.unterart}` : ""}</span>
+          ${this._detailsKnopf(e)}
+        </div>`;
+      })}
+    </div>`;
   }
 
   inhalt() {
@@ -313,6 +327,7 @@ export class Kosten extends AnsichtBasis {
     const r = this.rechte;
     const { fahrzeuge } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
+    const waehlbar = waehlbareFahrzeuge(fahrzeuge, { inaktivAnzeigen: this.inaktivAnzeigen, gewaehlt: this._wahl });
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
     let liste = nothing;
     if (fahrzeug) {
@@ -323,68 +338,39 @@ export class Kosten extends AnsichtBasis {
         else {
           const sortiert = [...gefiltert].sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
           const sichtbar = sortiert.slice(0, this._anzahl);
-          liste = html`${this.narrow ? this._karten(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
+          liste = html`${this.schmal ? this._eintraege(sichtbar, fahrzeug) : this._tabelle(sichtbar, fahrzeug)}
           ${sortiert.length > this._anzahl
-            ? html`<button type="button" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
+            ? html`<button type="button" class="knopf" @click=${() => (this._anzahl += SEITE)}>${t.weitere_anzeigen}</button>`
             : nothing}`;
         }
       }
     }
-    return html`<div class="wahl">
-        ${fahrzeuge.map((f) => {
-          const beendet = f.besitz && zustand(f.besitz, this.heute) === "zustand_beendet";
-          return html`<button
-            type="button"
-            aria-pressed=${f.id === this._wahl ? "true" : "false"}
-            @click=${() => this._waehle(f.id)}
-          >
-            ${f.name}${beendet ? html` (${t.zustand_beendet})` : nothing}
-          </button>`;
-        })}
-      </div>
-      <div class="aktionen">
-        ${r.erfassen
-          ? html`<button type="button" aria-expanded=${this._neu ? "true" : "false"} @click=${() => (this._neu = !this._neu)}>
-              ${t.neuer_kostenposten}
-            </button>`
-          : nothing}
+    return html`<div class="werkzeuge">
+        ${fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        <span class="luft"></span>
         ${r.erfassen && r.finanzdetails
-          ? html`<a href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}>${t.ansicht_offen}</a>`
+          ? html`<a class="knopf" href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}>${t.ansicht_offen}</a>`
+          : nothing}
+        ${r.erfassen || r.verwalten
+          ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("neu")}>
+              ${symbol("plus")}${t.neuer_kostenposten}
+            </button>`
           : nothing}
       </div>
       ${!r.finanzdetails ? html`<p class="hinweis">${t.nur_eigene}</p>` : nothing}
-      ${r.erfassen && this._neu
-        ? html`<ccp-kosten-formular
-            .api=${this.api}
-            .sprache=${this.sprache}
-            .fahrzeuge=${fahrzeuge}
-            .auswahl=${this._daten.auswahl}
-            .zeitzone=${this.zeitzone}
-            .rechte=${this.rechte}
-            .benutzer=${this.benutzer}
-            ?narrow=${this.narrow}
-            @ccp-gespeichert=${(ev) => {
-              ev.stopPropagation();
-              return this._neuLaden();
-            }}
-            @ccp-geschlossen=${(ev) => {
-              ev.stopPropagation();
-              this._neu = false;
-            }}
-          ></ccp-kosten-formular>`
-        : nothing}
-      ${schluesselfeld({
-        id: "filter-kategorie",
-        label: t.kategorie,
-        wert: this._filter,
-        optionen: KATEGORIEN.map((k) => ({ wert: k, text: t.kat[k] })),
-        bei: (v) => {
-          this._filter = v;
-          this._anzahl = SEITE;
-        },
-      })}
-      ${this._meldung ? html`<p class="meldung" role="alert">${this._meldung.text}</p>` : nothing}
-      ${liste}`;
+      ${this._dialog
+        ? nothing
+        : schluesselfeld({
+            id: "filter-kategorie",
+            label: t.kategorie,
+            wert: this._filter,
+            optionen: KATEGORIEN.map((k) => ({ wert: k, text: this._katName(k) })),
+            bei: (v) => {
+              this._filter = v;
+              this._anzahl = SEITE;
+            },
+          })}
+      ${this.meldungHtml()} ${liste} ${this.dialogHtml()}`;
   }
 }
 

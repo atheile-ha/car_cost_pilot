@@ -39,48 +39,90 @@ def test_kopf(demo):
     assert (demo["format"], demo["version"], demo["schema_version"]) == (
         "car_cost_pilot",
         1,
-        1,
+        2,
     )
     assert demo["synthetisch"] is True
     assert demo["tabellen"]["berechtigung"] == []
 
 
-def test_zwei_verbrenner_mit_kauf(demo):
-    fahrzeuge = demo["tabellen"]["fahrzeug"]
-    assert len(fahrzeuge) == 2
-    assert {f["antrieb"] for f in fahrzeuge} == {"verbrenner"}
-    assert all(f.get("fin") is None for f in fahrzeuge)
-    for besitze in _je_fahrzeug(demo, "besitz").values():
-        assert [b["art"] for b in besitze] == ["kauf"]
+def _je_name(demo: dict, tabelle: str) -> dict[str, list]:
+    namen = {z["id"]: z["name"] for z in demo["tabellen"]["fahrzeug"]}
+    return {namen[k]: v for k, v in _je_fahrzeug(demo, tabelle).items()}
+
+
+HAUPTFAHRZEUGE = ("Musterkombi", "Stadtflitzer")
+
+
+def test_vier_aktive_fahrzeuge_und_ein_verkauftes(demo):
+    fahrzeuge = {f["name"]: f for f in demo["tabellen"]["fahrzeug"]}
+    assert set(fahrzeuge) == {
+        "Musterkombi",
+        "Stadtflitzer",
+        "Pendlerlimousine",
+        "Stromer",
+        "Altwagen",
+    }
+    assert {n: f["antrieb"] for n, f in fahrzeuge.items()} == {
+        "Musterkombi": "verbrenner",
+        "Stadtflitzer": "verbrenner",
+        "Pendlerlimousine": "phev",
+        "Stromer": "elektro",
+        "Altwagen": "verbrenner",
+    }
+    assert fahrzeuge["Stadtflitzer"]["kraftstoffart"] == "diesel"
+    assert all(f.get("fin") is None for f in fahrzeuge.values())
+    besitze = _je_name(demo, "besitz")
+    for name, liste in besitze.items():
+        erwartet = "leasing_miete" if name == "Stromer" else "kauf"
+        assert [b["art"] for b in liste] == [erwartet], name
+    assert besitze["Altwagen"][0]["verkaufspreis_cent"] is not None
+    assert besitze["Altwagen"][0]["ende"] is not None
+    assert besitze["Stromer"][0]["rate_cent"] is not None
+    for name in ("Musterkombi", "Stadtflitzer", "Pendlerlimousine"):
+        assert besitze[name][0]["ende"] is None
 
 
 def test_rund_zwei_jahre_tankungen(demo):
-    for tankungen in _je_fahrzeug(demo, "tankung").values():
-        assert 40 <= len(tankungen) <= 60
-        zeiten = sorted(datetime.fromisoformat(t["zeitpunkt"]) for t in tankungen)
+    tankungen = _je_name(demo, "tankung")
+    for name, liste in tankungen.items():
+        zeiten = sorted(datetime.fromisoformat(t["zeitpunkt"]) for t in liste)
+        if zeiten:
+            assert zeiten[-1].date() <= date(2026, 12, 13), name
+        km = [t["km"] for t in sorted(liste, key=lambda t: t["zeitpunkt"])]
+        assert km == sorted(km) and len(set(km)) == len(km), name
+    for name in HAUPTFAHRZEUGE:
+        assert 40 <= len(tankungen[name]) <= 60
+        zeiten = sorted(datetime.fromisoformat(t["zeitpunkt"]) for t in tankungen[name])
         assert 600 <= (zeiten[-1] - zeiten[0]).days <= 800
-        assert zeiten[-1].date() <= date(2026, 12, 13)
-        km = [t["km"] for t in sorted(tankungen, key=lambda t: t["zeitpunkt"])]
-        assert km == sorted(km) and len(set(km)) == len(km)
+    assert tankungen["Pendlerlimousine"]
+    assert not tankungen["Stromer"]
 
 
 def test_kostenposten_mit_positionen(demo):
-    for liste in _je_fahrzeug(demo, "kostenposten").values():
-        assert 15 <= len(liste) <= 25
-        mit_positionen = [p for p in liste if p.get("positionen")]
-        assert mit_positionen
-        for p in mit_positionen:
+    posten = _je_name(demo, "kostenposten")
+    for name in HAUPTFAHRZEUGE:
+        assert 15 <= len(posten[name]) <= 25
+    for name, liste in posten.items():
+        assert liste, name
+        for p in (p for p in liste if p.get("positionen")):
             assert sum(x["betrag_cent"] for x in p["positionen"]) == p["betrag_cent"]
+    for name in HAUPTFAHRZEUGE:
+        assert any(p.get("positionen") for p in posten[name])
 
 
 def test_regeln_restwerte_listen_einstellungen(demo):
-    for regeln in _je_fahrzeug(demo, "regel").values():
-        assert Counter(r["modus"] for r in regeln) == {
+    regeln = _je_name(demo, "regel")
+    for name in HAUPTFAHRZEUGE:
+        assert Counter(r["modus"] for r in regeln[name]) == {
             "automatisch": 1,
             "bestaetigung": 1,
         }
-    for restwerte in _je_fahrzeug(demo, "restwert").values():
-        assert restwerte
+    for name, liste in regeln.items():
+        assert {r["modus"] for r in liste} <= {"automatisch", "bestaetigung"}, name
+    restwerte = _je_name(demo, "restwert")
+    for name, liste in restwerte.items():
+        if name != "Stromer":
+            assert liste, name
     schluessel = {e["schluessel"] for e in demo["tabellen"]["einstellung"]}
     assert {
         "auswahl_tags",

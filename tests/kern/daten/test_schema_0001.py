@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.car_cost_pilot.kern.daten.migrationen import SCHRITTE
+
 WURZEL = Path(__file__).resolve().parents[3]
 SCHEMA = (
     WURZEL
@@ -129,6 +131,7 @@ SPALTEN = {
         "waehrung",
         "kurs_eur",
         "voll",
+        "fuellstand_prozent",
         "kraftstoffsorte",
         "land",
         "anzeige_verbrauch",
@@ -247,10 +250,11 @@ KINDTABELLEN = [
 # --------------------------------------------------------------------- Hilfen
 @pytest.fixture
 def db():
-    """Leere In-Memory-Datenbank mit Schema 0001 und aktiven Fremdschlüsseln."""
+    """Leere In-Memory-Datenbank mit allen Schemaschritten und Fremdschlüsseln."""
     verbindung = sqlite3.connect(":memory:", isolation_level=None)
     verbindung.execute("PRAGMA foreign_keys = ON")
-    verbindung.executescript(SCHEMA.read_text(encoding="utf-8"))
+    for schritt in SCHRITTE:
+        verbindung.executescript(schritt.skript)
     verbindung.execute("PRAGMA foreign_keys = ON")
     yield verbindung
     verbindung.close()
@@ -1600,3 +1604,29 @@ def test_unbenutzte_staffel_und_regel_loeschbar(db):
     regel = einfuegen(db, "regel")
     db.execute("DELETE FROM staffel WHERE id = ?", (staffel,))
     db.execute("DELETE FROM regel WHERE id = ?", (regel,))
+
+
+# ------------------------------------------------------ Füllstand (AP7b, A1)
+@pytest.mark.parametrize("wert", [1, 50, 100, None])
+def test_fuellstand_gueltige_werte_bei_teilbetankung(db, wert):
+    einfuegen(db, "tankung", voll=0, fuellstand_prozent=wert)
+
+
+@pytest.mark.parametrize("wert", [0, -1, 101, "text", 50.5])
+def test_fuellstand_ausserhalb_des_bereichs_abgelehnt(db, wert):
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "tankung", voll=0, fuellstand_prozent=wert)
+
+
+def test_fuellstand_nur_bei_teilbetankung(db):
+    einfuegen(db, "tankung", voll=1, fuellstand_prozent=None)
+    with pytest.raises(sqlite3.IntegrityError):
+        einfuegen(db, "tankung", voll=1, fuellstand_prozent=50)
+
+
+def test_fuellstand_fehlt_standardmaessig(db):
+    kennung = einfuegen(db, "tankung", voll=0)
+    zeile = db.execute(
+        "SELECT fuellstand_prozent FROM tankung WHERE id = ?", (kennung,)
+    ).fetchone()
+    assert zeile[0] is None

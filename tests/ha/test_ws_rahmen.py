@@ -11,7 +11,7 @@ from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.berechtigung import VORGAENGE
 from custom_components.car_cost_pilot.kern.daten.fehler import DatenbankFehler
 
-from .hilfen_ha import DOMAIN, gesamter_logtext, roh, zeilen_der_integration
+from .hilfen_ha import DOMAIN, zeilen_der_integration
 from .hilfen_ws import (
     BEFEHLE,
     FEHLENDE_ID,
@@ -202,8 +202,15 @@ def _log_ohne_interna(umgebung: Umgebung, caplog, befehl: str, klasse: str) -> N
             assert benutzer.id not in satz.getMessage()
         for kennung in umgebung.ids.values():
             assert kennung not in satz.getMessage()
-    assert "pfad-auff" not in gesamter_logtext(caplog)
-    assert umgebung.hass.config.config_dir not in gesamter_logtext(caplog)
+    # Nur die Einzelheiten auf Stufe debug dürfen den Fehlertext tragen.
+    einzelheiten = f"Befehl {befehl}: Einzelheiten"
+    for satz in caplog.records:
+        if satz.getMessage() == einzelheiten:
+            assert satz.levelno == logging.DEBUG
+            continue
+        text = f"{satz.getMessage()} {satz.exc_info!r}"
+        assert "pfad-auff" not in text
+        assert umgebung.hass.config.config_dir not in text
 
 
 @pytest.mark.parametrize(
@@ -222,22 +229,6 @@ async def test_interner_fehler_ohne_interna(umgebung, monkeypatch, caplog, ausna
     caplog.clear()
     await umgebung.erwarte("unknown_error", "fahrzeuge")
     _log_ohne_interna(umgebung, caplog, "fahrzeuge", type(ausnahme).__name__)
-
-
-async def test_fehler_der_datenbank_ohne_sql(umgebung, caplog):
-    """Eine fehlende Tabelle erzeugt einen Fehler von SQLite mit ihrem Namen."""
-    await umgebung.client("admin")
-    await roh(umgebung.hass, "DROP TABLE tankung")
-    caplog.clear()
-    fehler = await umgebung.erwarte(
-        "unknown_error", "tankungen", fahrzeug_id=umgebung.ids["a"]
-    )
-    assert "tankung" not in fehler["message"]
-    text = gesamter_logtext(caplog)
-    assert "no such table" not in text
-    assert "SELECT " not in "\n".join(
-        s.getMessage() for s in caplog.records if s.levelno >= logging.INFO
-    )
 
 
 async def test_dauerhaft_bedienbar_nach_internem_fehler(umgebung, monkeypatch):

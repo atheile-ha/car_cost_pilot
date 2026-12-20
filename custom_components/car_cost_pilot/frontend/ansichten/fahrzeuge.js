@@ -1,103 +1,146 @@
-// Fahrzeugliste (nur lesend).
+// Fahrzeugkacheln mit Kosten je Kilometer; unter einer Fahrzeugkennung die Detailansicht.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
-import { betrag, datum, zahl, zustand } from "../format.js";
+import { besitzdauer, datum, dezimal, zahl, zustand } from "../format.js";
+import { schalterfeld } from "../formular.js";
+import { karten, formular } from "../stile.js";
+import { band, bandAnteile } from "../bausteine/diagramm.js";
+import { istInaktiv } from "../bausteine/wahl.js";
 import { AnsichtBasis } from "./basis.js";
+import "./fahrzeug-detail.js";
 
 export class Fahrzeuge extends AnsichtBasis {
-  static properties = { ...AnsichtBasis.properties, _mitBeendeten: { state: true } };
+  static properties = {
+    ...AnsichtBasis.properties,
+    rechte: { attribute: false },
+    benutzer: {},
+    zeitzone: {},
+    unterpfad: {},
+    inaktivAnzeigen: { type: Boolean },
+  };
 
   static styles = [
     AnsichtBasis.styles,
+    karten,
+    formular,
     css`
-      .liste {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-        gap: 16px;
-        margin-top: 16px;
+      a.karte {
+        display: block;
+        color: inherit;
+        text-decoration: none;
       }
-      .liste.schmal {
-        grid-template-columns: 1fr;
+      a.karte:focus-visible {
+        outline: 2px solid var(--ccp-akzent);
+        outline-offset: 2px;
       }
-      article {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, #e0e0e0);
-        border-radius: 12px;
-        padding: 16px;
-      }
-      article p {
-        margin: 4px 0;
-      }
-      dl {
-        display: grid;
-        grid-template-columns: max-content 1fr;
-        gap: 4px 12px;
-        margin: 8px 0 0;
-      }
-      dt {
-        color: var(--secondary-text-color, #727272);
-      }
-      dd {
-        margin: 0;
+      .kopfzeile {
+        margin-bottom: 12px;
       }
     `,
   ];
 
-  constructor() {
-    super();
-    this._mitBeendeten = false;
-  }
-
   laden() {
-    return this.api.fahrzeuge(this._mitBeendeten);
+    // Unter einer Fahrzeugkennung lädt die Detailansicht selbst.
+    if (this.unterpfad) return Promise.resolve({ fahrzeuge: [], vergleich: null });
+    // Fällt nur vergleich aus, bleiben die Kacheln ohne Werte stehen.
+    return Promise.all([
+      this.api.fahrzeuge(Boolean(this.inaktivAnzeigen)),
+      this.api.vergleich().catch(() => null),
+    ]).then(([f, v]) => ({ fahrzeuge: f.eintraege, vergleich: v && new Map(v.eintraege.map((k) => [k.fahrzeug_id, k])) }));
   }
 
-  _umschalten(ereignis) {
-    this._mitBeendeten = ereignis.target.checked;
-    this.lade();
+  updated(geaendert) {
+    // Der erste Wert gehört zum Start; spätere Änderungen laden neu.
+    const neu = (name) => geaendert.has(name) && geaendert.get(name) !== undefined;
+    if (neu("inaktivAnzeigen") || neu("unterpfad")) this.lade();
+  }
+
+  render() {
+    if (this.unterpfad) {
+      return html`<ccp-fahrzeug-detail
+        .api=${this.api}
+        .sprache=${this.sprache}
+        .heute=${this.heute}
+        ?schmal=${this.schmal}
+        .rechte=${this.rechte}
+        .benutzer=${this.benutzer}
+        .zeitzone=${this.zeitzone}
+        .unterpfad=${this.unterpfad}
+      ></ccp-fahrzeug-detail>`;
+    }
+    return super.render();
   }
 
   kopf() {
-    return html`<label class="schalter">
-      <input type="checkbox" .checked=${this._mitBeendeten} @change=${(e) => this._umschalten(e)} />
-      ${this.t.beendete_anzeigen}
-    </label>`;
-  }
-
-  inhalt() {
-    const eintraege = this._daten.eintraege;
-    if (eintraege.length === 0) return html`<p>${this.t.keine_fahrzeuge}</p>`;
-    return html`<div class=${this.narrow ? "liste schmal" : "liste"}>
-      ${eintraege.map((f) => this._karte(f))}
+    return html`<div class="kopfzeile">
+      ${schalterfeld({
+        label: this.t.inaktive_anzeigen,
+        an: Boolean(this.inaktivAnzeigen),
+        bei: (an) =>
+          this.dispatchEvent(new CustomEvent("ccp-inaktive-schalten", { detail: { an }, bubbles: true, composed: true })),
+      })}
     </div>`;
   }
 
-  _karte(f) {
+  inhalt() {
+    const { fahrzeuge, vergleich } = this._daten;
     const t = this.t;
-    const hersteller = [f.hersteller, f.modell].filter(Boolean).join(" ");
-    const technik = [t.antrieb[f.antrieb], t.kraftstoff[f.kraftstoffart]].filter(Boolean).join(" · ");
-    return html`<article>
-      <h2>${f.name}</h2>
-      ${hersteller ? html`<p>${hersteller}</p>` : nothing}
-      ${technik ? html`<p>${technik}</p>` : nothing}
-      <dl>
-        ${f.kennzeichen ? html`<dt>${t.kennzeichen}</dt><dd>${f.kennzeichen}</dd>` : nothing}
-        ${f.baujahr ? html`<dt>${t.baujahr}</dt><dd>${String(f.baujahr)}</dd>` : nothing}
-        <dt>${t.zustand}</dt>
-        <dd>${t[zustand(f.besitz, this.heute)]}</dd>
-        ${f.besitz ? this._besitz(f.besitz) : nothing}
-      </dl>
-    </article>`;
+    return html`${vergleich === null && fahrzeuge.length > 0
+        ? html`<p class="meldung fehler" role="alert">${t.vergleich_fehler}</p>`
+        : nothing}
+      ${fahrzeuge.length === 0
+        ? html`<p>${t.keine_fahrzeuge}</p>`
+        : html`<div class="karten">${fahrzeuge.map((f) => this._karte(f, vergleich?.get(f.id)))}</div>`}`;
   }
 
-  _besitz(b) {
+  _karte(f, k) {
     const t = this.t;
-    const km = b.km_beginn == null ? null : `${zahl(b.km_beginn, this.sprache)} km`;
-    const uebernahme = [datum(b.beginn, this.sprache), km].filter(Boolean).join(", ");
-    return html`<dt>${t.uebernahme}</dt>
-      <dd>${uebernahme}</dd>
-      ${b.kaufpreis_cent != null
-        ? html`<dt>${t.kaufpreis}</dt><dd>${betrag(b.kaufpreis_cent, this.sprache)}</dd>`
-        : nothing}`;
+    const zst = zustand(f.besitz, this.heute);
+    const technik = [[f.hersteller, f.modell].filter(Boolean).join(" "), t.antrieb[f.antrieb]].filter(Boolean).join(", ");
+    return html`<a class="karte" href=${`/car_cost_pilot/fahrzeuge/${f.id}`}>
+      <div class="titelzeile">
+        <b>${f.name}</b>
+        ${istInaktiv(f) ? html`<small>${t.inaktiv}</small>` : nothing}
+        ${zst === "zustand_geplant" ? html`<small>${t.zustand_geplant}</small>` : nothing}
+      </div>
+      <div>${technik}</div>
+      ${f.kennzeichen ? html`<div class="kennzeichen">${f.kennzeichen}</div>` : nothing}
+      ${f.besitz === null ? html`<p>${t.kein_besitz}</p>` : this._besitz(f, k, zst)}
+    </a>`;
+  }
+
+  _besitz(f, k, zst) {
+    const t = this.t;
+    if (zst === "zustand_geplant") return html`<p>${t.ab_datum} ${datum(f.besitz.beginn, this.sprache)}</p>`;
+    if (!k) return nothing;
+    return html`${this._kosten(k)}
+      <dl class="werte">
+        <dt>${istInaktiv(f) ? t.besitzdauer : t.in_besitz}</dt>
+        <dd>${besitzdauer(k.zeit.besitzmonate, this.sprache)}</dd>
+        <dt>${t.kilometerstand}</dt>
+        <dd>${zahl(k.km.km_aktuell, this.sprache)}</dd>
+        <dt>${t.km_seit_uebernahme}</dt>
+        <dd>${zahl(k.km.gefahren, this.sprache)}</dd>
+      </dl>
+      ${this._hinweise(k)}`;
+  }
+
+  _kosten(k) {
+    const t = this.t;
+    if (!k.kosten) {
+      const l = k.verbrauch.real_l_100km;
+      return l === null ? nothing : html`<div class="jekm"><b>${dezimal(l, 2, 2, this.sprache)}</b> L/100 km</div>`;
+    }
+    const je = k.kosten.je_km.gesamt;
+    if (je === null) return html`<div class="jekm">${t.keine_kosten_je_km}</div>`;
+    return html`<div class="jekm"><b>${dezimal(je, 1, 1, this.sprache)}</b> ${t.cent_je_km}</div>
+      ${band(bandAnteile(k.kosten, t), t.zusammensetzung)}`;
+  }
+
+  _hinweise(k) {
+    const t = this.t;
+    const codes = k.hinweise.map((h) => h.code);
+    return html`${codes.includes("stromverbrauch_nicht_berechnet") ? html`<small>${t.ohne_stromkosten}</small>` : nothing}
+    ${codes.includes("restwert_fehlt") ? html`<small>${t.ohne_wertverlust_fehlt}</small>` : nothing}`;
   }
 }
 

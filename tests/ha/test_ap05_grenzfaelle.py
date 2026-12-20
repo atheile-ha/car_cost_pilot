@@ -239,7 +239,9 @@ async def test_zuruecksetzen_wenn_entladen_scheitert(hass, hass_ws_client, monke
             await aktion(umgebung, "migration_zuruecksetzen")
     assert fehlertext(fehler.value) == TEXTE["nicht_bereit"]
     spion.assert_not_called()
-    assert await roh(hass, "PRAGMA user_version") == [(2,)]
+    assert await roh(hass, "PRAGMA user_version") == [
+        (migrationen.SCHRITTE[-1].version,)
+    ]
 
 
 async def test_zuruecksetzen_bei_entladenem_eintrag(hass, hass_ws_client, monkeypatch):
@@ -247,6 +249,8 @@ async def test_zuruecksetzen_bei_entladenem_eintrag(hass, hass_ws_client, monkey
     assert await hass.config_entries.async_unload(umgebung.eintrag.entry_id)
     await aktion(umgebung, "migration_zuruecksetzen")
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert await roh(hass, "PRAGMA user_version") == [(1,)]
+    assert await roh(hass, "PRAGMA user_version") == [
+        (migrationen.SCHRITTE[-2].version,)
+    ]
     assert umgebung.eintrag.state is ConfigEntryState.SETUP_ERROR
     assert umgebung.eintrag.error_reason_translation_key == "migration_angehalten"

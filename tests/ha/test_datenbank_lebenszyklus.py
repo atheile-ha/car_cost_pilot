@@ -14,6 +14,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from custom_components.car_cost_pilot import laufzeit
 from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.fehler import DatenbankFehler
+from custom_components.car_cost_pilot.kern.daten.migrationen import SCHRITTE
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank
 
 from .hilfen_ha import (
@@ -50,7 +51,7 @@ async def test_einrichtung_legt_datenbank_im_konfigurationsordner_an(hass):
     pfad = db_pfad(hass)
     assert pfad == Path(hass.config.path("car_cost_pilot", "car_cost_pilot.db"))
     assert await hass.async_add_executor_job(pfad.is_file)
-    assert await roh(hass, "PRAGMA user_version") == [(1,)]
+    assert await roh(hass, "PRAGMA user_version") == [(SCHRITTE[-1].version,)]
     assert await roh(hass, "PRAGMA journal_mode") == [("wal",)]
     nachher = await hass.async_add_executor_job(_datenbanken_im_integrationsordner)
     assert nachher == vorher

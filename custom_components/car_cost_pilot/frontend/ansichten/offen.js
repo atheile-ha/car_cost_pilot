@@ -1,42 +1,38 @@
-// Ansicht „Offene Posten“: aus Regeln vorgeschlagene Kostenposten prüfen und buchen.
+// Ansicht „Offene Posten“: aus Regeln vorgeschlagene Kostenposten prüfen und im Dialog buchen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betragZuCent } from "../eingabe.js";
 import { betrag, datum } from "../format.js";
 import { eingabefeld, festText, schluesselfeld } from "../formular.js";
-import { AnsichtBasis } from "./basis.js";
+import { DialogeBasis } from "./dialoge-basis.js";
 
 const nz = (n) => (n === 0 ? 0 : n);
 
-export class Offen extends AnsichtBasis {
+export class Offen extends DialogeBasis {
   static properties = {
-    ...AnsichtBasis.properties,
-    rechte: { attribute: false },
-    benutzer: {},
-    zeitzone: {},
+    ...DialogeBasis.properties,
     _form: { state: true },
-    _loesche: { state: true },
-    _meldung: { state: true },
   };
 
   static styles = [
-    AnsichtBasis.styles,
+    DialogeBasis.styles,
     css`
-      article {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, #e0e0e0);
-        border-radius: 12px;
-        padding: 12px;
-        margin-bottom: 12px;
+      .eintraege .eintrag {
+        display: grid;
+        gap: 4px;
+        cursor: default;
       }
-      article p {
+      .eintrag p {
         margin: 2px 0;
       }
       .aktionen {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        margin-top: 8px;
-        align-items: center;
+        margin-top: 16px;
+        justify-content: flex-end;
+      }
+      .steckbrief dd {
+        white-space: pre-line;
       }
     `,
   ];
@@ -44,9 +40,6 @@ export class Offen extends AnsichtBasis {
   constructor() {
     super();
     this._form = null;
-    this._loesche = null;
-    this._meldung = null;
-    this._beschaeftigt = false;
   }
 
   async laden() {
@@ -58,14 +51,18 @@ export class Offen extends AnsichtBasis {
         const antwort = await this.api.kostenposten(f.id, "offen");
         for (const e of antwort.eintraege ?? []) posten.push({ ...e, fahrzeug: f.name });
       } catch (err) {
-        if (err?.code === "unauthorized") throw err;
+        if (err?.code === "unauthorized") {
+          this._meldeFehler(err);
+          this._meldung = null;
+          break;
+        }
         fehler.push(f.name);
       }
     }
     posten.sort((a, b) => {
-      const x = a.regel_faellig_am ?? a.datum ?? "";
-      const y = b.regel_faellig_am ?? b.datum ?? "";
-      return x < y ? -1 : x > y ? 1 : 0;
+      const x = a.regel_faellig_am ?? a.datum;
+      const y = b.regel_faellig_am ?? b.datum;
+      return x.localeCompare(y);
     });
     return { posten, fehler };
   }
@@ -74,25 +71,77 @@ export class Offen extends AnsichtBasis {
     return nothing;
   }
 
-  _melde(err) {
-    this._meldung = { text: err?.text ?? this.t.fehler_intern };
-    if (err?.code === "unauthorized") {
-      this.dispatchEvent(new CustomEvent("ccp-unauthorized", { bubbles: true, composed: true }));
-    }
+  neuLaden() {
+    return this.lade();
   }
 
-  _oeffne(e) {
-    this._loesche = null;
-    this._meldung = null;
-    this._form = {
-      id: e.id,
-      betrag: festText(Math.abs(e.betrag_cent), 2, ","),
-      art: e.betrag_cent < 0 ? "einnahme" : "ausgabe",
-      datum: e.datum ?? "",
-      bemerkung: e.bemerkung ?? "",
-      fehler: {},
-      orig: e,
-    };
+  loescheBefehl(e) {
+    return this.api.kostenpostenLoeschen(e.id);
+  }
+
+  darfAendern() {
+    return true;
+  }
+
+  darfLoeschen() {
+    return !!this.rechte.verwalten;
+  }
+
+  frageText() {
+    return `${this.t.papierkorb_frage} ${this.t.regel_hinweis}`;
+  }
+
+  get schliesstBeiVeraltet() {
+    return false;
+  }
+
+  aendernText() {
+    return this.t.pruefen_buchen;
+  }
+
+  dialogTitel(art, e) {
+    return art === "aendern" ? this.t.pruefen_buchen : (e?.bezeichnung ?? "");
+  }
+
+  oeffne(art, eintrag = null, frage = false) {
+    super.oeffne(art, eintrag, frage);
+    this._form =
+      art === "aendern"
+        ? {
+            betrag: festText(Math.abs(eintrag.betrag_cent), 2, ","),
+            art: eintrag.betrag_cent < 0 ? "einnahme" : "ausgabe",
+            datum: eintrag.datum ?? "",
+            bemerkung: eintrag.bemerkung ?? "",
+            fehler: {},
+          }
+        : null;
+  }
+
+  _kategorie(e) {
+    const name = this.t.kat?.[e.kategorie] ?? "";
+    return name && e.unterart ? `${name} / ${e.unterart}` : name;
+  }
+
+  _zeitraum(e) {
+    return e.leistung_von && e.leistung_bis
+      ? `${datum(e.leistung_von, this.sprache)} – ${datum(e.leistung_bis, this.sprache)}`
+      : "";
+  }
+
+  detailKoerper(e) {
+    const t = this.t;
+    const s = this.sprache;
+    const zeilen = [
+      [t.fahrzeug, e.fahrzeug],
+      [t.kategorie, this._kategorie(e)],
+      [t.faellig, e.regel_faellig_am ? datum(e.regel_faellig_am, s) : ""],
+      [t.leistung_von, this._zeitraum(e)],
+      [t.spalte_betrag, betrag(e.betrag_cent, s)],
+      [t.bemerkung, e.bemerkung ?? ""],
+    ].filter(([, wert]) => wert !== "");
+    return html`<dl class="steckbrief">
+      ${zeilen.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}
+    </dl>`;
   }
 
   _setze(name, wert) {
@@ -101,15 +150,14 @@ export class Offen extends AnsichtBasis {
     this._form = { ...this._form, [name]: wert, fehler };
   }
 
-  async _buchen() {
+  async _buchen(o) {
     if (this._beschaeftigt || !this._form) return;
     const f = this._form;
-    const o = f.orig;
     const t = this.t;
     const fehler = {};
     const c = betragZuCent(f.betrag.trim());
     if (c === null) fehler.betrag = f.betrag.trim() === "" ? t.fehler_pflicht : t.fehler_betrag;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.datum)) fehler.datum = f.datum === "" ? t.fehler_pflicht : t.fehler_datum;
+    if (f.datum === "") fehler.datum = t.fehler_pflicht;
     if (Object.keys(fehler).length) {
       this._form = { ...f, fehler };
       await this.updateComplete;
@@ -125,33 +173,17 @@ export class Offen extends AnsichtBasis {
     this._beschaeftigt = true;
     try {
       await this.api.postenBestaetigen(o.id, felder);
-      this._form = null;
-      this._meldung = null;
-      await this.lade();
+      this.schliesse();
+      this._meldung = { text: t.gespeichert, fehler: false };
+      await this.neuLaden();
     } catch (err) {
-      this._melde(err);
+      this._meldeFehler(err);
     } finally {
       this._beschaeftigt = false;
     }
   }
 
-  async _loescheJa(e) {
-    if (this._beschaeftigt) return;
-    this._beschaeftigt = true;
-    try {
-      await this.api.kostenpostenLoeschen(e.id);
-      this._loesche = null;
-      this._meldung = null;
-      await this.lade();
-    } catch (err) {
-      this._loesche = null;
-      this._melde(err);
-    } finally {
-      this._beschaeftigt = false;
-    }
-  }
-
-  _formular() {
+  formular(art, o) {
     const t = this.t;
     const f = this._form;
     return html`<form class="formular" novalidate @submit=${(ev) => ev.preventDefault()}>
@@ -190,50 +222,33 @@ export class Offen extends AnsichtBasis {
         wert: f.bemerkung,
         bei: (v) => this._setze("bemerkung", v),
       })}
-      <div class="aktionen">
-        <button type="button" ?disabled=${this._beschaeftigt} @click=${() => this._buchen()}>${t.buchen}</button>
-        <button type="button" @click=${() => (this._form = null)}>${t.abbrechen}</button>
-      </div>
     </form>`;
+  }
+
+  formularFuss(art, o) {
+    const t = this.t;
+    return html`<div slot="fuss" class="dialogfuss-inhalt">
+      <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
+      <button type="button" class="knopf haupt" ?disabled=${this._beschaeftigt} @click=${() => this._buchen(o)}>
+        ${t.buchen}
+      </button>
+    </div>`;
   }
 
   _posten(e) {
     const t = this.t;
     const s = this.sprache;
-    const r = this.rechte;
     return html`<article class="eintrag">
       <p><strong>${e.fahrzeug}</strong></p>
       <p>${e.bezeichnung}</p>
-      <p>${t.kat?.[e.kategorie] ?? ""}${e.unterart ? ` / ${e.unterart}` : ""}</p>
+      <p>${this._kategorie(e)}</p>
       ${e.regel_faellig_am ? html`<p>${t.faellig}: ${datum(e.regel_faellig_am, s)}</p>` : nothing}
-      ${e.leistung_von && e.leistung_bis
-        ? html`<p>${t.leistung_von}: ${datum(e.leistung_von, s)} – ${datum(e.leistung_bis, s)}</p>`
-        : nothing}
-      <p>${betrag(e.betrag_cent, s)}</p>
-      ${this._form?.id === e.id
-        ? this._formular()
-        : this._loesche === e.id
-          ? html`<p>${t.regel_hinweis}</p>
-              <div class="aktionen">
-                <button type="button" ?disabled=${this._beschaeftigt} @click=${() => this._loescheJa(e)}>
-                  ${t.ja_loeschen}
-                </button>
-                <button type="button" @click=${() => (this._loesche = null)}>${t.abbrechen}</button>
-              </div>`
-          : html`<div class="aktionen">
-              <button type="button" @click=${() => this._oeffne(e)}>${t.bestaetigen}</button>
-              ${r.verwalten
-                ? html`<button
-                    type="button"
-                    @click=${() => {
-                      this._loesche = e.id;
-                      this._form = null;
-                    }}
-                  >
-                    ${t.loeschen}
-                  </button>`
-                : nothing}
-            </div>`}
+      ${this._zeitraum(e) ? html`<p>${t.leistung_von}: ${this._zeitraum(e)}</p>` : nothing}
+      <p class="zahl">${betrag(e.betrag_cent, s)}</p>
+      <div class="aktionen">
+        <button type="button" class="knopf ohne" @click=${() => this.oeffne("details", e)}>${t.details}</button>
+        <button type="button" class="knopf" @click=${() => this.oeffne("aendern", e)}>${t.pruefen_buchen}</button>
+      </div>
     </article>`;
   }
 
@@ -243,9 +258,8 @@ export class Offen extends AnsichtBasis {
     return html`${fehler.map(
         (name) => html`<p class="meldung" role="alert">${t.fehler_fahrzeug_laden} ${name}</p>`,
       )}
-      ${this._meldung ? html`<p class="meldung" role="alert">${this._meldung.text}</p>` : nothing}
-      ${posten.length === 0 && fehler.length === 0 ? html`<p>${t.keine_offenen}</p>` : nothing}
-      ${posten.map((e) => this._posten(e))}`;
+      ${this.meldungHtml()} ${posten.length === 0 && fehler.length === 0 ? html`<p>${t.keine_offenen}</p>` : nothing}
+      ${posten.map((e) => this._posten(e))} ${this.dialogHtml()}`;
   }
 }
 

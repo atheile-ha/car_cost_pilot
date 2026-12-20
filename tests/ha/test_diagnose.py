@@ -346,7 +346,7 @@ async def test_diagnose_schluessel_und_zaehlwerte(hass, auffaelliger_ordner, fre
         "sicherungskopien",
         "migration_angehalten",
     }
-    assert datenbank["schema_version"] == 1
+    assert datenbank["schema_version"] == migrationen.SCHRITTE[-1].version
     assert datenbank["journal_mode"] == "wal"
     assert isinstance(datenbank["groesse_kib"], int)
     assert abs(datenbank["groesse_kib"] - groesse) <= 1

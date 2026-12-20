@@ -53,6 +53,11 @@ class KeinZugriff(DatenbankFehler):
         super().__init__("Keine Berechtigung.")
 
 
+def sqlite_meldung(err: Exception) -> str | None:
+    """Meldung von SQLite für das Protokoll, gekürzt; sonst `None`."""
+    return str(err)[:200] if isinstance(err, sqlite3.Error) else None
+
+
 @contextmanager
 def regelverstoss() -> Iterator[None]:
     """Fehler beim Schreiben von Eingaben als `UngueltigeDaten` melden."""

@@ -103,7 +103,7 @@ VORGAENGE: Mapping[str, Anforderung] = MappingProxyType(
     {
         "rechte_eigene": Anforderung.JEDER,
         "fahrzeuge_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
-        "auswahllisten_lesen": Anforderung.ERFASSEN,
+        "auswahllisten_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "kennzahlen_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "checkheft_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "belege_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
@@ -168,7 +168,12 @@ KONFIGURATIONSFELDER_FAHRZEUG = frozenset(
     }
 )
 AUSWAHLLISTEN = frozenset(
-    {"auswahl_tags", "auswahl_unterarten", "auswahl_kraftstoffsorten"}
+    {
+        "auswahl_tags",
+        "auswahl_unterarten",
+        "auswahl_kraftstoffsorten",
+        "auswahl_kategorien",
+    }
 )
 
 _BELEGE = frozenset({"tankung", "ladung", "bordcomputer"})

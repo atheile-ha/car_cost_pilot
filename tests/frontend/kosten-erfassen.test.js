@@ -1,7 +1,7 @@
-// AP7a D2: Formular "Neuer Kostenposten" in der Ansicht "Kosten".
+// AP7b C3, C5: Dialog "Neuer Kostenposten" (ersetzt kosten-formular.test.js und luecken-kosten-formular.test.js).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import faelle from "./kosten-faelle.json";
-import { aufraeumen, aufrufeVon, aufschiebbar, RECHTE, wirfFehler, wirfOhneCode } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, aufschiebbar, RECHTE, text, wirfFehler, wirfOhneCode } from "./hilfen.js";
 import {
   alsText,
   benziner,
@@ -29,25 +29,31 @@ import {
   artSetzen,
   artWahl,
   AUSWAHL_KOSTEN,
-  formularOeffnen,
-  gesamtFeld,
   kategorieFeld,
   KATEGORIEN,
   kategorieWaehlen,
   kostenFuellen,
   kostenSpeichern,
   optionen,
-  positionEntfernen,
-  positionenAnlegen,
-  positionHinzufuegen,
-  positionsBetraege,
-  positionsBezeichnungen,
   posten,
   tasten,
-  text,
 } from "./hilfen-kosten.js";
+import {
+  adr,
+  kostenDialog as formularOeffnen,
+  posAnlegen,
+  posBetraege,
+  positionEntfernen,
+  positionHinzufuegen,
+  positionsBezeichnungen,
+  rahmen,
+  vorbereiten,
+} from "./hilfen-ap7b.js";
 
-beforeEach(() => uhr());
+beforeEach(() => {
+  vorbereiten();
+  uhr();
+});
 afterEach(() => {
   uhrZurueck();
   aufraeumen();
@@ -55,34 +61,19 @@ afterEach(() => {
 
 const SPEICHERN = "kostenposten_speichern";
 const werteVon = (aufrufe) => aufrufeVon(aufrufe, SPEICHERN)[0].werte;
-
-/** Feld nach Beschriftung, ohne Beachtung der Groß- und Kleinschreibung. */
-function fk(el, name) {
-  const direkt = feld(el, name);
-  if (direkt) return direkt;
-  const klein = name.toLowerCase();
-  const marke = suche(el, "label, legend").find((l) => l.textContent.replace(/\s+/g, " ").trim().toLowerCase().startsWith(klein));
-  return marke?.control ?? marke?.querySelector?.("input, select, textarea") ?? marke?.closest("fieldset") ?? undefined;
-}
-
 const profil = (kostenposten, wartung = ["km"]) => ({ pflichtfelder: { tankung: [], kostenposten, wartung } });
 const mit = (pflicht, wartung) => ({ fahrzeuge: [benziner(1, profil(pflicht, wartung))] });
+const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Leistungszeitraum, Werkstatt, Tags, Kommentar"));
 
 describe("Fahrzeugwahl", () => {
-  it("bietet alle Antriebe und beendete Fahrzeuge an, ohne Vorauswahl bei mehreren", async () => {
-    const fahrzeuge = [
-      benziner(1),
-      benziner(2, { kraftstoffart: "strom", antrieb: "elektro" }),
-      benziner(3, {}, { ende: "2025-01-01" }),
-    ];
+  it("bietet alle Antriebe und inaktive Fahrzeuge an, ohne Vorauswahl bei mehreren", async () => {
+    const fahrzeuge = [benziner(1), benziner(2, { kraftstoffart: "strom", antrieb: "elektro" }), benziner(3, {}, { ende: "2025-01-01" })];
     const { el } = await formularOeffnen({ fahrzeuge });
     for (const nr of [1, 2, 3]) {
-      const tasten3 = tasten(el, `Testwagen ${nr}`).concat(suche(el, "button").filter((b) => b.textContent.includes(`Testwagen ${nr}`)));
-      expect(tasten3.length, `Testwagen ${nr}`).toBeGreaterThan(0);
+      expect(suche(el, "button").filter((b) => b.textContent.includes(`Testwagen ${nr}`)).length, `Testwagen ${nr}`).toBeGreaterThan(0);
     }
-    const formular = suche(el, "button").filter((b) => b.textContent.includes("Testwagen 2"));
-    expect(formular.length).toBeGreaterThan(0);
-    expect(formular.some((b) => istGewaehlt(b))).toBe(false);
+    const knoepfe = suche(el, "button").filter((b) => b.textContent.includes("Testwagen 2"));
+    expect(knoepfe.some((b) => istGewaehlt(b))).toBe(false);
   });
 
   it("bei mehreren Fahrzeugen ist ohne Wahl nichts speicherbar", async () => {
@@ -94,17 +85,16 @@ describe("Fahrzeugwahl", () => {
   });
 
   it.each([
-    ["Strom-Fahrzeug", { kraftstoffart: "strom", antrieb: "elektro" }, {}, "f3"],
-    ["beendetes Fahrzeug", {}, { ende: "2025-01-01" }, "f3"],
-  ])("%s lässt sich wählen und wird gesendet", async (_n, extra, besitzExtra, id) => {
-    const fahrzeuge = [benziner(1), benziner(2), benziner(3, extra, besitzExtra)];
-    const { el, aufrufe } = await formularOeffnen({ fahrzeuge });
+    ["Strom-Fahrzeug", { kraftstoffart: "strom", antrieb: "elektro" }, {}],
+    ["inaktives Fahrzeug", {}, { ende: "2025-01-01" }],
+  ])("%s lässt sich wählen und wird gesendet", async (_n, extra, besitzExtra) => {
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2), benziner(3, extra, besitzExtra)] });
     const wahl = suche(el, "button").filter((b) => b.textContent.replace(/\s+/g, " ").includes("Testwagen 3"));
     wahl[wahl.length - 1].click();
     await ruhe(4);
     await kostenFuellen(el);
     await kostenSpeichern(el);
-    expect(werteVon(aufrufe).fahrzeug_id).toBe(id);
+    expect(werteVon(aufrufe).fahrzeug_id).toBe("f3");
   });
 
   it("ein einziges Fahrzeug ist vorausgewählt", async () => {
@@ -140,13 +130,23 @@ describe("Felder und Vorgaben", () => {
     const ctrl = kategorieFeld(el);
     expect(istPflicht(ctrl)).toBe(true);
     expect(ctrl.value).toBe("");
-    const werte = Object.fromEntries(optionen(ctrl).filter(([w]) => w !== ""));
-    expect(werte).toEqual(KATEGORIEN);
-    await setze(el, "Bezeichnung", "Nur Text");
+    expect(Object.fromEntries(optionen(ctrl).filter(([w]) => w !== ""))).toEqual(KATEGORIEN);
+    setze(el, "Bezeichnung", "Nur Text");
     setze(el, "Betrag", "10");
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
     expect(ungueltig(el)).toContain(kategorieFeld(el));
+  });
+
+  it("Kategorien erscheinen mit ihrem Namen, ausgeblendete werden nicht angeboten", async () => {
+    const kategorien = AUSWAHL_KOSTEN.kategorien.map((k) =>
+      k.schluessel === "pflege" ? { ...k, name: "Autopflege" } : k.schluessel === "sonstiges" ? { ...k, aktiv: false } : k,
+    );
+    const { el } = await formularOeffnen({ antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, kategorien } } });
+    const werte = Object.fromEntries(optionen(kategorieFeld(el)).filter(([w]) => w !== ""));
+    expect(werte.pflege).toBe("Autopflege");
+    expect(werte.sonstiges).toBeUndefined();
+    expect(Object.keys(werte)).toHaveLength(8);
   });
 
   it("Bezeichnung und Betrag sind Pflicht", async () => {
@@ -191,19 +191,12 @@ describe("Felder und Vorgaben", () => {
     expect(werteVon(aufrufe).betrag_cent).toBe(cent);
   });
 
-  it.each(["", "abc", "12,345", "1.2.3"])("Betrag %j ist ungültig", async (eingabe) => {
+  it.each(["", "abc", "12,345", "1.2.3", "-5"])("Betrag %j ist ungültig", async (eingabe) => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el, { betrag: eingabe });
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
     expect(ungueltig(el)).toContain(feld(el, "Betrag"));
-  });
-
-  it("ein Vorzeichen im Betrag ist ohne Positionen nicht erlaubt", async () => {
-    const { el, aufrufe } = await formularOeffnen();
-    await kostenFuellen(el, { betrag: "-5" });
-    await kostenSpeichern(el);
-    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
   });
 
   it("sendet Standardwerte ohne leere Listen und ohne verbotene Felder", async () => {
@@ -218,20 +211,43 @@ describe("Felder und Vorgaben", () => {
   });
 });
 
+describe("Immer sichtbare Felder und aufklappbarer Bereich (C5)", () => {
+  it("Datum, Kilometerstand, Kategorie, Bezeichnung, Art des Betrags und Betrag stehen ohne Aufklappen", async () => {
+    const { el } = await formularOeffnen();
+    kategorieWaehlen(el, "pflege");
+    await ruhe(4);
+    for (const n of ["Datum", "Kilometerstand", "Unterart", "Bezeichnung", "Betrag"]) {
+      expect(feld(el, n), n).toBeTruthy();
+      expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(true);
+    }
+    expect(sichtbarOhneAufklappen(kategorieFeld(el))).toBe(true);
+    expect(artWahl(el)).toBe(ART_AUSGABE);
+  });
+
+  it("Positionen, Leistungszeitraum, Werkstatt, Material, Tags und Kommentar liegen im aufklappbaren Bereich", async () => {
+    const { el } = await formularOeffnen();
+    expect(bereich(el).open).toBe(false);
+    for (const n of ["Leistung von", "Leistung bis", "Durchgeführt von", "Material", "Kommentar"]) {
+      expect(feld(el, n), n).toBeTruthy();
+      expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(false);
+    }
+    expect(sichtbarOhneAufklappen(suche(el, "button").find((b) => /Position hinzufügen/.test(b.textContent)))).toBe(false);
+  });
+});
+
 describe("Unterart", () => {
   it("ist ausgeblendet, wenn die Kategorie keine Unterarten hat", async () => {
     const { el } = await formularOeffnen();
     kategorieWaehlen(el, "versicherung");
     await ruhe(4);
-    expect(fk(el, "Unterart")).toBeUndefined();
+    expect(feld(el, "Unterart")).toBeUndefined();
   });
 
   it("zeigt die Werte aus unterarten der gewählten Kategorie", async () => {
     const { el } = await formularOeffnen();
     kategorieWaehlen(el, "wartung");
     await ruhe(4);
-    const werte = optionen(fk(el, "Unterart")).map(([w]) => w).filter(Boolean);
-    expect(werte).toEqual(AUSWAHL_KOSTEN.unterarten.wartung);
+    expect(optionen(feld(el, "Unterart")).map(([w]) => w).filter(Boolean)).toEqual(AUSWAHL_KOSTEN.unterarten.wartung);
   });
 
   it("ist ohne Eintrag auch bei Profilpflicht nie Pflicht", async () => {
@@ -246,19 +262,29 @@ describe("Unterart", () => {
     await kostenFuellen(el, { kategorie: "pflege" });
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
-    expect(ungueltig(el)).toContain(fk(el, "Unterart"));
+    expect(ungueltig(el)).toContain(feld(el, "Unterart"));
   });
 
-  it("wird gesendet und beim Kategoriewechsel geleert, wenn sie dort nicht vorkommt", async () => {
+  it("wird beim Kategoriewechsel geleert, wenn sie dort nicht vorkommt", async () => {
     const { el, aufrufe } = await formularOeffnen();
     kategorieWaehlen(el, "pflege");
     await ruhe(4);
     setze(el, "Unterart", "Politur");
     await kostenFuellen(el, { kategorie: "wartung", km: "100" });
     await ruhe(4);
-    expect(fk(el, "Unterart").value).toBe("");
+    expect(feld(el, "Unterart").value).toBe("");
     await kostenSpeichern(el);
     expect(werteVon(aufrufe).unterart ?? null).toBeNull();
+  });
+
+  it("wird gesendet, wenn sie gewählt ist", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    kategorieWaehlen(el, "pflege");
+    await ruhe(4);
+    setze(el, "Unterart", "Politur");
+    await kostenFuellen(el, { kategorie: undefined });
+    await kostenSpeichern(el);
+    expect(werteVon(aufrufe).unterart).toBe("Politur");
   });
 
   it("bleibt beim Kategoriewechsel erhalten, wenn sie auch dort vorkommt", async () => {
@@ -269,7 +295,7 @@ describe("Unterart", () => {
     setze(el, "Unterart", "Gleich");
     kategorieWaehlen(el, "wartung");
     await ruhe(4);
-    expect(fk(el, "Unterart").value).toBe("Gleich");
+    expect(feld(el, "Unterart").value).toBe("Gleich");
   });
 });
 
@@ -318,7 +344,7 @@ describe("Positionen", () => {
     await kostenFuellen(el, { kategorie: fall.eingabe.kategorie, bezeichnung: fall.eingabe.bezeichnung, betrag: undefined, km: fall.eingabe.km });
     artSetzen(el, fall.eingabe.art === "Ausgabe" ? ART_AUSGABE : ART_EINNAHME);
     await ruhe(3);
-    await positionenAnlegen(el, fall.eingabe.positionen);
+    await posAnlegen(el, fall.eingabe.positionen);
     await kostenSpeichern(el);
     const w = werteVon(aufrufe);
     expect(w).toMatchObject(fall.werte);
@@ -326,33 +352,36 @@ describe("Positionen", () => {
     expect(w.positionen.reduce((s, p) => s + p.betrag_cent, 0)).toBe(w.betrag_cent);
   });
 
-  it("der Gesamtbetrag ist mit Positionen die Summe und nicht eingebbar", async () => {
+  it("der Betrag ist mit Positionen die Summe, gestrichelt und nicht eingebbar", async () => {
     const { el } = await formularOeffnen();
     await kostenFuellen(el, { betrag: undefined });
-    await positionenAnlegen(el, [
+    await posAnlegen(el, [
       { bezeichnung: "Eins", betrag: "10,00" },
       { bezeichnung: "Zwei", betrag: "2,50" },
     ]);
-    const ctrl = gesamtFeld(el);
-    expect(!ctrl || ctrl.readOnly || ctrl.disabled).toBe(true);
-    expect(text(el)).toContain("12,50");
+    const summe = feld(el, "Summe der Positionen");
+    expect(summe).toBeTruthy();
+    expect(summe.readOnly || summe.disabled).toBe(true);
+    expect(summe.value + text(el)).toContain("12,50");
   });
 
-  it("jede Position braucht Bezeichnung und Betrag", async () => {
+  it("jede Position braucht Bezeichnung und Betrag, der Bereich klappt dafür auf", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el, { betrag: undefined });
     positionHinzufuegen(el);
     await ruhe(3);
+    bereich(el).open = false;
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
     expect(ungueltig(el)).toContain(positionsBezeichnungen(el)[0]);
-    expect(ungueltig(el)).toContain(positionsBetraege(el)[0]);
+    expect(ungueltig(el)).toContain(posBetraege(el)[0]);
+    expect(bereich(el).open).toBe(true);
   });
 
   it("alle Positionen entfernt: Betrag wieder eingebbar, positionen ist null und nie eine leere Liste", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el, { betrag: undefined });
-    await positionenAnlegen(el, [{ bezeichnung: "Eins", betrag: "10,00" }]);
+    await posAnlegen(el, [{ bezeichnung: "Eins", betrag: "10,00" }]);
     positionEntfernen(el, 0);
     await ruhe(4);
     setze(el, "Betrag", "7");
@@ -368,14 +397,13 @@ describe("Positionen", () => {
     await kostenFuellen(el, { betrag: undefined });
     for (let i = 0; i < 101; i += 1) positionHinzufuegen(el);
     await ruhe(8);
-    expect(positionsBezeichnungen(el).length).toBeLessThanOrEqual(100);
-    expect(positionsBezeichnungen(el).length).toBeGreaterThanOrEqual(100);
+    expect(positionsBezeichnungen(el)).toHaveLength(100);
   });
 
   it("die Art des Betrags gilt für alle Positionen: Einnahme dreht jede um", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el, { kategorie: "einnahme", betrag: undefined });
-    await positionenAnlegen(el, [
+    await posAnlegen(el, [
       { bezeichnung: "Eins", betrag: "10,00" },
       { bezeichnung: "Zwei", betrag: "-3,00" },
     ]);
@@ -383,32 +411,25 @@ describe("Positionen", () => {
     expect(werteVon(aufrufe).positionen.map((p) => p.betrag_cent)).toEqual([-1000, 300]);
     expect(werteVon(aufrufe).betrag_cent).toBe(-700);
   });
-
-  it("Positionen sind ohne Aufklappen sichtbar", async () => {
-    const { el } = await formularOeffnen();
-    const taste = suche(el, "button").find((b) => /Position/.test(b.textContent) && /hinzufügen/.test(b.textContent));
-    expect(taste).toBeTruthy();
-    expect(sichtbarOhneAufklappen(taste)).toBe(true);
-  });
 });
 
 describe("Profil der Pflichtfelder", () => {
   it.each([
-    ["unterart", "Unterart", "pflege"],
-    ["durchgefuehrt_von", "durchgeführt von", "pflege"],
-    ["material", "Material", "pflege"],
-    ["bemerkung", "Bemerkung", "pflege"],
-    ["tags", "Tags", "pflege"],
-    ["km", "Kilometerstand", "pflege"],
-  ])("Pflichtfeld %s ist sichtbar, gekennzeichnet und wird geprüft", async (schluessel, name, kategorie) => {
+    ["unterart", "Unterart"],
+    ["durchgefuehrt_von", "Durchgeführt von"],
+    ["material", "Material"],
+    ["bemerkung", "Kommentar"],
+    ["tags", "Tags"],
+    ["km", "Kilometerstand"],
+  ])("Pflichtfeld %s steht oberhalb des aufklappbaren Bereichs, ist gekennzeichnet und wird geprüft", async (schluessel, name) => {
     const { el, aufrufe } = await formularOeffnen(mit([schluessel]));
-    kategorieWaehlen(el, kategorie);
+    kategorieWaehlen(el, "pflege");
     await ruhe(4);
-    const ctrl = fk(el, name);
+    const ctrl = feld(el, name) ?? suche(el, "label, legend").find((l) => l.textContent.trim().startsWith(name))?.closest("fieldset");
     expect(ctrl, name).toBeTruthy();
     expect(sichtbarOhneAufklappen(ctrl)).toBe(true);
     if (ctrl.localName !== "fieldset") expect(istPflicht(ctrl)).toBe(true);
-    await kostenFuellen(el, { kategorie });
+    await kostenFuellen(el, { kategorie: "pflege" });
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
     expect(ungueltig(el).length).toBeGreaterThan(0);
@@ -422,19 +443,13 @@ describe("Profil der Pflichtfelder", () => {
     expect(werteVon(aufrufe)).toMatchObject({ km: 1234, material: "Teil" });
   });
 
-  it("ohne Pflichtfelder liegen die übrigen Angaben unter Weitere Angaben, der Kilometerstand ist optional", async () => {
+  it("ohne Pflichtfelder bleibt der Kilometerstand optional und die übrigen Angaben im aufklappbaren Bereich", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
-    expect(sichtbarOhneAufklappen(fk(el, "Material"))).toBe(false);
+    expect(sichtbarOhneAufklappen(feld(el, "Material"))).toBe(false);
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(1);
     expect(werteVon(aufrufe).km ?? null).toBeNull();
-  });
-
-  it("die sichtbaren Standardfelder stehen ohne Aufklappen", async () => {
-    const { el } = await formularOeffnen();
-    for (const n of ["Datum", "Bezeichnung", "Betrag"]) expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(true);
-    expect(sichtbarOhneAufklappen(kategorieFeld(el))).toBe(true);
   });
 
   it("wartung verlangt den Kilometerstand mit Standardprofil", async () => {
@@ -443,7 +458,6 @@ describe("Profil der Pflichtfelder", () => {
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
     expect(ungueltig(el)).toContain(feld(el, "Kilometerstand"));
-    expect(sichtbarOhneAufklappen(feld(el, "Kilometerstand"))).toBe(true);
   });
 
   it("wartung ohne Schlüssel im Profil verlangt den Kilometerstand nicht", async () => {
@@ -477,23 +491,6 @@ describe("Profil der Pflichtfelder", () => {
 });
 
 describe("Leistungszeitraum", () => {
-  const von = (el) => fk(el, "Leistungszeitraum von") ?? fk(el, "von");
-  const bis = (el) => fk(el, "Leistungszeitraum bis") ?? fk(el, "bis");
-
-  async function sende(vonWert, bisWert) {
-    const r = await formularOeffnen();
-    await kostenFuellen(r.el);
-    const d = suche(r.el, "details");
-    d.forEach((x) => {
-      x.open = true;
-    });
-    await ruhe(3);
-    setze(r.el, "Leistungszeitraum von", vonWert);
-    setze(r.el, "Leistungszeitraum bis", bisWert);
-    await kostenSpeichern(r.el);
-    return r;
-  }
-
   it.each([
     ["2026-10-01", "2026-10-31", true],
     ["2026-10-01", "2026-10-01", true],
@@ -502,7 +499,11 @@ describe("Leistungszeitraum", () => {
     ["", "2026-10-31", false],
     ["2026-10-31", "2026-10-01", false],
   ])("von %j bis %j: gültig=%s", async (a, b, gueltig) => {
-    const { el, aufrufe } = await sende(a, b);
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el);
+    setze(el, "Leistung von", a);
+    setze(el, "Leistung bis", b);
+    await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(gueltig ? 1 : 0);
     if (gueltig && a) expect(werteVon(aufrufe)).toMatchObject({ leistung_von: a, leistung_bis: b });
     if (gueltig && !a) {
@@ -511,10 +512,8 @@ describe("Leistungszeitraum", () => {
     }
     if (!gueltig) {
       expect(ungueltig(el).length).toBeGreaterThan(0);
-      expect(sichtbarOhneAufklappen(ungueltig(el)[0])).toBe(true);
+      expect(bereich(el).open).toBe(true);
     }
-    expect(von(el)).toBeTruthy();
-    expect(bis(el)).toBeTruthy();
   });
 });
 
@@ -524,17 +523,17 @@ describe("Freitexte, Tags und weitere Angaben", () => {
     await kostenFuellen(el);
     for (const name of AUSWAHL_KOSTEN.tags) umschalten(schalter(el, name));
     await ruhe(3);
+    expect(istAn(schalter(el, AUSWAHL_KOSTEN.tags[0]))).toBe(true);
     await kostenSpeichern(el);
     expect([...werteVon(aufrufe).tags].sort()).toEqual([...AUSWAHL_KOSTEN.tags].sort());
-    expect(istAn(schalter(el, AUSWAHL_KOSTEN.tags[0])) || true).toBe(true);
   });
 
-  it("durchgeführt von, Material und Bemerkung werden gesendet", async () => {
+  it("Durchgeführt von, Material und Kommentar werden gesendet", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
     setze(el, "Material", "Teil-M");
-    setze(el, "Bemerkung", "Hinweis-B");
-    setze(el, "durchgeführt von", "Werkstatt-W");
+    setze(el, "Kommentar", "Hinweis-B");
+    setze(el, "Durchgeführt von", "Werkstatt-W");
     await kostenSpeichern(el);
     expect(werteVon(aufrufe)).toMatchObject({ material: "Teil-M", bemerkung: "Hinweis-B", durchgefuehrt_von: "Werkstatt-W" });
   });
@@ -557,23 +556,17 @@ describe("Speichern", () => {
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(1);
   });
 
-  it("nach dem Speichern erscheint eine Bestätigung und die Liste wird neu geladen", async () => {
-    const { el, aufrufe } = await formularOeffnen({ antworten: { [SPEICHERN]: { id: "k99" } } });
-    await kostenFuellen(el);
-    await kostenSpeichern(el);
-    expect(suche(el, '[role="status"]').length).toBeGreaterThan(0);
-    expect(aufrufeVon(aufrufe, "kostenposten").length).toBeGreaterThanOrEqual(2);
-  });
-
   it.each([
     ["Serverfehler", wirfFehler("invalid_format")],
     ["Sicherungspause", wirfFehler("sicherung_laeuft")],
     ["Verbindungsfehler ohne Code", wirfOhneCode()],
     ["fehlende Berechtigung", wirfFehler("unauthorized")],
-  ])("%s: Eingaben bleiben, ein Fehler wird gezeigt", async (_n, fehler) => {
+    ["Fehler ohne Text des Servers", { __fehler: { code: "ungueltige_daten" } }],
+  ])("%s: der Dialog bleibt mit allen Eingaben offen und zeigt einen Fehler", async (_n, fehler) => {
     const { el } = await formularOeffnen({ antworten: { [SPEICHERN]: fehler } });
     await kostenFuellen(el, { bezeichnung: "Bleibt", betrag: "42,5" });
     await kostenSpeichern(el);
+    expect(suche(el, "ccp-dialog")).toHaveLength(1);
     expect(feld(el, "Bezeichnung").value).toBe("Bleibt");
     expect(feld(el, "Betrag").value).toBe("42,5");
     expect(kategorieFeld(el).value).toBe("pflege");
@@ -583,13 +576,98 @@ describe("Speichern", () => {
   it("Eingaben samt Positionen bleiben bei neuem hass-Objekt und Wechsel von narrow", async () => {
     const { el, hass } = await formularOeffnen();
     await kostenFuellen(el, { betrag: undefined, bezeichnung: "Bleibt" });
-    await positionenAnlegen(el, [{ bezeichnung: "Eins", betrag: "10,00" }]);
+    await posAnlegen(el, [{ bezeichnung: "Eins", betrag: "10,00" }]);
     el.hass = { ...hass };
     el.narrow = true;
     await ruhe(6);
     expect(feld(el, "Bezeichnung").value).toBe("Bleibt");
     expect(positionsBezeichnungen(el)[0].value).toBe("Eins");
-    expect(positionsBetraege(el)[0].value).toBe("10,00");
+    expect(posBetraege(el)[0].value).toBe("10,00");
+  });
+});
+
+describe("Fehlerzustände im Neu-Formular", () => {
+  const gueltig = (c) => c.getAttribute("aria-invalid") !== "true";
+  const tippe = (c, wert) => {
+    c.value = wert;
+    c.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+  };
+
+  it("ein Kategoriewechsel nimmt den Fehler der Unterart zurück", async () => {
+    const { el, aufrufe } = await formularOeffnen(mit(["unterart"]));
+    await kostenFuellen(el, { kategorie: "pflege" });
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(gueltig(feld(el, "Unterart"))).toBe(false);
+    kategorieWaehlen(el, "wartung");
+    await ruhe(5);
+    expect(gueltig(feld(el, "Unterart"))).toBe(true);
+  });
+
+  it("Eingaben in einer Position nehmen deren Fehler zurück, Entfernen räumt alle Positionsfehler ab", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el, { betrag: undefined });
+    await posAnlegen(el, [{ bezeichnung: "", betrag: "" }]);
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(gueltig(positionsBezeichnungen(el)[0])).toBe(false);
+    expect(gueltig(posBetraege(el)[0])).toBe(false);
+    tippe(positionsBezeichnungen(el)[0], "Teil A");
+    await ruhe(3);
+    expect(gueltig(positionsBezeichnungen(el)[0])).toBe(true);
+    expect(gueltig(posBetraege(el)[0])).toBe(false);
+    tippe(posBetraege(el)[0], "5,00");
+    await ruhe(3);
+    expect(gueltig(posBetraege(el)[0])).toBe(true);
+    tippe(posBetraege(el)[0], "");
+    await kostenSpeichern(el);
+    expect(gueltig(posBetraege(el)[0])).toBe(false);
+    positionEntfernen(el, 0);
+    await ruhe(4);
+    expect(posBetraege(el)).toHaveLength(0);
+  });
+
+  it("Entfernen einer Position lässt einen Fehler an einem anderen Feld stehen", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el, {});
+    await posAnlegen(el, [{ bezeichnung: "", betrag: "" }]);
+    setze(el, "Datum", "kein Datum");
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(gueltig(feld(el, "Datum"))).toBe(false);
+    positionEntfernen(el, 0);
+    await ruhe(4);
+    expect(gueltig(feld(el, "Datum"))).toBe(false);
+  });
+
+  it("Positionen über der Höchstsumme werden als Betragsfehler abgelehnt", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el, { betrag: undefined });
+    await posAnlegen(el, [
+      { bezeichnung: "A", betrag: "999999,99" },
+      { bezeichnung: "B", betrag: "999999,99" },
+    ]);
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(gueltig(feld(el, "Summe der Positionen"))).toBe(false);
+  });
+
+  it("eine Eingabe in die Summe ändert sie nicht", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el, { betrag: undefined });
+    await posAnlegen(el, [{ bezeichnung: "A", betrag: "10,00" }]);
+    tippe(feld(el, "Summe der Positionen"), "99,00");
+    await kostenSpeichern(el);
+    expect(werteVon(aufrufe).betrag_cent).toBe(1000);
+  });
+
+  it("Abschicken des Formulars über die Tastatur lädt die Seite nicht neu und sendet nichts", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    const ev = new Event("submit", { bubbles: true, cancelable: true });
+    suche(el, "form")[0].dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    await ruhe(3);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
   });
 });
 
@@ -618,8 +696,6 @@ describe("Verbindung beim Speichern verloren (J4)", () => {
     return { el, aufrufe, meldung };
   }
 
-  const reihenfolge = (aufrufe) => aufrufe.map((a) => a.type.replace("car_cost_pilot/", ""));
-
   it("nach Verbindungsverlust steht der Hinweis auf die unklare Speicherung", async () => {
     const { meldung } = await ablauf([]);
     expect(meldung).toMatch(/Es ist unklar, ob .* gespeichert wurde\./);
@@ -633,13 +709,29 @@ describe("Verbindung beim Speichern verloren (J4)", () => {
   it("ohne passenden Posten wird genau einmal mehr gesendet, nach dem Neuladen", async () => {
     const { aufrufe } = await ablauf([]);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(2);
-    const r = reihenfolge(aufrufe);
-    // Das Neuladen nach dem zweiten, erfolgreichen Speichern ist regulär; entscheidend ist
-    // ein Laden zwischen dem ersten und dem zweiten Senden.
-    const erstes = r.indexOf(SPEICHERN);
-    const zweites = r.lastIndexOf(SPEICHERN);
-    const dazwischen = r.slice(erstes + 1, zweites).filter((t) => t === "kostenposten");
+    const r = aufrufe.map((a) => a.type.replace("car_cost_pilot/", ""));
+    const dazwischen = r.slice(r.indexOf(SPEICHERN) + 1, r.lastIndexOf(SPEICHERN)).filter((t) => t === "kostenposten");
     expect(dazwischen.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("scheitert auch die Kontrolle durch Neuladen, wird erneut gesendet", async () => {
+    let versuche = 0;
+    const { el, aufrufe } = await formularOeffnen({
+      antworten: {
+        kostenposten: () => {
+          if (versuche > 0) return wirfOhneCode();
+          return { eintraege: [] };
+        },
+        [SPEICHERN]: () => {
+          versuche += 1;
+          return versuche === 1 ? wirfOhneCode() : { id: "k8" };
+        },
+      },
+    });
+    await kostenFuellen(el);
+    await kostenSpeichern(el);
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(2);
   });
 
   it.each([
@@ -654,27 +746,81 @@ describe("Verbindung beim Speichern verloren (J4)", () => {
   });
 });
 
-describe("Maskierung im Formular", () => {
+describe("Maskierung und Rechte", () => {
   const BOESE = '<img src=x onerror="window.__x=1">';
 
   it("zeigt Fahrzeugnamen, Listenwerte, Tags und eingegebene Positionen nur als Text", async () => {
     const { el } = await formularOeffnen({
       fahrzeuge: [benziner(1, { name: BOESE })],
-      antworten: { auswahllisten: { tags: [BOESE], unterarten: { pflege: [BOESE] }, kraftstoffsorten: [] } },
+      antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: [BOESE], unterarten: { pflege: [BOESE] } } },
     });
     kategorieWaehlen(el, "pflege");
     await ruhe(4);
-    await positionenAnlegen(el, [{ bezeichnung: BOESE, betrag: "1" }]);
+    await posAnlegen(el, [{ bezeichnung: BOESE, betrag: "1" }]);
     expect(suche(el, "img")).toHaveLength(0);
     expect(window.__x).toBeUndefined();
     expect(text(el)).toContain(BOESE);
   });
-});
 
-describe("Rechte", () => {
-  it("nur finanzdetails: kein Formular und kein auswahllisten", async () => {
-    const { aufrufe, el } = await (await import("./hilfen-kosten.js")).kostenOeffnen({ rechte: RECHTE.finanz, zeilen: [posten(1)] });
+  it("nur Finanzdetails: kein Formular und kein auswahllisten", async () => {
+    const { aufrufe, el } = await rahmen({
+      route: adr("kosten"),
+      rechte: RECHTE.finanz,
+      antworten: { kostenposten: { eintraege: [posten(1)] } },
+      warteAuf: "Posten 1",
+    });
     expect(tasten(el, "Neuer Kostenposten")).toHaveLength(0);
     expect(aufrufeVon(aufrufe, "auswahllisten")).toEqual([]);
+  });
+});
+
+describe("Ohne aktives Fahrzeug und Datumsfehler (D2, D3)", () => {
+  it("ein beendetes Fahrzeug nimmt den Posten auf, ohne eine Liste zu laden", async () => {
+    const beendet = benziner(1, {}, { ende: "2025-01-01" });
+    const r = await formularOeffnen({ fahrzeuge: [beendet] });
+    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+    await kostenFuellen(r.el);
+    await kostenSpeichern(r.el);
+    const a = aufrufeVon(r.aufrufe, SPEICHERN);
+    expect(a).toHaveLength(1);
+    expect(a[0].werte.fahrzeug_id).toBe("f1");
+    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+  });
+
+  it("ein leeres Datum wird als Pflichtfehler gemeldet, nichts wird gesendet", async () => {
+    const r = await formularOeffnen();
+    await kostenFuellen(r.el, { bezeichnung: "" });
+    setze(r.el, "Datum", "");
+    await ruhe(3);
+    await kostenSpeichern(r.el);
+    expect(aufrufeVon(r.aufrufe, SPEICHERN)).toHaveLength(0);
+    const datum = feld(r.el, "Datum");
+    expect(datum.getAttribute("aria-invalid")).toBe("true");
+    const pflicht = fehlertext(feld(r.el, "Bezeichnung"));
+    expect(pflicht).not.toBe("");
+    expect(fehlertext(datum)).toBe(pflicht);
+  });
+
+  it("ein fünfstelliges Jahr wird als ungültiges Datum abgewiesen", async () => {
+    const r = await formularOeffnen();
+    await kostenFuellen(r.el, { bezeichnung: "Reifen" });
+    const datum = feld(r.el, "Datum");
+    datum.value = "20266-01-01";
+    datum.dispatchEvent(new Event("input", { bubbles: true }));
+    datum.dispatchEvent(new Event("change", { bubbles: true }));
+    await ruhe(3);
+    await kostenSpeichern(r.el);
+    expect(aufrufeVon(r.aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(feld(r.el, "Datum").getAttribute("aria-invalid")).toBe("true");
+    expect(fehlertext(feld(r.el, "Datum"))).not.toBe("");
+  });
+
+  it("ein ungültiger Positionsbetrag wird abgelehnt, eine negative Summe mit Minus gezeigt", async () => {
+    const r = await formularOeffnen();
+    await kostenFuellen(r.el, { betrag: undefined });
+    await posAnlegen(r.el, [{ bezeichnung: "Teil", betrag: "abc" }]);
+    await kostenSpeichern(r.el);
+    expect(aufrufeVon(r.aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(suche(r.el, '[aria-invalid="true"]').length).toBeGreaterThan(0);
   });
 });

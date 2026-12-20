@@ -190,6 +190,7 @@ def test_einstellungen_fuer_erfassen_nur_auswahllisten(name):
             "protokoll_monate",
             "migration_angehalten",
             "auswahl_kraftstoffsorten",
+            "auswahl_kategorien",
             "sync_stand",
             "Auswahl_tags",
             "auswahl_tags_x",
@@ -200,6 +201,7 @@ def test_einstellungen_fuer_erfassen_nur_auswahllisten(name):
         "auswahl_tags",
         "auswahl_unterarten",
         "auswahl_kraftstoffsorten",
+        "auswahl_kategorien",
     ]
 
 

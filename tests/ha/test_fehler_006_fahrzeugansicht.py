@@ -16,7 +16,7 @@ from .hilfen_ap05 import DEMODATEN, vorschau
 from .hilfen_ha import kontext
 from .hilfen_ws import Umgebung
 
-NAMEN = {"Musterkombi", "Stadtflitzer"}
+NAMEN = {"Musterkombi", "Stadtflitzer", "Pendlerlimousine", "Stromer"}
 
 
 @pytest.fixture
@@ -34,7 +34,12 @@ async def test_fix_006_admin_sieht_demofahrzeuge_mit_kaufpreis(instanz):
     antwort = await instanz.ok("fahrzeuge", mit_beendeten=False)
     eintraege = antwort["eintraege"]
     assert {e["name"] for e in eintraege} == NAMEN
-    assert {e["besitz"]["kaufpreis_cent"] for e in eintraege} == {2150000, 1380000}
+    assert {e["besitz"]["kaufpreis_cent"] for e in eintraege} == {
+        2150000,
+        1380000,
+        3290000,
+        None,
+    }
 
 
 @pytest.mark.parametrize(

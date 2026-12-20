@@ -121,7 +121,12 @@ KONFIGURATIONSFELDER_FAHRZEUG = frozenset(
     }
 )
 AUSWAHLLISTEN = frozenset(
-    {"auswahl_tags", "auswahl_unterarten", "auswahl_kraftstoffsorten"}
+    {
+        "auswahl_tags",
+        "auswahl_unterarten",
+        "auswahl_kraftstoffsorten",
+        "auswahl_kategorien",
+    }
 )
 HINWEISE_NUR_FINANZDETAILS = frozenset(
     {

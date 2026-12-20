@@ -62,6 +62,8 @@ BEFEHLE = {
     "regel_loeschen": "stammdaten_schreiben",
     "auswahllisten": "auswahllisten_lesen",
     "auswahlliste_speichern": "stammdaten_schreiben",
+    "auswahlwert_umbenennen": "stammdaten_schreiben",
+    "verlauf": "kosten_lesen",
     "tankungen": "belege_lesen",
     "tankung_speichern": "belege_schreiben",
     "tankung_loeschen": "belege_schreiben",
@@ -87,13 +89,29 @@ BEFEHLE = {
 }
 
 
+SCHLUESSEL_KATEGORIEN = (
+    "versicherung",
+    "behoerde",
+    "wartung",
+    "pflege",
+    "leasing_miete",
+    "dienstwagen",
+    "sonstiges",
+    "einnahme",
+    "einnahme_energie",
+)
+KATEGORIEN_VOLL = [
+    {"schluessel": s, "name": None, "aktiv": True} for s in SCHLUESSEL_KATEGORIEN
+]
+
+
 def darf(profil: str, befehl: str) -> bool:
     """Erlaubnis laut Vorgangstabelle in AP03."""
     verwalten, erfassen, finanz = PROFILE[profil]
     return {
         "rechte_eigene": True,
         "fahrzeuge_lesen": erfassen or finanz,
-        "auswahllisten_lesen": erfassen,
+        "auswahllisten_lesen": erfassen or finanz,
         "kennzahlen_lesen": erfassen or finanz,
         "belege_lesen": erfassen or finanz,
         "belege_schreiben": erfassen,
@@ -101,6 +119,7 @@ def darf(profil: str, befehl: str) -> bool:
         "kostenposten_schreiben": erfassen,
         "offene_posten_bestaetigen": erfassen and finanz,
         "finanzstammdaten_lesen": finanz,
+        "kosten_lesen": finanz,
     }.get(BEFEHLE[befehl], verwalten)
 
 
@@ -378,6 +397,10 @@ class Umgebung:
             return {"eintrag_id": ids["regel_a"]}
         if befehl == "auswahlliste_speichern":
             return {"liste": "tags", "werte": ["urlaub", "arbeit"]}
+        if befehl == "auswahlwert_umbenennen":
+            return {"liste": "tags", "alt": "Urlaub", "neu": "Dienstreise"}
+        if befehl == "verlauf":
+            return {"fahrzeug_id": a}
         if befehl == "tankung_speichern":
             werte = tankung(a, "2025-07-01", 12500)
             return {"werte": werte}

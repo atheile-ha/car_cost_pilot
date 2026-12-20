@@ -62,6 +62,7 @@ def _zeitpunkt(wert: Any) -> bool:
     return zeitpunkt.tzinfo is not None and zeitpunkt.year in _JAHRE
 
 
+_LISTEN = ("tags", "unterarten", "kraftstoffsorten", "kategorien")
 KENNUNG = _muster(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 BENUTZER = _muster(r"[0-9a-f]{32}")
 TEXT = _regel(lambda w: isinstance(w, str))
@@ -101,7 +102,7 @@ _SPALTEN = {
     "tankung": {
         KENNUNG: "fahrzeug_id",
         ZEITPUNKT: "zeitpunkt",
-        GANZ: "km menge_ml betrag_cent original_betrag_cent",
+        GANZ: "km menge_ml betrag_cent original_betrag_cent fuellstand_prozent",
         TEXT: "waehrung kurs_eur kraftstoffsorte land anzeige_verbrauch kommentar",
         SCHALTER: "voll",
         LISTE: "tags merker",
@@ -144,14 +145,23 @@ FAHRZEUG_PFLICHT = _schema({vol.Required("fahrzeug_id"): KENNUNG})
 FAHRZEUG_WAHL = _schema({vol.Optional("fahrzeug_id"): KENNUNG})
 
 
+_ADBLUE = _schema(
+    {
+        vol.Required("menge_ml"): vol.All(GANZ, vol.Range(min=1)),
+        vol.Required("betrag_cent"): vol.All(GANZ, vol.Range(min=0)),
+    }
+)
+
+
 def speichern(tabelle: str) -> vol.Schema:
     """Grundform: ohne `eintrag_id` anlegen, mit `eintrag_id` ändern."""
-    return _schema(
-        {
-            vol.Optional("eintrag_id"): KENNUNG,
-            vol.Required("werte"): _werte(tabelle),
-        }
-    )
+    felder = {
+        vol.Optional("eintrag_id"): KENNUNG,
+        vol.Required("werte"): _werte(tabelle),
+    }
+    if tabelle == "tankung":
+        felder[vol.Optional("adblue")] = _ADBLUE
+    return _schema(felder)
 
 
 FAHRZEUGE = _schema({vol.Optional("mit_beendeten", default=True): WAHRHEIT})
@@ -179,8 +189,16 @@ BESTAETIGEN = _schema(
 VERGLEICH = _schema({vol.Optional("fahrzeug_ids"): vol.All(LISTE, [KENNUNG])})
 AUSWAHLLISTE = _schema(
     {
-        vol.Required("liste"): vol.In(("tags", "unterarten", "kraftstoffsorten")),
+        vol.Required("liste"): vol.In(_LISTEN),
         vol.Required("werte"): vol.Any(LISTE, ABBILDUNG),
+    }
+)
+UMBENENNEN = _schema(
+    {
+        vol.Required("liste"): vol.In(_LISTEN[:3]),
+        vol.Optional("gruppe"): TEXT,
+        vol.Required("alt"): TEXT,
+        vol.Required("neu"): TEXT,
     }
 )
 EINSTELLUNGEN = _schema(

@@ -98,7 +98,7 @@ async def test_ohne_benutzer_und_ohne_admin_abgelehnt(umgebung, spione, name, pr
 
 # ---------------------------------------------------------------------- Migration
 async def _mit_sicherungskopie(hass, hass_ws_client, monkeypatch) -> Umgebung:
-    """Eintrag auf Stand 2 mit Sicherungskopie des Stands 1."""
+    """Eintrag mit Zusatzschritt und Sicherungskopie des Stands davor."""
     schritte = _mit_zusatzschritt(monkeypatch)
     pfad = db_pfad(hass)
 
@@ -114,21 +114,27 @@ async def _mit_sicherungskopie(hass, hass_ws_client, monkeypatch) -> Umgebung:
 async def test_zuruecksetzen_und_freigeben(hass, hass_ws_client, monkeypatch):
     umgebung = await _mit_sicherungskopie(hass, hass_ws_client, monkeypatch)
     eintrag = umgebung.eintrag
-    assert await roh(hass, "PRAGMA user_version") == [(2,)]
+    assert await roh(hass, "PRAGMA user_version") == [
+        (migrationen.SCHRITTE[-1].version,)
+    ]
 
     await aktion(umgebung, "migration_zuruecksetzen")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert eintrag.state is ConfigEntryState.SETUP_ERROR
     assert eintrag.error_reason_translation_key == "migration_angehalten"
     assert hinweis(hass, "migration_angehalten") is not None
-    assert await roh(hass, "PRAGMA user_version") == [(1,)]
+    assert await roh(hass, "PRAGMA user_version") == [
+        (migrationen.SCHRITTE[-2].version,)
+    ]
     await umgebung.erwarte("nicht_bereit", "fahrzeuge")
 
     await aktion(umgebung, "migration_freigeben")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert eintrag.state is ConfigEntryState.LOADED
     assert hinweis(hass, "migration_angehalten") is None
-    assert await roh(hass, "PRAGMA user_version") == [(2,)]
+    assert await roh(hass, "PRAGMA user_version") == [
+        (migrationen.SCHRITTE[-1].version,)
+    ]
     await umgebung.ok("fahrzeuge")
 
 

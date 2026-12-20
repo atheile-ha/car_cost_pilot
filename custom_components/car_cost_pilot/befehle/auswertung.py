@@ -6,6 +6,7 @@ Kennzahlen liegen ungefiltert im Speicher, je Fahrzeug und Tag bis zur nächsten
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
@@ -27,18 +28,36 @@ def _fahrzeugdaten(a: Anfrage, fahrzeug_id: str) -> Fahrzeugdaten:
     return fahrzeugdaten_aus_zeilen(fahrzeug, *zeilen, a.zeitzone)
 
 
-def _kennzahlen_von(a: Anfrage, fahrzeug_id: str) -> dict:
+def _gespeichert(a: Anfrage, schluessel: tuple, berechnen: Callable[[], Any]) -> Any:
     """Ungefiltert, aus dem Speicher oder neu berechnet."""
-    schluessel = (fahrzeug_id, a.heute)
     stand = a.laufzeit.datenbank.aenderungen
     gespeichert = a.laufzeit.kennzahlen.get(schluessel)
     if gespeichert is not None and gespeichert[0] == stand:
         return gespeichert[1]
-    werte = als_json(
-        asdict(kennzahlen.kennzahlen(_fahrzeugdaten(a, fahrzeug_id), a.heute))
-    )
+    werte = als_json(berechnen())
     a.laufzeit.kennzahlen[schluessel] = (stand, werte)
     return werte
+
+
+def _kennzahlen_von(a: Anfrage, fahrzeug_id: str) -> dict:
+    return _gespeichert(
+        a,
+        (fahrzeug_id, a.heute),
+        lambda: asdict(kennzahlen.kennzahlen(_fahrzeugdaten(a, fahrzeug_id), a.heute)),
+    )
+
+
+def _verlauf(a: Anfrage, daten: dict) -> dict:
+    fahrzeug_id = daten["fahrzeug_id"]
+    punkte = _gespeichert(
+        a,
+        ("verlauf", fahrzeug_id, a.heute),
+        lambda: [
+            asdict(punkt)
+            for punkt in kennzahlen.verlauf(_fahrzeugdaten(a, fahrzeug_id), a.heute)
+        ],
+    )
+    return {"eintraege": _filtern(a, "verlauf", punkte)}
 
 
 def _filtern(a: Anfrage, art: str, werte: Any) -> Any:
@@ -85,6 +104,7 @@ BEFEHLE = {
     "kennzahlen": Befehl("kennzahlen_lesen", schema.FAHRZEUG_PFLICHT, _kennzahlen),
     "tankungsliste": Befehl("belege_lesen", schema.FAHRZEUG_PFLICHT, _tankungsliste),
     "vergleich": Befehl("kennzahlen_lesen", schema.VERGLEICH, _vergleich),
+    "verlauf": Befehl("kosten_lesen", schema.FAHRZEUG_PFLICHT, _verlauf),
     "kalenderjahre": Befehl(
         "kennzahlen_lesen", schema.FAHRZEUG_PFLICHT, _kalenderjahre
     ),

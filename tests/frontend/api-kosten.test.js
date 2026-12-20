@@ -43,6 +43,22 @@ describe("Befehle für Kostenposten", () => {
   });
 });
 
+describe("Befehl für Restwerte", () => {
+  it("restwertSpeichern ohne Nummer legt neu an", async () => {
+    const { api, aufrufe } = werkzeug({ restwert_speichern: { id: "r1" } });
+    await api.restwertSpeichern({ wert_cent: 5 });
+    expect(aufrufe).toEqual([{ type: "car_cost_pilot/restwert_speichern", werte: { wert_cent: 5 } }]);
+  });
+
+  it("restwertSpeichern mit Nummer ändert", async () => {
+    const { api, aufrufe } = werkzeug({ restwert_speichern: { id: "r1" } });
+    await api.restwertSpeichern({ wert_cent: 5 }, "r1");
+    expect(aufrufe).toEqual([
+      { type: "car_cost_pilot/restwert_speichern", werte: { wert_cent: 5 }, eintrag_id: "r1" },
+    ]);
+  });
+});
+
 describe("Befehl postenBestaetigen", () => {
   it("ohne Änderungen sendet nur die Nummer", async () => {
     const { api, aufrufe } = werkzeug({ posten_bestaetigen: { id: "k1" } });

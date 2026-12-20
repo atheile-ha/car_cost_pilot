@@ -94,8 +94,14 @@ def verstoesse(name: str, quelle: str) -> list[str]:
         for text in zeichenketten
         if re.match(r"\s*(http:|https:|//)", text)
     ]
+    # Das Wort „history“ darf in Anzeigetexten stehen („Value history“); verboten ist
+    # der Zugriff, auch als Name in einer Zeichenkette (window["history"]).
+    nur_namen = (
+        code + "\n" + "\n".join(z for z in zeichenketten if re.fullmatch(r"\w+", z))
+    )
     for regel, (erlaubt, muster) in NUR_IN.items():
-        if name != erlaubt and muster.search(alles):
+        suchtext = nur_namen if regel == "history" else alles
+        if name != erlaubt and muster.search(suchtext):
             gefunden.append(f"{regel} nur in {erlaubt}")
     return gefunden
 

@@ -1,5 +1,6 @@
 // Anzeigeformate: Beträge, Zahlen, Daten und der Zustand eines Besitzes.
 import { datumUhrzeitAus } from "./eingabe.js";
+import { texte } from "./texte.js";
 
 export function betrag(cent, sprache) {
   return new Intl.NumberFormat(sprache, { style: "currency", currency: "EUR" }).format(cent / 100);
@@ -41,6 +42,17 @@ export function heute(zeitzone) {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+/** Besitzdauer aus `[Monate, Tage]`: Jahre, Monate, Tage; Teile mit 0 entfallen, `[0,0]` ergibt „0 Tage“. */
+export function besitzdauer([monate, tage], sprache) {
+  const e = texte(sprache).einheit;
+  const teil = (n, [einzahl, mehrzahl]) => `${n} ${n === 1 ? einzahl : mehrzahl}`;
+  const teile = [];
+  if (monate >= 12) teile.push(teil(Math.floor(monate / 12), e.jahr));
+  if (monate % 12 > 0) teile.push(teil(monate % 12, e.monat));
+  if (tage > 0 || teile.length === 0) teile.push(teil(tage, e.tag));
+  return teile.join(", ");
 }
 
 /** Schlüssel des Zustands, gleiche Regel wie der Server. */

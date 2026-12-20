@@ -1,5 +1,5 @@
 // Hilfen für die Tests der Ansichten "Kosten" und "Offene Posten" (AP7a Teil D). Alle Daten sind erfunden.
-import { RECHTE } from "./hilfen.js";
+import { RECHTE, unterartenVoll } from "./hilfen.js";
 import {
   ansichtOeffnen,
   AUSWAHL,
@@ -30,7 +30,7 @@ export const KATEGORIEN = {
 
 export const AUSWAHL_KOSTEN = {
   ...AUSWAHL,
-  unterarten: { pflege: ["Wäsche", "Politur"], wartung: ["Inspektion", "Reifen"] },
+  unterarten: unterartenVoll({ pflege: ["Wäsche", "Politur"], wartung: ["Inspektion", "Reifen"] }),
 };
 
 export const ART_AUSGABE = "Ausgabe";

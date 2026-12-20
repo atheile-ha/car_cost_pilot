@@ -23,10 +23,17 @@ export function erzeugeApi(holeHass) {
     einstellungen: () => befehl("einstellungen"),
     tankungen: (fahrzeugId) => befehl("tankungen", { fahrzeug_id: fahrzeugId }),
     tankungsliste: (fahrzeugId) => befehl("tankungsliste", { fahrzeug_id: fahrzeugId }),
-    tankungSpeichern: (werte, eintragId) =>
-      befehl("tankung_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
+    tankungSpeichern: (werte, eintragId, adblue) =>
+      befehl("tankung_speichern", {
+        werte,
+        ...(eintragId === undefined ? {} : { eintrag_id: eintragId }),
+        ...(adblue === undefined ? {} : { adblue }),
+      }),
     tankungLoeschen: (eintragId) => befehl("tankung_loeschen", { eintrag_id: eintragId }),
     auswahllisten: () => befehl("auswahllisten"),
+    auswahllisteSpeichern: (liste, werte) => befehl("auswahlliste_speichern", { liste, werte }),
+    auswahlwertUmbenennen: (daten) => befehl("auswahlwert_umbenennen", daten),
+    einstellungenSpeichern: (werte) => befehl("einstellungen_speichern", werte),
     kostenposten: (fahrzeugId, status) =>
       befehl("kostenposten", status === undefined ? { fahrzeug_id: fahrzeugId } : { fahrzeug_id: fahrzeugId, status }),
     kostenpostenSpeichern: (werte, eintragId) =>
@@ -34,5 +41,13 @@ export function erzeugeApi(holeHass) {
     kostenpostenLoeschen: (eintragId) => befehl("kostenposten_loeschen", { eintrag_id: eintragId }),
     postenBestaetigen: (eintragId, felder = {}) =>
       befehl("posten_bestaetigen", { eintrag_id: eintragId, ...felder }),
+    vergleich: () => befehl("vergleich"),
+    kennzahlen: (fahrzeugId) => befehl("kennzahlen", { fahrzeug_id: fahrzeugId }),
+    verlauf: (fahrzeugId) => befehl("verlauf", { fahrzeug_id: fahrzeugId }),
+    kalenderjahre: (fahrzeugId) => befehl("kalenderjahre", { fahrzeug_id: fahrzeugId }),
+    restwerte: (fahrzeugId) => befehl("restwerte", { fahrzeug_id: fahrzeugId }),
+    restwertSpeichern: (werte, eintragId) =>
+      befehl("restwert_speichern", eintragId === undefined ? { werte } : { werte, eintrag_id: eintragId }),
+    restwertLoeschen: (eintragId) => befehl("restwert_loeschen", { eintrag_id: eintragId }),
   };
 }

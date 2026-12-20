@@ -30,6 +30,7 @@ from .hilfen_ap05 import (
 from .hilfen_ha import db_pfad, gesamter_logtext, kontext
 from .hilfen_ws import (
     BESITZ,
+    KATEGORIEN_VOLL,
     PROFILE,
     TEXTE,
     Umgebung,
@@ -371,7 +372,8 @@ KOPF_FALSCH = {
     "format": {"format": "anderes"},
     "version": {"version": 2},
     "version_als_text": {"version": "1"},
-    "schema_version": {"schema_version": 2},
+    "schema_version_aelter": {"schema_version": 1},
+    "schema_version_neuer": {"schema_version": 3},
     "tabellen_als_liste": {"tabellen": []},
 }
 
@@ -601,14 +603,18 @@ async def test_demodatensatz_fehlerfrei_und_wiederholbar(leer):
     assert neu_je_tabelle(zahlen) == erwartet
 
     fahrzeuge = (await umgebung.ok("fahrzeuge"))["eintraege"]
-    assert len(fahrzeuge) == 2
+    assert len(fahrzeuge) == 5
     for fahrzeug in fahrzeuge:
         kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
-        assert kennzahlen["kosten"]["gesamt_cent"] > 0
-        assert kennzahlen["verbrauch"]["real_l_100km"]
         codes = {h["code"] for h in kennzahlen["hinweise"]}
         assert not codes & {"km_nicht_monoton", "segment_km_ungueltig"}
         await umgebung.ok("tankungsliste", fahrzeug_id=fahrzeug["id"])
+    for fahrzeug in (
+        f for f in fahrzeuge if f["name"] in ("Musterkombi", "Stadtflitzer")
+    ):
+        kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
+        assert kennzahlen["kosten"]["gesamt_cent"] > 0
+        assert kennzahlen["verbrauch"]["real_l_100km"]
     await umgebung.ok("vergleich")
 
     zweite = await vorschau(client, roh_inhalt)
@@ -807,7 +813,20 @@ EINSTELLUNG_ABGELEHNT = {
     "tags_doppelt": {"schluessel": "auswahl_tags", "wert": ["a", "a"]},
     "tags_leerer_text": {"schluessel": "auswahl_tags", "wert": [""]},
     "kraftstoffsorten_text": {"schluessel": "auswahl_kraftstoffsorten", "wert": "E10"},
+    "kraftstoffsorten_altes_format": {
+        "schluessel": "auswahl_kraftstoffsorten",
+        "wert": ["Diesel"],
+    },
+    "kraftstoffsorten_unbekannter_typ": {
+        "schluessel": "auswahl_kraftstoffsorten",
+        "wert": {"wasserstoff": ["H2"]},
+    },
     "unterarten_liste": {"schluessel": "auswahl_unterarten", "wert": ["a"]},
+    "kategorien_dict": {"schluessel": "auswahl_kategorien", "wert": {"a": 1}},
+    "kategorien_unvollstaendig": {
+        "schluessel": "auswahl_kategorien",
+        "wert": [{"schluessel": "wartung", "name": None, "aktiv": True}],
+    },
 }
 
 
@@ -840,7 +859,8 @@ async def test_n1_unbekannter_schluessel_wird_nicht_geschrieben(leer):
     ("schluessel", "wert"),
     [
         ("auswahl_tags", ["urlaub", "arbeit"]),
-        ("auswahl_kraftstoffsorten", ["Diesel"]),
+        ("auswahl_kraftstoffsorten", {"diesel": ["Diesel"]}),
+        ("auswahl_kategorien", KATEGORIEN_VOLL),
         ("auswahl_unterarten", {"wartung": ["inspektion"]}),
         ("papierkorb_tage", 45),
         ("protokoll_monate", 12),
