@@ -300,6 +300,7 @@ HINWEIS_ANFORDERUNGEN: Mapping[str, Anforderung] = MappingProxyType(
                 "tankung_vor_referenz",
                 "anzeige_bezug_reset",
                 "stromverbrauch_nicht_berechnet",
+                "tankvolumen_fehlt",
             ),
             Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         ),

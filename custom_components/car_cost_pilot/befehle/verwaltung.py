@@ -18,7 +18,7 @@ from ..kern.daten import (
     protokoll,
     zugriff,
 )
-from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
+from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden, UngueltigeDaten
 from ..laufzeit import Export, Laufzeit
 from . import schema
 from .grundlagen import Anfrage, Befehl, VorschauUngueltig
@@ -68,6 +68,10 @@ def _berechtigungen(a: Anfrage, daten: dict) -> dict:
 
 
 def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
+    if daten["benutzer_id"] == a.benutzer.id and not (
+        daten["erfassen"] or daten["finanzdetails"]
+    ):
+        raise UngueltigeDaten("Der eigene Zugang bleibt erhalten.")
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     art = "anlegen" if vorher is None else "aendern"
     pruefen_aenderung(a, "berechtigung", art, vorher, daten)
@@ -82,6 +86,8 @@ def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
 
 
 def _berechtigung_entfernen(a: Anfrage, daten: dict) -> dict:
+    if daten["benutzer_id"] == a.benutzer.id:
+        raise UngueltigeDaten("Der eigene Zugang bleibt erhalten.")
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     if vorher is None:
         raise NichtGefunden(NICHT_VORHANDEN)

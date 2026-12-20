@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from ..kern.daten import berechtigung, papierkorb, pruefungen, zugriff
+from ..kern.daten import berechtigung, bild, papierkorb, pruefungen, zugriff
 from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
 from . import schema
 from .grundlagen import Anfrage, Befehl
@@ -405,7 +405,35 @@ def _umkehr(text: str) -> tuple:
     return tuple(-ord(z) for z in text)
 
 
+def _bilder_klein(a: Anfrage, d: dict) -> dict:
+    return {"bilder": bild.klein_lesen(a.v, d.get("fahrzeug_ids"))}
+
+
+def _bild_gross(a: Anfrage, d: dict) -> dict:
+    return {"gross": bild.gross_lesen(a.v, d["fahrzeug_id"])}
+
+
+def _bild_speichern(a: Anfrage, d: dict) -> dict:
+    bild.speichern(a.v, d["fahrzeug_id"], d["klein"], d["gross"], a.kontext)
+    return {}
+
+
+def _bild_loeschen(a: Anfrage, d: dict) -> dict:
+    bild.loeschen(a.v, d["fahrzeug_id"], a.kontext)
+    return {}
+
+
 BEFEHLE = {
+    "fahrzeugbilder_klein": Befehl(
+        "fahrzeuge_lesen", schema.BILDER_KLEIN, _bilder_klein
+    ),
+    "fahrzeugbild": Befehl("fahrzeuge_lesen", schema.FAHRZEUG_PFLICHT, _bild_gross),
+    "fahrzeugbild_speichern": Befehl(
+        "stammdaten_schreiben", schema.BILD_SPEICHERN, _bild_speichern
+    ),
+    "fahrzeugbild_loeschen": Befehl(
+        "stammdaten_schreiben", schema.FAHRZEUG_PFLICHT, _bild_loeschen
+    ),
     "eigene_einstellungen": Befehl(
         "eigene_einstellungen", schema.LEER, _eigene_einstellungen
     ),

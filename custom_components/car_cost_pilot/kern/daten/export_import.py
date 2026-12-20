@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from . import pruefungen, zugriff
+from . import bild, pruefungen, zugriff
 from .fehler import NichtGefunden, UngueltigeDaten
 
 FORMAT = "car_cost_pilot"
@@ -79,6 +79,10 @@ def _exportzeile(
     zeile = {"id": datensatz["id"]}
     for spalte in zugriff.TABELLEN[tabelle].spalten:
         zeile[spalte] = datensatz[spalte]
+    if tabelle == "fahrzeug":
+        foto = bild.fuer_export(v, datensatz["id"])
+        if foto is not None:
+            zeile["fahrzeugbild"] = foto
     regel_id = zeile.get("regel_id")
     if regel_id is not None and not _verweis_vorhanden(v, regel_id):
         zeile["regel_id"] = None
@@ -178,6 +182,17 @@ class _Bericht:
         }
 
 
+def _foto(wert: Any) -> dict:
+    """Foto einer Fahrzeugzeile: genau `klein` und `gross`, beide gültig."""
+    if not isinstance(wert, dict) or wert.keys() != {"klein", "gross"}:
+        raise UngueltigeDaten(_UNGUELTIG, "fahrzeugbild")
+    try:
+        bild.paar_pruefen(wert["klein"], wert["gross"])
+    except UngueltigeDaten:
+        raise UngueltigeDaten(_UNGUELTIG, "fahrzeugbild") from None
+    return wert
+
+
 def _datensatz(
     v: sqlite3.Connection,
     tabelle: str,
@@ -186,6 +201,11 @@ def _datensatz(
 ) -> str:
     """Eine Zeile einer Datensatztabelle; liefert den Zählwert."""
     spalten = {"id", *zugriff.TABELLEN[tabelle].spalten}
+    foto = None
+    if tabelle == "fahrzeug" and zeile.get("fahrzeugbild") is not None:
+        foto = _foto(zeile["fahrzeugbild"])
+    if tabelle == "fahrzeug":
+        zeile = {k: w for k, w in zeile.items() if k != "fahrzeugbild"}
     if not zeile.keys() <= spalten:
         raise UngueltigeDaten(_UNBEKANNTE_SPALTE)
     eintrag_id = zeile.get("id")
@@ -195,6 +215,8 @@ def _datensatz(
         vorhanden = zugriff.lesen(v, tabelle, eintrag_id, mit_geloeschten=True)
     except NichtGefunden:
         zugriff.anlegen(v, tabelle, zeile, kontext)
+        if foto is not None:
+            bild.speichern(v, eintrag_id, foto["klein"], foto["gross"], kontext)
         if (
             tabelle == "kostenposten"
             and zeile.get("status") == "offen"
@@ -213,6 +235,8 @@ def _datensatz(
         wert in (vorhanden[spalte], exportform[spalte])
         for spalte, wert in zeile.items()
     )
+    if foto is not None and foto != exportform.get("fahrzeugbild"):
+        gleich = False
     return "unveraendert" if gleich else "konflikt"
 
 

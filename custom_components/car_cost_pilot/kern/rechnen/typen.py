@@ -50,6 +50,7 @@ class Fahrzeug:
     kraftstoffart: str
     anzeige_bezug: str
     mindest_km_verlauf: int
+    tankvolumen_ml: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +80,8 @@ class Tankung:
     waehrung: str
     original_betrag_cent: int | None
     kurs_eur: Decimal | None
+    fuellstand_prozent: int | None = None
+    fuellstand_vorher_prozent: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,6 +159,19 @@ class Segment:
 
 
 @dataclass(frozen=True, slots=True)
+class Zwischenstueck:
+    """Strecke zwischen zwei Messpunkten (R5a); `ausgeschlossen` nennt den Grund."""
+
+    start_id: str
+    ende_id: str
+    km: int
+    liter_ml: int
+    l_100km: Decimal | None
+    aus_fuellstand: bool
+    ausgeschlossen: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Kategoriewert:
     gezahlt_cent: int
     angerechnet_cent: int
@@ -213,6 +229,7 @@ class Verbrauchswerte:
     min_segment: Segment | None
     max_segment: Segment | None
     preis_je_liter_cent: Decimal | None
+    zwischenstuecke: tuple[Zwischenstueck, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,6 +253,8 @@ class Tankungszeile:
     cent_je_liter: Decimal
     l_100km: Decimal | None
     abweichung: Decimal | None
+    aus_fuellstand: bool = False
+    ausgeschlossen: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

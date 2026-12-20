@@ -81,6 +81,8 @@ SCHALTER = _regel(lambda w: type(w) in (bool, int) and w in (0, 1))
 DATUM = _regel(_datum)
 ZEITPUNKT = _regel(_zeitpunkt)
 LISTE = _regel(lambda w: isinstance(w, list))
+# `erzeugt_bis` setzt nur der Server; der Benutzer darf es höchstens zurücksetzen.
+NUR_NULL = _regel(lambda w: w is None)
 ABBILDUNG = _regel(lambda w: isinstance(w, dict))
 
 _SPALTEN = {
@@ -105,7 +107,8 @@ _SPALTEN = {
         TEXT: "kategorie unterart bezeichnung modus",
         LISTE: "betraege",
         GANZ: "intervall_monate faelligkeitstag",
-        DATUM: "start ende erzeugt_bis",
+        DATUM: "start ende",
+        NUR_NULL: "erzeugt_bis",
         SCHALTER: "leistungszeitraum",
     },
     "tankung": {
@@ -205,6 +208,16 @@ BESTAETIGEN = _schema(
         vol.Optional("bemerkung"): TEXT,
     }
 )
+BILDER_KLEIN = _schema(
+    {vol.Optional("fahrzeug_ids"): vol.All(LISTE, vol.Length(max=50), [KENNUNG])}
+)
+BILD_SPEICHERN = _schema(
+    {
+        vol.Required("fahrzeug_id"): KENNUNG,
+        vol.Required("klein"): TEXT,
+        vol.Required("gross"): TEXT,
+    }
+)
 VERGLEICH = _schema({vol.Optional("fahrzeug_ids"): vol.All(LISTE, [KENNUNG])})
 AUSWAHLLISTE = _schema(
     {
@@ -256,6 +269,11 @@ ENDGUELTIG = PAPIERKORB_EINTRAG.extend(
 IMPORT = _schema({vol.Required("import_id"): TEXT})
 
 
+# Base64-Fotofelder: bis 400 KB roh, Base64 etwa ein Drittel länger.
+BILDFELDER = ("klein", "gross")
+_MAX_BILD = 600_000
+
+
 def _name(feld: Any, sonst: str) -> str:
     """Feldnamen aus der Eingabe nur in unbedenklicher Form nennen."""
     text = str(feld)
@@ -266,7 +284,10 @@ def _grenzen(wert: Any, feld: str, tiefe: int = 0) -> None:
     """Höchstlängen für Texte und Listen in beliebiger Tiefe."""
     if (
         tiefe > _MAX_TIEFE
-        or (isinstance(wert, str) and len(wert) > MAX_TEXT)
+        or (
+            isinstance(wert, str)
+            and len(wert) > (_MAX_BILD if feld in BILDFELDER else MAX_TEXT)
+        )
         or (isinstance(wert, list | dict) and len(wert) > MAX_LISTE and feld != "werte")
     ):
         raise EingabeFehler(feld)
