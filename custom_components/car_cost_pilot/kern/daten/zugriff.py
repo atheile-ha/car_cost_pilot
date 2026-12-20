@@ -41,11 +41,14 @@ JSON_SPALTEN = frozenset(
 )
 # Schlüssel mit fester Prüfung: kleinster und größter zulässiger Wert
 EINSTELLUNG_GRENZEN = {"papierkorb_tage": (1, 3650), "protokoll_monate": (1, 120)}
+# Standardwerte für neue Tankungen: Land (ISO 3166) und Währung (ISO 4217)
+EINSTELLUNG_MUSTER = {"standard_land": "[A-Z]{2}", "standard_waehrung": "[A-Z]{3}"}
 # Einstellungen, die ein Import setzen darf (Datenmodell §3); alles andere,
 # auch Sync-Stand und Sperre, setzt nur die Integration selbst.
 EINSTELLUNG_SCHLUESSEL = frozenset(
     {
         *EINSTELLUNG_GRENZEN,
+        *EINSTELLUNG_MUSTER,
         "auswahl_tags",
         "auswahl_unterarten",
         "auswahl_kraftstoffsorten",
@@ -92,7 +95,7 @@ TABELLEN = {
     "tankung": _tabelle(
         "julianday(zeitpunkt), km",
         "fahrzeug_id zeitpunkt km menge_ml betrag_cent original_betrag_cent waehrung"
-        " kurs_eur voll fuellstand_prozent kraftstoffsorte land anzeige_verbrauch"
+        " kurs_eur voll fuellstand_prozent fuellstand_vorher_prozent kraftstoffsorte land anzeige_verbrauch"
         " tags merker kommentar",
     ),
     "ladung": _tabelle(
@@ -354,6 +357,11 @@ def einstellung_setzen(
         raise UngueltigeDaten(
             "Der Wert der Einstellung liegt außerhalb der Grenzen.", schluessel
         )
+    muster = EINSTELLUNG_MUSTER.get(schluessel)
+    if muster is not None and not (
+        isinstance(wert, str) and re.fullmatch(muster, wert)
+    ):
+        raise UngueltigeDaten("Der Wert der Einstellung ist ungültig.", schluessel)
     pruefungen.auswahlliste(schluessel, wert)
     vorher = _einstellung(v, schluessel)
     text = _als_json(wert, "wert")
@@ -375,6 +383,64 @@ def einstellung_setzen(
         schluessel,
         vorher,
         _einstellung(v, schluessel),
+        kontext,
+    )
+
+
+# ------------------------------------------------------- Einstellungen je Benutzer
+BENUTZER_EINSTELLUNGEN = {"darstellung": ("hell", "dunkel", "auto")}
+
+
+def _benutzer_einstellung(
+    v: sqlite3.Connection, benutzer_id: str, schluessel: str
+) -> dict | None:
+    zeile = v.execute(
+        "SELECT wert FROM benutzer_einstellung WHERE benutzer_id = ? AND schluessel = ?",
+        (benutzer_id, schluessel),
+    ).fetchone()
+    return None if zeile is None else {"wert": json.loads(zeile[0])}
+
+
+def benutzer_einstellungen_lesen(v: sqlite3.Connection, benutzer_id: str) -> dict:
+    """Eigene Einstellungen mit Standardwerten."""
+    return {
+        "darstellung": (_benutzer_einstellung(v, benutzer_id, "darstellung") or {}).get(
+            "wert", "auto"
+        )
+    }
+
+
+def benutzer_einstellung_setzen(
+    v: sqlite3.Connection,
+    benutzer_id: str,
+    schluessel: str,
+    wert: Any,
+    kontext: Kontext,
+) -> None:
+    erlaubt = BENUTZER_EINSTELLUNGEN.get(schluessel)
+    if erlaubt is None:
+        raise UngueltigeDaten("Unbekannte Einstellung.", "schluessel")
+    if not isinstance(wert, str) or wert not in erlaubt:
+        raise UngueltigeDaten("Der Wert der Einstellung ist ungültig.", "wert")
+    vorher = _benutzer_einstellung(v, benutzer_id, schluessel)
+    with regelverstoss():
+        v.execute(
+            "INSERT OR REPLACE INTO benutzer_einstellung"
+            " (benutzer_id, schluessel, wert, geaendert_am) VALUES (?, ?, ?, ?)",
+            (
+                benutzer_id,
+                schluessel,
+                _als_json(wert, "wert"),
+                protokoll.utc_text(kontext.zeitpunkt),
+            ),
+        )
+    protokoll.eintragen(
+        v,
+        aktion_fuer(kontext, "anlegen" if vorher is None else "aendern"),
+        "benutzer_einstellung",
+        f"{benutzer_id}:{schluessel}",
+        vorher,
+        _benutzer_einstellung(v, benutzer_id, schluessel),
         kontext,
     )
 

@@ -22,7 +22,13 @@ from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
 from ..laufzeit import Export, Laufzeit
 from . import schema
 from .grundlagen import Anfrage, Befehl, VorschauUngueltig
-from .stammdaten import einstellung_speichern, liste, pruefen_aenderung
+from .stammdaten import (
+    STANDARD_LAND,
+    STANDARD_WAEHRUNG,
+    einstellung_speichern,
+    liste,
+    pruefen_aenderung,
+)
 
 # Stand des Abgleichs mit der Lade-Integration; bis dahin leer
 _SYNC = ("last_sequence", "api_generation")
@@ -94,6 +100,10 @@ def _einstellungen(a: Anfrage, daten: dict) -> dict:
         ),
         "protokoll_monate": zugriff.einstellung_lesen(
             a.v, "protokoll_monate", protokoll.STANDARD_MONATE
+        ),
+        "standard_land": zugriff.einstellung_lesen(a.v, "standard_land", STANDARD_LAND),
+        "standard_waehrung": zugriff.einstellung_lesen(
+            a.v, "standard_waehrung", STANDARD_WAEHRUNG
         ),
         "sync": {name: wert for name, wert in sync.items() if wert is not fehlt},
     }

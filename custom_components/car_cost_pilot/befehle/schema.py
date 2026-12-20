@@ -29,7 +29,14 @@ PAPIERKORB_TABELLEN = (
     "tankung",
     "kostenposten",
 )
-_PROTOKOLL_TABELLEN = (*zugriff.TABELLEN, "einstellung", "berechtigung", "schema")
+_PROTOKOLL_TABELLEN = (
+    *zugriff.TABELLEN,
+    "einstellung",
+    "berechtigung",
+    "schema",
+    "benutzer_einstellung",
+    "fahrzeugbild",
+)
 
 
 def _regel(bedingung: Callable[[Any], bool]) -> Callable[[Any], Any]:
@@ -67,6 +74,8 @@ KENNUNG = _muster(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 BENUTZER = _muster(r"[0-9a-f]{32}")
 TEXT = _regel(lambda w: isinstance(w, str))
 GANZ = _regel(lambda w: type(w) is int and abs(w) <= _MAX_ZAHL)
+# Einfacher Wert beliebigen Typs; die Datenschicht prüft ihn und nennt das Feld
+EINFACH = _regel(lambda w: isinstance(w, str | int | float))
 WAHRHEIT = _regel(lambda w: type(w) is bool)
 SCHALTER = _regel(lambda w: type(w) in (bool, int) and w in (0, 1))
 DATUM = _regel(_datum)
@@ -103,6 +112,7 @@ _SPALTEN = {
         KENNUNG: "fahrzeug_id",
         ZEITPUNKT: "zeitpunkt",
         GANZ: "km menge_ml betrag_cent original_betrag_cent fuellstand_prozent",
+        EINFACH: "fuellstand_vorher_prozent",
         TEXT: "waehrung kurs_eur kraftstoffsorte land anzeige_verbrauch kommentar",
         SCHALTER: "voll",
         LISTE: "tags merker",
@@ -140,6 +150,15 @@ def _schema(felder: dict | None = None) -> vol.Schema:
 
 
 LEER = _schema()
+EIGENE_EINSTELLUNG = _schema(
+    {
+        vol.Required("schluessel"): vol.Any(str, int, float),
+        vol.Required("wert"): vol.Any(str, int, float),
+    }
+)
+VORSCHLAEGE = _schema(
+    {vol.Required("feld"): TEXT, vol.Optional("fahrzeug_id"): KENNUNG}
+)
 EINTRAG = _schema({vol.Required("eintrag_id"): KENNUNG})
 FAHRZEUG_PFLICHT = _schema({vol.Required("fahrzeug_id"): KENNUNG})
 FAHRZEUG_WAHL = _schema({vol.Optional("fahrzeug_id"): KENNUNG})
@@ -202,7 +221,12 @@ UMBENENNEN = _schema(
     }
 )
 EINSTELLUNGEN = _schema(
-    {vol.Optional("papierkorb_tage"): GANZ, vol.Optional("protokoll_monate"): GANZ}
+    {
+        vol.Optional("papierkorb_tage"): GANZ,
+        vol.Optional("protokoll_monate"): GANZ,
+        vol.Optional("standard_land"): _muster("[A-Z]{2}"),
+        vol.Optional("standard_waehrung"): _muster("[A-Z]{3}"),
+    }
 )
 BERECHTIGUNG = _schema(
     {

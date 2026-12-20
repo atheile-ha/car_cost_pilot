@@ -98,6 +98,10 @@ def _fuellstand(wert: Any) -> bool:
     return _ganzzahl(wert) and 1 <= wert <= 100
 
 
+def _fuellstand_vorher(wert: Any) -> bool:
+    return _ganzzahl(wert) and 0 <= wert <= 99
+
+
 def _merker(erlaubt: frozenset[str]) -> Callable[[Any], bool]:
     return lambda wert: (
         isinstance(wert, list)
@@ -269,6 +273,7 @@ _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("tankung", "land"): _muster("[A-Z]{2}"),
     ("tankung", "anzeige_verbrauch"): _dezimal,
     ("tankung", "fuellstand_prozent"): _fuellstand,
+    ("tankung", "fuellstand_vorher_prozent"): _fuellstand_vorher,
     ("tankung", "tags"): _tags,
     ("tankung", "merker"): _merker(_MERKER_TANKUNG),
     ("ladung", "start"): _zeitpunkt,
@@ -449,10 +454,16 @@ def pruefen(
         ):
             raise _ungueltig("wh_soc")
 
-    if tabelle == "tankung" and (
-        datensatz.get("fuellstand_prozent") is not None and datensatz.get("voll", 1)
-    ):
-        raise _ungueltig("fuellstand_prozent")
+    if tabelle == "tankung":
+        nachher = datensatz.get("fuellstand_prozent")
+        vorher = datensatz.get("fuellstand_vorher_prozent")
+        if datensatz.get("voll", 1):
+            if nachher is not None:
+                raise _ungueltig("fuellstand_prozent")
+            if vorher is not None:
+                raise _ungueltig("fuellstand_vorher_prozent")
+        elif nachher is not None and vorher is not None and vorher >= nachher:
+            raise _ungueltig("fuellstand_vorher_prozent")
 
     if tabelle in ("tankung", "ladung"):
         _antrieb_passt(v, tabelle, datensatz)

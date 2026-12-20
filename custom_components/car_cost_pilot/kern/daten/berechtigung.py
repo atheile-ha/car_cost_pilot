@@ -104,6 +104,7 @@ VORGAENGE: Mapping[str, Anforderung] = MappingProxyType(
         "rechte_eigene": Anforderung.JEDER,
         "fahrzeuge_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "auswahllisten_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
+        "eigene_einstellungen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "kennzahlen_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "checkheft_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "belege_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,

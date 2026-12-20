@@ -9,6 +9,9 @@ from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
 from . import schema
 from .grundlagen import Anfrage, Befehl
 
+STANDARD_LAND = "DE"
+STANDARD_WAEHRUNG = "EUR"
+
 
 def vorhanden(a: Anfrage, tabelle: str, eintrag_id: str) -> dict:
     """Datensatz außerhalb des Papierkorbs, auch nicht über sein Fahrzeug darin."""
@@ -206,7 +209,14 @@ def _wirksam(a: Anfrage) -> dict:
 
 
 def _auswahllisten(a: Anfrage, daten: dict) -> dict:
-    return _wirksam(a)
+    return _wirksam(a) | {
+        "vorgaben": {
+            "land": zugriff.einstellung_lesen(a.v, "standard_land", STANDARD_LAND),
+            "waehrung": zugriff.einstellung_lesen(
+                a.v, "standard_waehrung", STANDARD_WAEHRUNG
+            ),
+        }
+    }
 
 
 def einstellung_speichern(a: Anfrage, schluessel: str, wert: object) -> None:
@@ -340,7 +350,71 @@ def _tankung_speichern() -> Befehl:
     return Befehl(einfach.vorgang, einfach.schema, ausfuehren)
 
 
+def _eigene_einstellungen(a: Anfrage, daten: dict) -> dict:
+    return zugriff.benutzer_einstellungen_lesen(a.v, a.benutzer.id)
+
+
+def _eigene_einstellung_speichern(a: Anfrage, daten: dict) -> dict:
+    schluessel = daten["schluessel"]
+    if not isinstance(schluessel, str):
+        raise pruefungen.ungueltig("schluessel")
+    zugriff.benutzer_einstellung_setzen(
+        a.v, a.benutzer.id, schluessel, daten["wert"], a.kontext
+    )
+    return {}
+
+
+_VORSCHLAGSFELDER = ("durchgefuehrt_von", "material")
+_MAX_VORSCHLAEGE = 200
+_MAX_VORSCHLAGSLAENGE = 120
+
+
+def _vorschlaege(a: Anfrage, daten: dict) -> dict:
+    feld = daten["feld"]
+    fahrzeug_id = daten.get("fahrzeug_id")
+    if feld not in _VORSCHLAGSFELDER or (feld == "material") != (
+        fahrzeug_id is not None
+    ):
+        raise pruefungen.ungueltig("feld")
+    if fahrzeug_id is None:
+        fahrzeuge = [f["id"] for f in zugriff.auflisten(a.v, "fahrzeug")]
+    else:
+        fahrzeuge = [vorhanden(a, "fahrzeug", fahrzeug_id)["id"]]
+    alle = a.rechte.finanzdetails or a.rechte.verwalten
+    zaehler: dict[str, list] = {}
+    for fid in fahrzeuge:
+        for posten in zugriff.auflisten(a.v, "kostenposten", fid):
+            wert = (posten[feld] or "").strip()
+            if not wert or len(wert) > _MAX_VORSCHLAGSLAENGE:
+                continue
+            if not alle and posten.get("erstellt_von") != a.benutzer.id:
+                continue
+            eintrag = zaehler.setdefault(wert.casefold(), [{}, ""])
+            eintrag[0][wert] = eintrag[0].get(wert, 0) + 1
+            eintrag[1] = max(eintrag[1], posten["datum"])
+    rangfolge = []
+    for schreibweisen, neuestes in zaehler.values():
+        haeufig = max(schreibweisen, key=lambda s: schreibweisen[s])
+        rangfolge.append((-sum(schreibweisen.values()), _umkehr(neuestes), haeufig))
+    rangfolge.sort()
+    return {"werte": [r[2] for r in rangfolge[:_MAX_VORSCHLAEGE]]}
+
+
+def _umkehr(text: str) -> tuple:
+    """Sortierschlüssel: neuestes Datum zuerst."""
+    return tuple(-ord(z) for z in text)
+
+
 BEFEHLE = {
+    "eigene_einstellungen": Befehl(
+        "eigene_einstellungen", schema.LEER, _eigene_einstellungen
+    ),
+    "eigene_einstellung_speichern": Befehl(
+        "eigene_einstellungen", schema.EIGENE_EINSTELLUNG, _eigene_einstellung_speichern
+    ),
+    "kostenposten_vorschlaege": Befehl(
+        "kostenposten_lesen", schema.VORSCHLAEGE, _vorschlaege
+    ),
     "fahrzeuge": Befehl("fahrzeuge_lesen", schema.FAHRZEUGE, _fahrzeuge),
     "fahrzeug_speichern": _speichern("fahrzeug"),
     "fahrzeug_loeschen": _loeschen("fahrzeug", "stammdaten_schreiben"),
