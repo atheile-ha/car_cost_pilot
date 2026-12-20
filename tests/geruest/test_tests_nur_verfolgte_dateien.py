@@ -13,9 +13,21 @@ from pathlib import Path
 import pytest
 
 TESTS = Path(__file__).resolve().parents[1]
-# aus Teilen, damit die Datenpruefung den Begriff hier nicht findet
-_K = "clau" + "de"
-VERBOTEN = re.compile(rf"(^|[/\\\"'`])(docs|\.{_K})($|[/\\\"'`])|{_K.upper()}\.md")
+# Punkt-Namen, die im Repository vorkommen oder Dateiendungen, CSS-Klassen oder Attributnamen sind;
+# jeder andere Punkt-Name gilt als versteckter Ordner außerhalb des Repositorys
+ERLAUBTE_PUNKTNAMEN = (
+    "github|gitignore|gitattributes|python-version|coverage|storage|kennzeichen|"
+    "py|js|mjs|json|yml|yaml|sql|sh|toml|md|css|html|db|png|svg|csv|xlsx|message|title"
+)
+_GRENZE = r"($|[/\\\"'`])"
+VERBOTEN = re.compile(
+    rf"(^|[/\\\"'`])docs{_GRENZE}"
+    # ohne Rückstrich davor und danach, damit maskierte Punkte in Mustern nicht zählen
+    rf"|(^|[/\"'`])\.(?!(?i:{ERLAUBTE_PUNKTNAMEN})[/\"'`]|(?i:{ERLAUBTE_PUNKTNAMEN})$)"
+    r"[A-Za-z][A-Za-z0-9-]*($|[/\"'`])"
+    # Markdown-Dateien in Großschreibung, die nicht im Repository liegen
+    r"|(?<![\w-])(?!(?:README|SECURITY)\.md)[A-Z][A-Z0-9_-]*\.md\b"
+)
 ENDUNGEN = {".py", ".js", ".mjs", ".json", ".yml", ".yaml", ".sql", ".sh", ".toml"}
 AUSGENOMMEN = {"steuerung", "__pycache__", "node_modules"}
 # Zeichenketten, die nur Eingabedaten einer geprüften Funktion sind, kein Zugriff
@@ -74,8 +86,9 @@ def test_kein_test_verweist_auf_nicht_verfolgte_dateien():
     [
         ("probe.py", 'pfad = WURZEL / "docs" / "schema.sql"'),
         ("probe.py", 'open("docs/schema.sql")'),
-        ("probe.py", f'pfad = WURZEL / ".{_K}"'),
-        ("probe.py", 'text = lesen(f"{wurzel}/' + _K.upper() + '.md")'),
+        ("probe.py", 'pfad = WURZEL / ".werkzeugordner"'),
+        ("probe.py", 'open(f"{wurzel}/.werkzeugordner/notiz.txt")'),
+        ("probe.py", 'text = lesen(f"{wurzel}/PLANUNG.md")'),
         ("probe.js", 'readFileSync("../../docs/soll.png");'),
         ("probe.js", 'join(wurzel, "docs", "soll.png");'),
     ],
@@ -90,6 +103,9 @@ def test_kuenstlicher_zugriff_wird_gefunden(name, inhalt):
         ("probe.py", '"""Sollwerte: `docs/beispiel.md`."""\n# docs/x\nwert = 1'),
         ("probe.py", 'name = "dokumente"'),
         ("probe.js", "// siehe docs/beispiel.md"),
+        ("probe.py", 'ci = WURZEL / ".github" / "workflows" / "ci.yml"'),
+        ("probe.py", 'endungen = {".js", ".db"}'),
+        ("probe.py", 'text = lesen("README.md")'),
     ],
 )
 def test_erwaehnung_ohne_zugriff_ist_erlaubt(name, inhalt):
