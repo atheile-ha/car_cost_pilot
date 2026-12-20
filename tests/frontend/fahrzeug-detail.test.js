@@ -66,6 +66,13 @@ describe("Kopf und Navigation", () => {
     expect(text(el)).toContain("Testwagen 1");
   });
 
+  it("„Tankung“ öffnet den Dialog auch, wenn der Bereich Tankungen fehlgeschlagen ist", async () => {
+    const { el } = await detail({ rechte: RECHTE.erfassen, antworten: { tankungen: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    knopf(el, "Tankung").click();
+    await ruhe(6);
+    expect(suche(el, "dialog[open]").length).toBe(1);
+  });
+
   it("später Wechsel des Fahrzeugs verwirft die Antwort des alten", async () => {
     const spaet = aufschiebbar();
     const f1 = kennzahlen("f1", { km: { ...kennzahlen().km, km_aktuell: 11111 } });
@@ -177,6 +184,14 @@ describe("Was ein Kilometer kostet", () => {
     const { el } = await detail();
     // Summe der Anteile: 840000 Cent / 20000 km = 42,0; je_km.gesamt ist 43,26.
     expect(text(el)).toMatch(/43,3/);
+  });
+
+  it("ohne Kosten je Kilometer steht „Noch keine Kosten je Kilometer“ statt einer Zahl", async () => {
+    const basis = kennzahlen();
+    const k = kennzahlen("f1", { kosten: { ...basis.kosten, je_km: { gesamt: null, gesamt_ohne_wertverlust: null } } });
+    const { el } = await detail({ k });
+    expect(text(el)).toContain("Noch keine Kosten je Kilometer");
+    expect(text(el)).not.toContain("Cent je Kilometer");
   });
 
   it("der Umschalter wechselt auf die Zahl ohne Wertverlust", async () => {
@@ -605,6 +620,11 @@ describe("Aktueller Wert", () => {
     knopf(el, "Speichern").click();
     await ruhe(8);
   };
+
+  it("ein Eintrag ohne Quelle wird im Dialog als „Eigene Schätzung“ vorbelegt", async () => {
+    const { el } = await bearbeiten(restwert(1, "2026-10-01", 1900000, null));
+    expect(feld(el, "Quelle").value).toBe("schaetzung");
+  });
 
   it("Bearbeiten sendet die Nummer des Eintrags, auch mit Kilometerstand", async () => {
     const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000, "dat_schwacke", { km: 61000 }));

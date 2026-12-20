@@ -448,6 +448,16 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     expect([...w.tags].sort()).toEqual(["Altlast", "Neu"]);
   });
 
+  it("ein Eintrag ohne Tags lässt sich bearbeiten, ein neu gewählter Tag wird gesendet", async () => {
+    const r = await bearbeiten(posten(1, { tags: undefined }), {
+      antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
+    });
+    umschalten(schalter(r.el, "Neu"));
+    await ruhe(4);
+    await sichern(r);
+    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte.tags).toEqual(["Neu"]);
+  });
+
   it("gesendet werden nie status, regel_id oder regel_faellig_am", async () => {
     const r = await bearbeiten(posten(1, { regel_id: "r1", regel_faellig_am: "2026-12-01" }));
     setze(r.el, "Bezeichnung", "Neu");
