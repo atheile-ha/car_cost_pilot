@@ -252,6 +252,59 @@ describe("Diagramme", () => {
     expect(t).not.toContain("5,71");
   });
 
+  describe("Verbrauch: Bordcomputer-Linie nur, wenn jedes Segment einen Anzeigewert hat", () => {
+    const segment = (start, ende, l, anzeige) => ({ start_id: start, ende_id: ende, km: 700, menge_ml: 40000, betrag_cent: 6900, l_100km: l, anzeige, gemerkt: false });
+    const mit = (segmente) => ({
+      k: kennzahlen("f1", { verbrauch: { ...kennzahlen().verbrauch, segmente } }),
+      antworten: { tankungen: tankungenAntwort([tankungMit(1, 1), tankungMit(2, 20), tankungMit(3, 40)]) },
+    });
+
+    it("ohne Anzeigewerte zeigt das Diagramm nur die berechneten Werte", async () => {
+      const { el } = await detail(mit([segment("t1", "t2", 8.88, null), segment("t2", "t3", 9.99, null)]));
+      const t = text(el);
+      expect(t).toContain("8,88");
+      expect(t).toContain("9,99");
+      expect(t).not.toMatch(/NaN|undefined|\bnull\b/);
+    });
+
+    it("fehlt der Anzeigewert nur bei einem Segment, bleibt der Bordcomputer ganz weg", async () => {
+      const { el } = await detail(mit([segment("t1", "t2", 8.88, 8.1), segment("t2", "t3", 9.99, null)]));
+      const t = text(el);
+      expect(t).toContain("8,88");
+      expect(t).toContain("9,99");
+      expect(t).not.toContain("8,10");
+    });
+  });
+
+  it("eine Kategorie, die in einem Jahr fehlt, zählt dort als null und das Diagramm bleibt vollständig", async () => {
+    const jahre = jahreswerte(2);
+    const ohneVersicherung = { ...jahre[1], kategorien: { tanken: jahre[1].kategorien.tanken } };
+    const { el } = await detail({ antworten: { kalenderjahre: { eintraege: [jahre[0], ohneVersicherung] } } });
+    const t = text(el);
+    expect(t).toContain(String(jahre[0].jahr));
+    expect(t).toContain(String(jahre[1].jahr));
+    expect(t).toContain("Versicherung");
+    expect(t).not.toMatch(/NaN|undefined|\bnull\b/);
+  });
+
+  it("die späte Antwort eines Bereichs des alten Fahrzeugs wird nach dem Wechsel verworfen", async () => {
+    const spaet = aufschiebbar();
+    const alt = jahreswerte(1, { jahr: 1999, von: "1999-01-01", bis: "1999-12-31" });
+    const { el } = await rahmen({
+      route: adr("fahrzeuge/f1"),
+      fahrzeuge: [benziner(1), benziner(2)],
+      antworten: antwortenDetail({
+        extra: { kalenderjahre: (n) => (n.fahrzeug_id === "f1" ? spaet.versprechen : { eintraege: jahreswerte(2) }) },
+      }),
+    });
+    setzeRoute(el, "/fahrzeuge/f2");
+    await ruhe(8);
+    spaet.aufloesen({ eintraege: alt });
+    await ruhe(8);
+    expect(text(el)).toContain("Testwagen 2");
+    expect(text(el)).not.toContain("1999");
+  });
+
   it("die Tabelle der Kalenderjahre nennt die letzten fünf Jahre", async () => {
     const { el } = await detail({ antworten: { kalenderjahre: { eintraege: jahreswerte(7) } } });
     const t = text(el);
