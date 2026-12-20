@@ -311,7 +311,7 @@ export class FahrzeugDetail extends DialogeBasis {
 
   // ---- Aktueller Wert ----
   _wertEintraege() {
-    return [...(this._b.restwerte?.w?.eintraege ?? [])].sort((a, b) => b.datum.localeCompare(a.datum));
+    return [...(this._b.restwerte.w.eintraege)].sort((a, b) => b.datum.localeCompare(a.datum));
   }
 
   _wert(f, k) {
@@ -366,7 +366,7 @@ export class FahrzeugDetail extends DialogeBasis {
         )}
         ${b.kaufpreis_cent != null
           ? html`<div class="zeile">
-              <span>${b.beginn ? datum(b.beginn, this.sprache) : ""}</span>
+              <span>${datum(b.beginn, this.sprache)}</span>
               <span>${t.kaufpreis}</span>
               <span class="r">${betrag(b.kaufpreis_cent, this.sprache)}</span>
               <span></span>
