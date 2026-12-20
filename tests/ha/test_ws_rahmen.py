@@ -11,7 +11,7 @@ from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.berechtigung import VORGAENGE
 from custom_components.car_cost_pilot.kern.daten.fehler import DatenbankFehler
 
-from .hilfen_ha import DOMAIN, gesamter_logtext, zeilen_der_integration
+from .hilfen_ha import DOMAIN, zeilen_der_integration
 from .hilfen_ws import (
     BEFEHLE,
     FEHLENDE_ID,
@@ -202,8 +202,15 @@ def _log_ohne_interna(umgebung: Umgebung, caplog, befehl: str, klasse: str) -> N
             assert benutzer.id not in satz.getMessage()
         for kennung in umgebung.ids.values():
             assert kennung not in satz.getMessage()
-    assert "pfad-auff" not in gesamter_logtext(caplog)
-    assert umgebung.hass.config.config_dir not in gesamter_logtext(caplog)
+    # Nur die Einzelheiten auf Stufe debug dürfen den Fehlertext tragen.
+    einzelheiten = f"Befehl {befehl}: Einzelheiten"
+    for satz in caplog.records:
+        if satz.getMessage() == einzelheiten:
+            assert satz.levelno == logging.DEBUG
+            continue
+        text = f"{satz.getMessage()} {satz.exc_info!r}"
+        assert "pfad-auff" not in text
+        assert umgebung.hass.config.config_dir not in text
 
 
 @pytest.mark.parametrize(

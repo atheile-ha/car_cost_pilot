@@ -169,6 +169,7 @@ describe("Bereiche je Besitzart", () => {
   ])("%s: kein Bereich Aktueller Wert, kein Umschalter, kein Restwert-Aufruf", async (_n, b) => {
     const { el, aufrufe } = await detail({ fahrzeuge: [benziner(1, {}, b)] });
     expect(text(el)).not.toContain("Aktueller Wert");
+    expect(knopf(el, "Details")).toBeUndefined();
     expect(knopf(el, "Mit Wertverlust")).toBeUndefined();
     expect(aufrufeVon(aufrufe, "restwerte")).toEqual([]);
   });
@@ -472,39 +473,49 @@ describe("Formate der Fahrzeugdaten (ersetzen Beträge und Datum aus AP6)", () =
 describe("Aktueller Wert", () => {
   const eintraege = (...e) => ({ restwerte: { eintraege: e } });
 
-  it("ohne Eintrag: Satz und Rechnung mit dem Kaufpreis", async () => {
+  async function details(optionen) {
+    const r = await detail(optionen);
+    knopf(r.el, "Details").click();
+    await ruhe(6);
+    return r;
+  }
+  const dialogtext = (el) => text(suche(el, "ccp-dialog")[0]);
+  const DREI = () =>
+    eintraege(
+      restwert(1, "2021-05-01", 2300000),
+      restwert(2, "2022-05-01", 2100000, "dat_schwacke"),
+      restwert(3, "2026-10-01", 1900000, "haendlerangebot"),
+    );
+
+  it("die Standardansicht zeigt Kaufpreis und aktuellen Wert, aber keine Liste", async () => {
+    const { el } = await detail({ antworten: DREI() });
+    const t = text(el);
+    expect(t).toContain("Kaufpreis");
+    expect(t).toMatch(/25\.999,00/);
+    expect(t).toContain("Aktueller Wert (geschätzt)");
+    expect(t).toMatch(/19\.000,00/);
+    for (const fehlt of ["Geschätzt aus", "Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot", "01.05.2022", "Noch kein Wert", "älter als zwölf Monate"]) {
+      expect(t).not.toContain(fehlt);
+    }
+    expect(suche(el, "[aria-label='Wert bearbeiten']")).toEqual([]);
+    expect(suche(el, "dialog[open]")).toHaveLength(0);
+  });
+
+  it("ohne Eintrag: Hinweis, dass mit dem Kaufpreis gerechnet wird", async () => {
     const { el } = await detail();
     expect(text(el)).toContain("Noch kein Wert eingetragen, gerechnet wird mit dem Kaufpreis");
-    expect(text(el)).toContain("Kaufpreis");
-    expect(text(el)).toContain("geschätzt");
+    expect(text(el)).not.toContain("älter als zwölf Monate");
   });
 
-  it("mehrere Einträge: „Geschätzt aus 3 eingetragenen Werten, zuletzt am …“", async () => {
-    const { el } = await detail({
-      antworten: eintraege(
-        restwert(1, "2021-05-01", 2300000),
-        restwert(2, "2022-05-01", 2100000, "dat_schwacke"),
-        restwert(3, "2026-10-01", 1900000, "haendlerangebot"),
-      ),
-    });
-    const t = text(el);
-    expect(t).toContain("Geschätzt aus 3 eingetragenen Werten, zuletzt am 01.10.2026");
-    for (const q of ["Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot"]) expect(t).toContain(q);
-    expect(t).toMatch(/23\.000,00/);
-  });
-
-  it("ein Eintrag: „dem eingetragenen Wert“", async () => {
-    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
-    expect(text(el)).toContain("Geschätzt aus dem eingetragenen Wert, zuletzt am 01.10.2026");
-  });
-
-  it("veralteter Eintrag: zusätzlicher Satz bei restwert_veraltet", async () => {
+  it("veralteter Eintrag: Hinweis nur bei restwert_veraltet", async () => {
     const k = kennzahlen("f1", { hinweise: [{ code: "restwert_veraltet", bezug_id: "r1" }] });
     const { el } = await detail({ k, antworten: eintraege(restwert(1, "2025-06-01", 2000000)) });
     expect(text(el)).toContain("Letzter Eintrag ist älter als zwölf Monate");
+    expect(text(el)).not.toContain("Noch kein Wert eingetragen");
     aufraeumen();
     const frisch = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
     expect(text(frisch.el)).not.toContain("älter als zwölf Monate");
+    expect(text(frisch.el)).not.toContain("Noch kein Wert eingetragen");
   });
 
   it("verkauft: Überschrift „Wertverlauf“, Verkaufspreis statt der Schätzung", async () => {
@@ -515,20 +526,12 @@ describe("Aktueller Wert", () => {
     });
     const t = text(el);
     expect(t).toContain("Wertverlauf");
+    expect(t).toContain("Verkaufspreis");
     expect(t).toContain("Verkauft am 30.06.2026");
-    expect(t).not.toContain("Aktueller Wert\n");
-    expect(t).not.toContain("Geschätzt aus");
     expect(t).toMatch(/16\.500,00/);
-  });
-
-  it("die Liste nennt Datum, Quelle und Wert jedes Eintrags und den Kaufpreis", async () => {
-    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, "dat_schwacke")) });
-    const t = text(el);
-    expect(t).toContain("01.10.2026");
-    expect(t).toContain("DAT oder Schwacke");
-    expect(t).toMatch(/19\.000,00/);
-    expect(t).toContain("04.05.2020");
-    expect(t).toMatch(/25\.999,00/);
+    expect(t).not.toContain("Aktueller Wert (geschätzt)");
+    expect(t).not.toContain("Geschätzt aus");
+    expect(knopf(el, "Details")).toBeTruthy();
   });
 
   it("die Schätzung von heute kommt aus kosten.wertverlust.restwert_cent", async () => {
@@ -536,14 +539,81 @@ describe("Aktueller Wert", () => {
     expect(text(el)).toMatch(/19\.000,00/);
   });
 
-  it("Admins sehen „Wert eintragen“ und Bearbeiten, andere nicht", async () => {
-    const admin = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
-    expect(knopf(admin.el, "Wert eintragen")).toBeTruthy();
-    expect(suche(admin.el, "[aria-label='Wert bearbeiten']").length).toBeGreaterThan(0);
-    aufraeumen();
-    const finanz = await detail({ rechte: RECHTE.finanz, antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
-    expect(knopf(finanz.el, "Wert eintragen")).toBeUndefined();
-    expect(suche(finanz.el, "[aria-label='Wert bearbeiten']")).toEqual([]);
+  it("„Details“ öffnet den Dialog „Wertverlauf“ mit Liste, Kaufpreis zuletzt und Unterzeile", async () => {
+    const { el } = await details({ antworten: DREI() });
+    expect(suche(el, "dialog[open]")).toHaveLength(1);
+    const t = dialogtext(el);
+    expect(t).toContain("Wertverlauf");
+    expect(t).toContain("Geschätzt aus 3 eingetragenen Werten, zuletzt am 01.10.2026");
+    for (const s of ["Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot", "01.05.2021", "01.05.2022", "04.05.2020"]) {
+      expect(t).toContain(s);
+    }
+    for (const w of [/23\.000,00/, /21\.000,00/, /19\.000,00/]) expect(t).toMatch(w);
+    expect(t.indexOf("25.999,00")).toBeGreaterThan(t.indexOf("23.000,00"));
+    expect(t.indexOf("25.999,00")).toBeGreaterThan(t.indexOf("19.000,00"));
+  });
+
+  it.each([
+    ["einem Eintrag", [restwert(1, "2026-10-01", 1900000)], "Geschätzt aus dem eingetragenen Wert, zuletzt am 01.10.2026"],
+    ["keinem Eintrag", [], "Noch kein Wert eingetragen"],
+  ])("Unterzeile des Dialogs bei %s", async (_n, liste, satz) => {
+    const { el } = await details({ antworten: eintraege(...liste) });
+    expect(dialogtext(el)).toContain(satz);
+  });
+
+  it("Admins: „Details“ und danach „Wert eintragen“ als Textknöpfe unter dem Text", async () => {
+    const { el } = await detail();
+    const hinweis = suche(el, "p").find((p) => text(p).includes("Noch kein Wert eingetragen"));
+    const links = knopf(el, "Details");
+    const rechts = knopf(el, "Wert eintragen");
+    const folgt = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(folgt(hinweis, links)).toBe(true);
+    expect(folgt(links, rechts)).toBe(true);
+    for (const b of [links, rechts]) expect(b.classList.contains("haupt")).toBe(false);
+  });
+
+  it("mit Finanzdetails ohne Adminrecht: „Details“, aber weder Eintragen noch Bearbeiten", async () => {
+    const { el } = await details({ rechte: RECHTE.finanz, antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(dialogtext(el)).toContain("Eigene Schätzung");
+    expect(knopf(el, "Wert eintragen")).toBeUndefined();
+    expect(suche(el, "[aria-label='Wert bearbeiten']")).toEqual([]);
+  });
+
+  it("ohne Finanzdetails gibt es kein „Details“", async () => {
+    const b = benziner(1);
+    delete b.besitz.kaufpreis_cent;
+    const { el } = await detail({ rechte: RECHTE.erfassen, fahrzeuge: [b], k: ohneKosten("f1") });
+    expect(knopf(el, "Details")).toBeUndefined();
+    expect(knopf(el, "Wert eintragen")).toBeUndefined();
+  });
+
+  it.each([
+    ["Bearbeiten", (el) => suche(el, "[aria-label='Wert bearbeiten']")[0], /19000/],
+    ["Wert eintragen", (el) => suche(suche(el, "ccp-dialog")[0], "button").find((b) => b.textContent.trim() === "Wert eintragen"), /^$/],
+  ])("„%s“ im Detaildialog schließt ihn und öffnet nur den Dialog „Wert“", async (_n, finde, wert) => {
+    const { el } = await details({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    finde(el).click();
+    await ruhe(6);
+    expect(suche(el, "dialog[open]")).toHaveLength(1);
+    expect(suche(el, "ccp-dialog")).toHaveLength(1);
+    expect(feld(el, "Wert").value).toMatch(wert);
+    expect(dialogtext(el)).not.toContain("Geschätzt aus");
+  });
+
+  it("englisch: „Details“ und der Dialog sind übersetzt", async () => {
+    const { el } = await details({ hass: { language: "en", config: { time_zone: "Europe/Berlin" } }, antworten: DREI() });
+    const t = text(el);
+    for (const deutsch of ["Aktueller Wert", "Wertverlauf", "Kaufpreis", "Wert eintragen", "Geschätzt aus", "Eigene Schätzung"]) {
+      expect(t).not.toContain(deutsch);
+    }
+    expect(dialogtext(el)).not.toMatch(/undefined|null/);
+  });
+
+  it("eine Quelle mit Markup erscheint als Text", async () => {
+    const boese = "<img src=x onerror=alert(1)>";
+    const { el } = await details({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, boese)) });
+    expect(dialogtext(el)).toContain(boese);
+    expect(suche(el, "img[onerror]")).toEqual([]);
   });
 
   async function dialogOeffnen() {
@@ -566,6 +636,7 @@ describe("Aktueller Wert", () => {
   it("speichert mit restwert_speichern und lädt Kennzahlen und Diagramme neu", async () => {
     const { el, aufrufe } = await dialogOeffnen();
     const vorher = aufrufeVon(aufrufe, "kennzahlen").length;
+    const listen = aufrufeVon(aufrufe, "restwerte").length;
     setze(el, "Datum", "2026-12-01");
     setze(el, "Wert", "18500,00");
     setze(el, "Quelle", "dat_schwacke");
@@ -577,6 +648,7 @@ describe("Aktueller Wert", () => {
     expect(s[0].werte).toMatchObject({ fahrzeug_id: "f1", datum: "2026-12-01", wert_cent: 1850000, quelle_art: "dat_schwacke" });
     expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(vorher);
     expect(aufrufeVon(aufrufe, "verlauf").length).toBeGreaterThan(1);
+    expect(aufrufeVon(aufrufe, "restwerte").length).toBeGreaterThan(listen);
   });
 
   it.each([
@@ -596,7 +668,7 @@ describe("Aktueller Wert", () => {
   });
 
   it("Bearbeiten zeigt „Löschen“, das mit restwert_loeschen nach Bestätigung löscht", async () => {
-    const { el, aufrufe } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    const { el, aufrufe } = await details({ antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
     suche(el, "[aria-label='Wert bearbeiten']")[0].click();
     await ruhe(6);
     expect(feld(el, "Wert").value).toMatch(/19000/);
@@ -611,7 +683,7 @@ describe("Aktueller Wert", () => {
   });
 
   async function bearbeiten(eintrag) {
-    const r = await detail({ antworten: eintraege(eintrag) });
+    const r = await details({ antworten: eintraege(eintrag) });
     suche(r.el, "[aria-label='Wert bearbeiten']")[0].click();
     await ruhe(6);
     return r;
@@ -670,7 +742,7 @@ describe("Aktueller Wert", () => {
   });
 
   it("ein Fehler beim Speichern oder Löschen lässt den Dialog offen und meldet ihn", async () => {
-    const { el } = await detail({
+    const { el } = await details({
       antworten: { ...eintraege(restwert(1, "2026-10-01", 1900000)), restwert_speichern: wirfFehler("internal"), restwert_loeschen: wirfFehler("internal") },
     });
     suche(el, "[aria-label='Wert bearbeiten']")[0].click();
@@ -686,7 +758,7 @@ describe("Aktueller Wert", () => {
   });
 
   it("ein Eintrag mit unbekannter Quelle zeigt keinen Quellentext", async () => {
-    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, "unbekannt")) });
+    const { el } = await details({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, "unbekannt")) });
     expect(text(el)).toContain("01.10.2026");
     expect(text(el)).not.toMatch(/undefined|null/);
   });

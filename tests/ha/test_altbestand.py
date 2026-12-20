@@ -98,7 +98,6 @@ def _einzelheiten_auf_debug(saetze, ausnahme) -> None:
     "ausnahme",
     [
         sqlite3.OperationalError("no such column: x"),
-        sqlite3.IntegrityError("CHECK constraint failed: probe"),
         sqlite3.DatabaseError("database disk image is malformed"),
     ],
     ids=lambda a: type(a).__name__,
@@ -110,6 +109,26 @@ async def test_fehler_von_sqlite_mit_meldung(umgebung, monkeypatch, caplog, ausn
     )
     assert _fehlerzeilen(saetze) == [erwartet]
     _einzelheiten_auf_debug(saetze, ausnahme)
+
+
+async def test_verletzte_regel_ohne_fehlerzeile(umgebung, monkeypatch, caplog):
+    ausnahme = sqlite3.IntegrityError("CHECK constraint failed: probe")
+    await umgebung.client("admin")
+    monkeypatch.setattr(zugriff, "auflisten", _werfen(ausnahme))
+    caplog.set_level(logging.DEBUG, logger=LOGGER_NAME)
+    caplog.clear()
+    fehler = await umgebung.erwarte("ungueltige_daten", "fahrzeuge")
+    assert "probe" not in str(fehler)
+    saetze = zeilen_der_integration(caplog)
+    assert _fehlerzeilen(saetze) == []
+    assert not [
+        s for s in saetze if s.levelno >= logging.INFO and "probe" in s.getMessage()
+    ]
+    einzelheiten = [
+        s for s in saetze if s.getMessage() == "Befehl fahrzeuge: Einzelheiten"
+    ]
+    assert [s.levelno for s in einzelheiten] == [logging.DEBUG]
+    assert einzelheiten[0].exc_info is not None
 
 
 async def test_meldung_von_sqlite_auf_200_zeichen_gekuerzt(
