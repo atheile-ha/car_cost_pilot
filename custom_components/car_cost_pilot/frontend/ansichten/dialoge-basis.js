@@ -13,6 +13,7 @@ export class DialogeBasis extends AnsichtBasis {
     _dialog: { state: true },
     _verwerfen: { state: true },
     _frage: { state: true },
+    _formLaeuft: { state: true },
     _meldung: { state: true },
   };
 
@@ -55,6 +56,8 @@ export class DialogeBasis extends AnsichtBasis {
     this._frage = false;
     this._meldung = null;
     this._beschaeftigt = false;
+    this._formLaeuft = false;
+    this.addEventListener("laeuft", (e) => (this._formLaeuft = e.detail));
   }
 
   /* Unterklassen liefern: neuLaden(), loescheBefehl(e), dialogTitel(art, e), detailKoerper(e), formular(art, e). */
@@ -154,6 +157,22 @@ export class DialogeBasis extends AnsichtBasis {
     return html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>`;
   }
 
+  /** Fußzeile der Formulardialoge: Abbrechen und Speichern; das Formular sendet über speichere(). */
+  formularFuss() {
+    const t = this.t;
+    return html`<div slot="fuss" class="dialogfuss-inhalt">
+      <button type="button" class="knopf" @click=${() => this._schliessenAnfrage()}>${t.abbrechen}</button>
+      <button
+        type="button"
+        class="knopf haupt"
+        ?disabled=${this._formLaeuft}
+        @click=${() => this.renderRoot.querySelector("ccp-dialog [data-formular]").speichere()}
+      >
+        ${t.speichern}
+      </button>
+    </div>`;
+  }
+
   _fuss() {
     const t = this.t;
     const { art, eintrag } = this._dialog;
@@ -164,7 +183,7 @@ export class DialogeBasis extends AnsichtBasis {
         <button type="button" class="knopf haupt gefahr" @click=${() => this.schliesse()}>${t.verwerfen}</button>
       </div>`;
     }
-    if (art !== "details") return nothing;
+    if (art !== "details") return this.formularFuss(art, eintrag);
     if (this._frage) {
       return html`<div slot="fuss" class="dialogfuss-inhalt">
         <span class="links">${this.frageText(eintrag)}</span>

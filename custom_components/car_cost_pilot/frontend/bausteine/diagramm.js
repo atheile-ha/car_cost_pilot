@@ -86,11 +86,6 @@ const ARTEN = {
   },
 };
 
-/** Linien als SVG-Inhalt; `k` = { punkte: [{ text, werte }], reihen: [{ name, farbe }] }. */
-export const linien = (k, breite, cursor, sprache) => ARTEN.linien.zeichne(k, breite, cursor, sprache);
-/** Gestapelte Säulen als SVG-Inhalt. */
-export const saeulen = (k, breite, cursor, sprache) => ARTEN.saeulen.zeichne(k, breite, cursor, sprache);
-
 /** Name einer Kostenkategorie; der Kraftstoff hat einen eigenen Text. */
 export const kategorieName = (t, name) => (name === "tanken" ? t.kat_tanken : t.kat[name]);
 

@@ -118,7 +118,7 @@ export class KostenFormular extends LitElement {
   /** Kategorien mit Namen aus den Auswahllisten; inaktive nur, wenn sie gewählt sind. */
   _kategorien() {
     const t = this.t;
-    const liste = this.auswahl?.kategorien ?? [];
+    const liste = this.auswahl.kategorien;
     return KATEGORIEN.map((k) => ({ wert: k, text: liste.find((x) => x.schluessel === k)?.name ?? t.kat[k] })).filter(
       (o) => this._w.kategorie === o.wert || liste.find((x) => x.schluessel === o.wert)?.aktiv !== false,
     );
@@ -166,6 +166,10 @@ export class KostenFormular extends LitElement {
     };
   }
 
+  updated(geaendert) {
+    if (geaendert.has("_laeuft")) this.dispatchEvent(new CustomEvent("laeuft", { detail: this._laeuft, bubbles: true, composed: true }));
+  }
+
   willUpdate() {
     const eid = this.eintrag?.id ?? null;
     if (this._w === null || eid !== this._eid) {
@@ -191,7 +195,7 @@ export class KostenFormular extends LitElement {
   }
 
   _setzeKategorie(kategorie) {
-    const liste = this.auswahl?.unterarten?.[kategorie] ?? [];
+    const liste = this._unterarten({ kategorie });
     const unterart = liste.includes(this._w.unterart) ? this._w.unterart : "";
     this._setze("kategorie", kategorie);
     this._w = { ...this._w, unterart, art: EINNAHME.includes(kategorie) ? "einnahme" : this._w.art };
@@ -215,7 +219,7 @@ export class KostenFormular extends LitElement {
   _pflicht(w) {
     const pf = this._fahrzeug(w)?.pflichtfelder;
     const s = new Set(pf?.kostenposten ?? []);
-    if (w.kategorie === "wartung" && (pf ? (pf.wartung ?? []).includes("km") : true)) s.add("km");
+    if (w.kategorie === "wartung" && (pf ? pf.wartung.includes("km") : true)) s.add("km");
     return s;
   }
 
@@ -311,7 +315,7 @@ export class KostenFormular extends LitElement {
     const diff = {};
     for (const [k, v] of Object.entries(werte)) {
       if (k === "tags") {
-        if (JSON.stringify([...(e.tags ?? [])].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
+        if (JSON.stringify([...e.tags].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
       } else if (k === "positionen") {
         const alt = e.positionen ? e.positionen.map((p) => ({ bezeichnung: p.bezeichnung, betrag_cent: p.betrag_cent })) : null;
         if (!gleich(alt, v)) diff[k] = v;
@@ -376,7 +380,7 @@ export class KostenFormular extends LitElement {
     } catch {
       return false;
     }
-    return (liste?.eintraege ?? []).some(
+    return liste.eintraege.some(
       (e) =>
         e.erstellt_von === this.benutzer &&
         e.datum === voll.datum &&
@@ -400,8 +404,9 @@ export class KostenFormular extends LitElement {
     }
   }
 
-  _abbrechen() {
-    this.dispatchEvent(ereignis("ccp-geschlossen"));
+  /** Öffentlich für die Fußzeile des Dialogs. */
+  speichere() {
+    return this._speichern();
   }
 
   _positionNeu() {
@@ -448,7 +453,7 @@ export class KostenFormular extends LitElement {
     const pflicht = this._pflicht(w);
     const unterarten = [...this._unterarten(w)];
     if (w.unterart && !unterarten.includes(w.unterart)) unterarten.push(w.unterart);
-    const tags = [...(this.auswahl?.tags ?? [])];
+    const tags = [...this.auswahl.tags];
     for (const x of w.tags) if (!tags.includes(x)) tags.push(x);
     const mitPositionen = w.pos.length > 0;
     let summe = 0;
@@ -621,12 +626,6 @@ export class KostenFormular extends LitElement {
       ${this._meldung
         ? html`<p class="meldung" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
         : nothing}
-      <div class="aktionen">
-        <button type="button" class="knopf" @click=${this._abbrechen}>${t.abbrechen}</button>
-        <button type="button" class="knopf haupt" ?disabled=${this._laeuft} @click=${this._speichern}>
-          ${t.speichern}
-        </button>
-      </div>
     </form>`;
   }
 }

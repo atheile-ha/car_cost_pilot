@@ -25,7 +25,6 @@ function ereignis(name, detail) {
 
 /** Vergleichbare Form eines Wertes: leer ist null, Zahlentexte werden Zahlen. */
 function norm(wert) {
-  if (wert === "") return null;
   if (typeof wert === "string" && /^-?\d+(\.\d+)?$/.test(wert)) return Number(wert);
   return wert;
 }
@@ -46,6 +45,7 @@ export class TankungFormular extends LitElement {
     rechte: { attribute: false },
     benutzer: {},
     schmal: { type: Boolean, reflect: true },
+    imDialog: { type: Boolean },
     eintrag: { attribute: false },
     _w: { state: true },
     _fehler: { state: true },
@@ -151,6 +151,10 @@ export class TankungFormular extends LitElement {
       merker: [...(e.merker ?? [])],
       kommentar: e.kommentar ?? "",
     };
+  }
+
+  updated(geaendert) {
+    if (geaendert.has("_laeuft")) this.dispatchEvent(new CustomEvent("laeuft", { detail: this._laeuft, bubbles: true, composed: true }));
   }
 
   willUpdate() {
@@ -342,6 +346,11 @@ export class TankungFormular extends LitElement {
       } else if (!gleich(v, e[k])) diff[k] = v;
     }
     return diff;
+  }
+
+  /** Öffentlich für die Fußzeile des Dialogs. */
+  speichere() {
+    return this._speichern();
   }
 
   async _speichern() {
@@ -674,11 +683,13 @@ export class TankungFormular extends LitElement {
       ${this._meldung
         ? html`<p class="meldung" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
         : nothing}
-      <div class="aktionen">
-        <button type="button" class="knopf haupt" ?disabled=${this._laeuft} @click=${this._speichern}>
-          ${t.tankung_speichern}
-        </button>
-      </div>
+      ${this.imDialog
+        ? nothing
+        : html`<div class="aktionen">
+            <button type="button" class="knopf haupt" ?disabled=${this._laeuft} @click=${this._speichern}>
+              ${t.tankung_speichern}
+            </button>
+          </div>`}
     </form>`;
   }
 }

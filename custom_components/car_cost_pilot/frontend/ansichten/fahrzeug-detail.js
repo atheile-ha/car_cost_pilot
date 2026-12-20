@@ -65,9 +65,9 @@ export class FahrzeugDetail extends DialogeBasis {
   async laden() {
     const nr = this._nr;
     const liste = await this.api.fahrzeuge(true);
-    const f = (liste.eintraege ?? liste).find((x) => x.id === this.unterpfad) ?? null;
+    const f = liste.eintraege.find((x) => x.id === this.unterpfad) ?? null;
     if (!f) return { fahrzeug: null, k: null };
-    const r = this.rechte ?? {};
+    const r = this.rechte;
     const bereich = (schluessel, aufruf) =>
       aufruf().then(
         (w) => (schluessel === "auswahl" || Array.isArray(w?.eintraege) ? { w } : { fehler: true }),
@@ -121,7 +121,7 @@ export class FahrzeugDetail extends DialogeBasis {
         ${fin ? html`<section class="karte">${this._kmVerlauf(f)}</section>` : nothing}
         ${fin ? html`<section class="karte">${this._jahre()}</section>` : nothing}
         ${istElektro(f) ? nothing : html`<section class="karte">${this._preis()}</section>`}
-        ${istElektro(f) ? nothing : html`<section class="karte">${this._verbrauch(f)}</section>`}
+        ${istElektro(f) ? nothing : html`<section class="karte">${this._verbrauch(f, k)}</section>`}
         ${fin && kauf ? html`<section class="karte ganz">${this._wert(f, k)}</section>` : nothing}
         <section class="karte ganz">${this._daten_block(f, k)}</section>
       </div>
@@ -168,9 +168,9 @@ export class FahrzeugDetail extends DialogeBasis {
       <span>${betrag(cent, this.sprache)}</span>
     </div>`;
     const kat = Object.entries(kosten.kategorien).map(([n, v]) => zeile(kategorieName(t, n), `--ccp-d-${n}`, v.angerechnet_cent));
-    const wv = kauf && mit ? zeile(t.kat_wertverlust, "--ccp-d-wertverlust", kosten.wertverlust?.wertverlust_cent ?? 0) : nothing;
+    const wv = kauf && mit ? zeile(t.kat_wertverlust, "--ccp-d-wertverlust", kosten.wertverlust.wertverlust_cent) : nothing;
     const anteile = bandAnteile(kosten, t).filter((a) => mit || a.farbe !== "--ccp-d-wertverlust");
-    const hinweise = (k.hinweise ?? []).map((h) => ({ stromverbrauch_nicht_berechnet: t.ohne_stromkosten, restwert_fehlt: t.ohne_wertverlust_fehlt })[h.code]).filter(Boolean);
+    const hinweise = k.hinweise.map((h) => ({ stromverbrauch_nicht_berechnet: t.ohne_stromkosten, restwert_fehlt: t.ohne_wertverlust_fehlt })[h.code]).filter(Boolean);
     return html`<h2 class="abschnitt">${t.was_km_kostet}</h2>
       ${kauf
         ? umschaltgruppe({
@@ -222,7 +222,7 @@ export class FahrzeugDetail extends DialogeBasis {
     return this._bereich(t.kosten_je_jahr, "kalenderjahre", (w) => {
       const jahre = [...w.eintraege].sort((a, b) => a.jahr - b.jahr).slice(-5);
       const namen = [...new Set(jahre.flatMap((j) => Object.keys(j.kategorien)))].filter((n) => n !== "einnahme");
-      const wert = (j, n) => (n === "wertverlust" ? j.wertverlust_cent : j.kategorien[n]?.angerechnet_cent) ?? 0;
+      const wert = (j, n) => n === "wertverlust" ? j.wertverlust_cent : (j.kategorien[n]?.angerechnet_cent ?? 0);
       const alle = [...namen, "wertverlust"].filter((n) => jahre.some((j) => wert(j, n) > 0));
       if (!alle.length) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
       return html`<ccp-diagramm
@@ -242,7 +242,7 @@ export class FahrzeugDetail extends DialogeBasis {
   }
 
   _sortiert(w) {
-    return [...(w?.eintraege ?? [])].sort((a, b) => String(a.zeitpunkt).localeCompare(String(b.zeitpunkt)));
+    return [...w.eintraege].sort((a, b) => String(a.zeitpunkt).localeCompare(String(b.zeitpunkt)));
   }
 
   _linie(titel, punkte, einheit, stellen) {
@@ -273,32 +273,41 @@ export class FahrzeugDetail extends DialogeBasis {
     });
   }
 
-  _verbrauch(f) {
+  /** Verbrauch je Segment aus den Kennzahlen: berechnet und, wenn überall vorhanden, Bordcomputer; Datum über ende_id. */
+  _verbrauch(f, k) {
     const t = this.t;
     const titel = f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch;
     return this._bereich(titel, "tankungen", (w) => {
-      const punkte = [];
-      let vorKm = null;
-      let ml = 0;
-      for (const x of this._sortiert(w)) {
-        ml += x.menge_ml ?? 0;
-        if (!x.voll) continue;
-        if (vorKm !== null && typeof x.km === "number" && x.km > vorKm) {
-          punkte.push({ tag: String(x.zeitpunkt).slice(0, 10), wert: ((ml / 1000) / (x.km - vorKm)) * 100 });
-        }
-        vorKm = typeof x.km === "number" ? x.km : null;
-        ml = 0;
-      }
-      return this._linie(titel, punkte, "L/100 km", 1);
+      const tage = new Map(w.eintraege.map((x) => [x.id, String(x.zeitpunkt).slice(0, 10)]));
+      const segmente = (k?.verbrauch.segmente ?? []).filter((s) => s.l_100km !== null && tage.has(s.ende_id));
+      if (segmente.length < 2) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+      const mitAnzeige = segmente.every((s) => s.anzeige !== null);
+      const reihen = [{ name: t.berechnet, farbe: "--ccp-akzent" }, { name: t.anzeigeverbrauch, farbe: "--ccp-leise" }].slice(0, mitAnzeige ? 2 : 1);
+      return html`<ccp-diagramm
+        .sprache=${this.sprache}
+        ?schmal=${this.schmal}
+        .konfig=${{
+          art: "linien",
+          titel,
+          kopf: t.daten_x_achse,
+          einheit: "L/100 km",
+          stellen: 2,
+          punkte: segmente
+            .map((s) => ({ ende: tage.get(s.ende_id), s }))
+            .sort((a, b) => a.ende.localeCompare(b.ende))
+            .map(({ ende, s }) => ({ text: datum(ende, this.sprache), werte: [s.l_100km, s.anzeige].slice(0, reihen.length) })),
+          reihen,
+        }}
+      ></ccp-diagramm>`;
     });
   }
 
   // ---- Aktueller Wert ----
   _wert(f, k) {
     const t = this.t;
-    const verkauft = Boolean(f.besitz?.ende);
+    const verkauft = Boolean(f.besitz.ende);
     const e = this._b.restwerte;
-    const eintraege = e?.w ? [...(e.w.eintraege ?? [])].sort((a, b) => b.datum.localeCompare(a.datum)) : [];
+    const eintraege = e?.w ? [...e.w.eintraege].sort((a, b) => b.datum.localeCompare(a.datum)) : [];
     const verwalten = this.rechte?.verwalten;
     const veraltet = (k?.hinweise ?? []).some((h) => h.code === "restwert_veraltet");
     let kopfteil = nothing;
@@ -331,9 +340,9 @@ export class FahrzeugDetail extends DialogeBasis {
                       : html`<span></span>`}
                   </div>`,
                 )}
-                ${f.besitz?.kaufpreis_cent != null
+                ${f.besitz.kaufpreis_cent != null
                   ? html`<div class="zeile">
-                      <span>${datum(f.besitz.beginn, this.sprache)}</span>
+                      <span>${f.besitz.beginn ? datum(f.besitz.beginn, this.sprache) : ""}</span>
                       <span>${t.kaufpreis}</span>
                       <span class="r">${betrag(f.besitz.kaufpreis_cent, this.sprache)}</span>
                       <span></span>
@@ -347,7 +356,7 @@ export class FahrzeugDetail extends DialogeBasis {
   // ---- Fahrzeugdaten ----
   _daten_block(f, k) {
     const t = this.t;
-    const b = f.besitz ?? {};
+    const b = f.besitz;
     const fin = this.rechte?.finanzdetails;
     const z = [];
     const add = (name, wert) => {
@@ -360,14 +369,14 @@ export class FahrzeugDetail extends DialogeBasis {
     add(t.kraftstoffsorte_standard, f.kraftstoffsorte_standard);
     add(t.kennzeichen, f.kennzeichen);
     add(t.baujahr, f.baujahr);
-    add(t.besitz_seit, b.beginn ? datum(b.beginn, this.sprache) : null);
+    add(t.besitz_seit, b?.beginn ? datum(b.beginn, this.sprache) : t.kein_besitz);
     if (!istElektro(f) && f.tankvolumen_ml != null) add(t.tankvolumen, `${zahl(f.tankvolumen_ml / 1000, this.sprache)} L`);
     if (f.akku_netto_wh != null) add(t.akku, `${zahl(f.akku_netto_wh / 1000, this.sprache)} kWh`);
     if (fin) {
-      if (b.kaufpreis_cent != null) add(t.kaufpreis, betrag(b.kaufpreis_cent, this.sprache));
-      if (b.rate_cent != null) add(t.rate, betrag(b.rate_cent, this.sprache));
+      if (b?.kaufpreis_cent != null) add(t.kaufpreis, betrag(b.kaufpreis_cent, this.sprache));
+      if (b?.rate_cent != null) add(t.rate, betrag(b.rate_cent, this.sprache));
       if (istKauf(f) && k?.kosten && !b.ende) add(t.aktueller_wert_geschaetzt, betrag(k.kosten.wertverlust.restwert_cent, this.sprache));
-      if (b.ende) {
+      if (b?.ende) {
         if (b.verkaufspreis_cent != null) add(t.verkaufspreis, betrag(b.verkaufspreis_cent, this.sprache));
         add(t.verkauft_am, datum(b.ende, this.sprache));
       }
@@ -381,12 +390,18 @@ export class FahrzeugDetail extends DialogeBasis {
     return { tankung: t.neue_tankung, kosten: t.neuer_kostenposten, restwert: t.wert_dialog }[art];
   }
 
+  /** Der Wert-Dialog hat seine Schaltflächen im Formular. */
+  formularFuss(art, eintrag) {
+    return art === "restwert" ? nothing : super.formularFuss(art, eintrag);
+  }
+
   formular(art, eintrag) {
     const f = this._daten.fahrzeug;
     const auswahl = this._b.auswahl?.w;
     if (art === "tankung") {
       return html`<ccp-tankung-formular
         data-formular
+        imDialog
         .api=${this.api}
         .sprache=${this.sprache}
         .fahrzeug=${f}

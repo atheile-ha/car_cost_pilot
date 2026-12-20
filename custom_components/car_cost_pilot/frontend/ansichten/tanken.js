@@ -74,8 +74,7 @@ export class Tanken extends AnsichtBasis {
   }
 
   _gespeichert(e) {
-    const eintrag = e.detail?.eintrag;
-    if (eintrag && eintrag.fahrzeug_id === this._wahl) this._liste = [...this._liste, eintrag];
+    this._liste = [...this._liste, e.detail.eintrag];
   }
 
   inhalt() {

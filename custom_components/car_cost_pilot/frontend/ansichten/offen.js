@@ -60,9 +60,9 @@ export class Offen extends DialogeBasis {
       }
     }
     posten.sort((a, b) => {
-      const x = a.regel_faellig_am ?? a.datum ?? "";
-      const y = b.regel_faellig_am ?? b.datum ?? "";
-      return x < y ? -1 : x > y ? 1 : 0;
+      const x = a.regel_faellig_am ?? a.datum;
+      const y = b.regel_faellig_am ?? b.datum;
+      return x.localeCompare(y);
     });
     return { posten, fehler };
   }
@@ -157,7 +157,7 @@ export class Offen extends DialogeBasis {
     const fehler = {};
     const c = betragZuCent(f.betrag.trim());
     if (c === null) fehler.betrag = f.betrag.trim() === "" ? t.fehler_pflicht : t.fehler_betrag;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.datum)) fehler.datum = f.datum === "" ? t.fehler_pflicht : t.fehler_datum;
+    if (f.datum === "") fehler.datum = t.fehler_pflicht;
     if (Object.keys(fehler).length) {
       this._form = { ...f, fehler };
       await this.updateComplete;
@@ -222,13 +222,17 @@ export class Offen extends DialogeBasis {
         wert: f.bemerkung,
         bei: (v) => this._setze("bemerkung", v),
       })}
-      <div class="aktionen">
-        <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
-        <button type="button" class="knopf haupt" ?disabled=${this._beschaeftigt} @click=${() => this._buchen(o)}>
-          ${t.buchen}
-        </button>
-      </div>
     </form>`;
+  }
+
+  formularFuss(art, o) {
+    const t = this.t;
+    return html`<div slot="fuss" class="dialogfuss-inhalt">
+      <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
+      <button type="button" class="knopf haupt" ?disabled=${this._beschaeftigt} @click=${() => this._buchen(o)}>
+        ${t.buchen}
+      </button>
+    </div>`;
   }
 
   _posten(e) {

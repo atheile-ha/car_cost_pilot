@@ -188,6 +188,7 @@ export class Tankungen extends DialogeBasis {
     const fahrzeug = this._daten.fahrzeuge.find((f) => f.id === this._wahl);
     return html`<ccp-tankung-formular
       data-formular
+      imDialog
       .api=${this.api}
       .sprache=${this.sprache}
       .fahrzeug=${fahrzeug}
