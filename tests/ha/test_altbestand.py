@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+from functools import partial
 
 import pytest
 
@@ -14,6 +15,7 @@ from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.migrationen import SCHRITTE
 from custom_components.car_cost_pilot.websocket import BEFEHLE as REGISTRIERUNG
 
+from ..kern.daten.test_migration_ap07c import EINSTELLUNGEN_K1, SCHEMA_K1, SCHEMA_V3
 from ..kern.daten.test_migration_fuellstand import FAHRZEUG_A, altbestand_anlegen
 from .hilfen_ha import db_pfad, gesamter_logtext, roh, zeilen_der_integration
 from .hilfen_ws import Umgebung, umgebung_fixture  # noqa: F401
@@ -42,9 +44,17 @@ def test_auswahl_der_lesenden_befehle():
     } <= set(LESEND)
 
 
-@pytest.fixture
-async def altbestand(hass, hass_ws_client):
-    await hass.async_add_executor_job(altbestand_anlegen, db_pfad(hass))
+@pytest.fixture(params=["ap07a", "k1", "v3"])
+async def altbestand(request, hass, hass_ws_client):
+    """Datenbank im Stand AP7a, AP7b-K1 (Version 2) und AP7c-Schritt 3 (Version 3)."""
+    if request.param == "ap07a":
+        anlegen = partial(altbestand_anlegen, db_pfad(hass))
+    else:
+        schema = SCHEMA_K1 if request.param == "k1" else SCHEMA_V3
+        anlegen = partial(
+            altbestand_anlegen, db_pfad(hass), EINSTELLUNGEN_K1, schema=schema
+        )
+    await hass.async_add_executor_job(anlegen)
     umgebung = await Umgebung(hass, hass_ws_client).aufbauen(daten=False)
     umgebung.ids = {"a": FAHRZEUG_A}
     yield umgebung
@@ -53,7 +63,9 @@ async def altbestand(hass, hass_ws_client):
 
 @pytest.mark.parametrize("befehl", LESEND)
 async def test_lesender_befehl_auf_migriertem_bestand(altbestand, befehl):
-    assert await roh(altbestand.hass, "PRAGMA user_version") == [(SCHRITTE[-1].version,)]
+    assert await roh(altbestand.hass, "PRAGMA user_version") == [
+        (SCHRITTE[-1].version,)
+    ]
     eingabe = await altbestand.eingabe(befehl, "admin")
     if befehl == "vergleich":
         eingabe = {"fahrzeug_ids": [FAHRZEUG_A]}

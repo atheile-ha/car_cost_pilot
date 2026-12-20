@@ -22,10 +22,10 @@ from .hilfen import roh, user_version
 from .hilfen_uhr import FesteUhr
 from .test_migration_fuellstand import (
     FAHRZEUG_A,
+    FAHRZEUG_B,
     ZEIT,
     _fahrzeug,
     _tankung,
-    _zeile,
     altbestand_anlegen,
 )
 
@@ -155,7 +155,9 @@ def test_p1_sicherungskopie_vor_v3(pfad_k1):
 
 
 def test_p1_fehler_im_schritt_drei_rollt_alles_zurueck(pfad_k1):
-    kaputt = Migration(3, _schritt(3).skript + "\nINSERT INTO gibt_es_nicht VALUES (1);")
+    kaputt = Migration(
+        3, _schritt(3).skript + "\nINSERT INTO gibt_es_nicht VALUES (1);"
+    )
     with pytest.raises(MigrationsFehler):
         migrieren(pfad_k1, schritte=[*BIS_V2, kaputt], uhr=FesteUhr())
     assert user_version(pfad_k1) == 2
@@ -312,7 +314,9 @@ def test_p26_sicherungskopie_vor_v4(pfad_v3):
 
 
 def test_p26_fehler_im_schritt_vier_rollt_zurueck(pfad_v3):
-    kaputt = Migration(4, _schritt(4).skript + "\nINSERT INTO gibt_es_nicht VALUES (1);")
+    kaputt = Migration(
+        4, _schritt(4).skript + "\nINSERT INTO gibt_es_nicht VALUES (1);"
+    )
     with pytest.raises(MigrationsFehler):
         migrieren(pfad_v3, schritte=[*BIS_V3, kaputt], uhr=FesteUhr())
     assert user_version(pfad_v3) == 3
@@ -383,18 +387,27 @@ def test_p26_bild_folgt_dem_fahrzeug_beim_endgueltigen_loeschen(ziel):
         v.close()
 
 
-def test_p26_zeile_fuer_zeile_zwei_fahrzeuge_ohne_bild(tmp_path):
-    """Bestand mit zwei Fahrzeugen: nach der Migration hat keines ein Bild."""
-    datei = tmp_path / "car_cost_pilot.db"
-    altbestand_anlegen(datei, EINSTELLUNGEN_K1, schema=SCHEMA_V3)
-    v = sqlite3.connect(datei)
-    try:
-        _zeile(v, "restwert", id="40000000-0000-4000-8000-000000000009",
-               fahrzeug_id=FAHRZEUG_A, datum="2025-07-01", wert_cent=1,
-               quelle_art="schaetzung", erstellt_am=ZEIT)
-        v.commit()
-    finally:
-        v.close()
-    migrieren(datei, uhr=FesteUhr())
-    assert roh(datei, "SELECT COUNT(*) FROM fahrzeug") == [(2,)]
-    assert roh(datei, "SELECT COUNT(*) FROM fahrzeugbild") == [(0,)]
+def _alle_zeilen(pfad: Path) -> dict[str, list[tuple]]:
+    return {
+        tabelle: roh(pfad, f"SELECT * FROM {tabelle} ORDER BY rowid")
+        for tabelle in _tabellen(pfad)
+    }
+
+
+def test_p26_zeile_fuer_zeile_zwei_fahrzeuge_ohne_bild(pfad_v3):
+    """Bestand mit zwei Fahrzeugen: alle Zeilen bleiben gleich, keines hat ein Bild."""
+    vorher = _alle_zeilen(pfad_v3)
+    assert [z[0] for z in vorher["fahrzeug"]] == [FAHRZEUG_A, FAHRZEUG_B]
+    assert all(vorher[t] for t in ("besitz", "restwert", "regel", "tankung"))
+
+    migrieren(pfad_v3, uhr=FesteUhr())
+
+    nachher = _alle_zeilen(pfad_v3)
+    assert nachher.pop("fahrzeugbild") == []
+    assert nachher == vorher
+    ohne_bild = roh(
+        pfad_v3,
+        "SELECT f.id FROM fahrzeug f LEFT JOIN fahrzeugbild b "
+        "ON b.fahrzeug_id = f.id WHERE b.fahrzeug_id IS NULL ORDER BY f.id",
+    )
+    assert ohne_bild == [(FAHRZEUG_A,), (FAHRZEUG_B,)]
