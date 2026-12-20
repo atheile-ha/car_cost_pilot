@@ -42,6 +42,13 @@ export class FahrzeugDetail extends DialogeBasis {
       .karte h2 { margin: 0 0 8px; font-size: 14px; }
       .karte .leise, .karte .hinweis { margin: 4px 0; }
       .bestaetigung { display: flex; gap: 8px; align-items: center; }
+      .wertkurz { display: grid; grid-template-columns: max-content max-content; align-items: baseline; gap: 4px 32px; margin: 0; }
+      .wertkurz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+      .wertfuss { display: flex; justify-content: space-between; gap: 8px; margin-top: 32px; }
+      .wertfuss .knopf + .knopf { margin-left: auto; }
+      :host([schmal]) .wertkurz { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 16px; }
+      :host([schmal]) .wertfuss { flex-direction: column; }
+      :host([schmal]) .wertfuss .knopf + .knopf { margin-left: 0; }
     `,
   ];
 
@@ -303,54 +310,69 @@ export class FahrzeugDetail extends DialogeBasis {
   }
 
   // ---- Aktueller Wert ----
+  _wertEintraege() {
+    return [...(this._b.restwerte?.w?.eintraege ?? [])].sort((a, b) => b.datum.localeCompare(a.datum));
+  }
+
   _wert(f, k) {
     const t = this.t;
     const verkauft = Boolean(f.besitz.ende);
     const e = this._b.restwerte;
-    const eintraege = e?.w ? [...e.w.eintraege].sort((a, b) => b.datum.localeCompare(a.datum)) : [];
-    const verwalten = this.rechte?.verwalten;
-    const veraltet = (k?.hinweise ?? []).some((h) => h.code === "restwert_veraltet");
-    let kopfteil = nothing;
-    if (verkauft) {
-      kopfteil = html`<p class="gross">${f.besitz.verkaufspreis_cent != null ? betrag(f.besitz.verkaufspreis_cent, this.sprache) : nothing}</p>
-        <p class="leise">${t.verkauft_am} ${datum(f.besitz.ende, this.sprache)}</p>`;
-    } else if (k?.kosten) {
-      const n = eintraege.length;
-      const sub = n === 0 ? t.kein_wert : (n === 1 ? t.geschaetzt_aus_1 : t.geschaetzt_aus_n.replace("{n}", n)).replace("{datum}", datum(eintraege[0].datum, this.sprache));
-      kopfteil = html`<p class="gross">${betrag(k.kosten.wertverlust.restwert_cent, this.sprache)} <small>${t.geschaetzt}</small></p>
-        <p class="leise">${sub}</p>
-        ${n === 0 ? html`<p class="leise">${t.kaufpreis}</p>` : nothing}
-        ${veraltet ? html`<p class="hinweis">${t.wert_veraltet}</p>` : nothing}`;
-    }
+    const zeile = (name, cent, gross) => html`<dt>${name}</dt><dd class=${gross ? "gross" : ""}>${betrag(cent, this.sprache)}</dd>`;
+    const aktuell = verkauft
+      ? f.besitz.verkaufspreis_cent != null && zeile(t.verkaufspreis, f.besitz.verkaufspreis_cent, true)
+      : k?.kosten && zeile(t.aktueller_wert_geschaetzt, k.kosten.wertverlust.restwert_cent, true);
+    const ohneEintrag = !verkauft && e?.w && e.w.eintraege.length === 0;
+    const veraltet = !verkauft && (k?.hinweise ?? []).some((h) => h.code === "restwert_veraltet");
     return html`<h2 class="abschnitt">${verkauft ? t.wertverlauf : t.aktueller_wert}</h2>
-      ${kopfteil}
-      ${e === undefined
-        ? html`<p class="leise">${t.laedt}</p>`
-        : e.fehler
-          ? html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`
-          : html`<div class="wertverlauf">
-              <div>
-                ${eintraege.map(
-                  (x) => html`<div class="zeile">
-                    <span>${datum(x.datum, this.sprache)}</span>
-                    <span>${t.quelle_art[x.quelle_art] ?? ""}</span>
-                    <span class="r">${betrag(x.wert_cent, this.sprache)}</span>
-                    ${verwalten
-                      ? html`<button type="button" class="symbolknopf" aria-label=${t.wert_bearbeiten} title=${t.wert_bearbeiten} @click=${() => this._wertOeffnen(x)}>${symbol("stift")}</button>`
-                      : html`<span></span>`}
-                  </div>`,
-                )}
-                ${f.besitz.kaufpreis_cent != null
-                  ? html`<div class="zeile">
-                      <span>${f.besitz.beginn ? datum(f.besitz.beginn, this.sprache) : ""}</span>
-                      <span>${t.kaufpreis}</span>
-                      <span class="r">${betrag(f.besitz.kaufpreis_cent, this.sprache)}</span>
-                      <span></span>
-                    </div>`
-                  : nothing}
-              </div>
-            </div>`}
-      ${verwalten ? html`<p><button type="button" class="knopf" @click=${() => this._wertOeffnen(null)}>${t.wert_eintragen}</button></p>` : nothing}`;
+      <dl class="wertkurz">
+        ${f.besitz.kaufpreis_cent != null ? zeile(t.kaufpreis, f.besitz.kaufpreis_cent) : nothing}
+        ${aktuell || nothing}
+      </dl>
+      ${verkauft ? html`<p class="leise">${t.verkauft_am} ${datum(f.besitz.ende, this.sprache)}</p>` : nothing}
+      ${ohneEintrag ? html`<p class="leise">${t.kein_wert}</p>` : nothing}
+      ${veraltet ? html`<p class="hinweis">${t.wert_veraltet}</p>` : nothing}
+      ${e === undefined ? html`<p class="leise">${t.laedt}</p>` : nothing}
+      ${e?.fehler ? html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>` : nothing}
+      <div class="wertfuss">
+        <button type="button" class="knopf ohne" @click=${() => this.oeffne("wertverlauf")}>${t.details}</button>
+        ${this.rechte?.verwalten
+          ? html`<button type="button" class="knopf" @click=${() => this._wertOeffnen(null)}>${t.wert_eintragen}</button>`
+          : nothing}
+      </div>`;
+  }
+
+  /** Inhalt des Dialogs "Wertverlauf": Unterzeile, Datenpunkte, zuletzt der Kaufpreis. */
+  _wertListe() {
+    const t = this.t;
+    const b = this._daten.fahrzeug.besitz;
+    const e = this._b.restwerte;
+    if (e === undefined) return html`<p class="leise">${t.laedt}</p>`;
+    if (e.fehler) return html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`;
+    const eintraege = this._wertEintraege();
+    const n = eintraege.length;
+    const sub = n === 0 ? t.kein_wert : (n === 1 ? t.geschaetzt_aus_1 : t.geschaetzt_aus_n.replace("{n}", n)).replace("{datum}", datum(eintraege[0].datum, this.sprache));
+    return html`<p class="leise">${sub}</p>
+      <div class="wertverlauf">
+        ${eintraege.map(
+          (x) => html`<div class="zeile">
+            <span>${datum(x.datum, this.sprache)}</span>
+            <span>${t.quelle_art[x.quelle_art] ?? ""}</span>
+            <span class="r">${betrag(x.wert_cent, this.sprache)}</span>
+            ${this.rechte?.verwalten
+              ? html`<button type="button" class="symbolknopf" aria-label=${t.wert_bearbeiten} title=${t.wert_bearbeiten} @click=${() => this._wertOeffnen(x)}>${symbol("stift")}</button>`
+              : html`<span></span>`}
+          </div>`,
+        )}
+        ${b.kaufpreis_cent != null
+          ? html`<div class="zeile">
+              <span>${b.beginn ? datum(b.beginn, this.sprache) : ""}</span>
+              <span>${t.kaufpreis}</span>
+              <span class="r">${betrag(b.kaufpreis_cent, this.sprache)}</span>
+              <span></span>
+            </div>`
+          : nothing}
+      </div>`;
   }
 
   // ---- Fahrzeugdaten ----
@@ -387,12 +409,18 @@ export class FahrzeugDetail extends DialogeBasis {
   // ---- Dialoge ----
   dialogTitel(art) {
     const t = this.t;
-    return { tankung: t.neue_tankung, kosten: t.neuer_kostenposten, restwert: t.wert_dialog }[art];
+    return { tankung: t.neue_tankung, kosten: t.neuer_kostenposten, restwert: t.wert_dialog, wertverlauf: t.wertverlauf }[art];
   }
 
   /** Der Wert-Dialog hat seine Schaltflächen im Formular. */
   formularFuss(art, eintrag) {
-    return art === "restwert" ? nothing : super.formularFuss(art, eintrag);
+    if (art === "restwert") return nothing;
+    if (art !== "wertverlauf") return super.formularFuss(art, eintrag);
+    return this.rechte?.verwalten
+      ? html`<div slot="fuss" class="dialogfuss-inhalt">
+          <button type="button" class="knopf haupt" @click=${() => this._wertOeffnen(null)}>${this.t.wert_eintragen}</button>
+        </div>`
+      : nothing;
   }
 
   formular(art, eintrag) {
@@ -434,7 +462,7 @@ export class FahrzeugDetail extends DialogeBasis {
         @ccp-geschlossen=${(ev) => this._formularZu(ev)}
       ></ccp-kosten-formular>`;
     }
-    return this._wertFormular(eintrag);
+    return art === "wertverlauf" ? this._wertListe() : this._wertFormular(eintrag);
   }
 
   _wertOeffnen(x) {

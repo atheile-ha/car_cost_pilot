@@ -27,6 +27,7 @@ from .befehle.grundlagen import (
 from .befehle.schema import eingabe_pruefen
 from .const import DOMAIN
 from .kern.daten import berechtigung, zugriff
+from .kern.daten.fehler import sqlite_meldung
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,10 +94,17 @@ def _behandler(name: str, befehl: Befehl) -> websocket_api.WebSocketCommandHandl
             # mit Meldung und Traceback protokolliert.
             antwort = fehlerantwort(err)
             if antwort is None:
-                _LOGGER.error("Befehl %s fehlgeschlagen (%s)", name, type(err).__name__)
+                art = type(err).__name__
+                if (meldung := sqlite_meldung(err)) is not None:
+                    _LOGGER.error(
+                        "Befehl %s fehlgeschlagen (%s: %s)", name, art, meldung
+                    )
+                else:
+                    _LOGGER.error("Befehl %s fehlgeschlagen (%s)", name, art)
                 antwort = "unknown_error", TEXT_INTERN
             elif antwort[0] == "unauthorized":
                 _LOGGER.debug("Zugriff abgelehnt (%s)", befehl.vorgang)
+            _LOGGER.debug("Befehl %s: Einzelheiten", name, exc_info=True)
             connection.send_error(nachricht["id"], *antwort)
             return
         connection.send_result(nachricht["id"], ergebnis)

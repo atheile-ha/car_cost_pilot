@@ -266,9 +266,7 @@ export const rueckmeldung = css`
 `;
 
 export const aktuellerWert = css`
-.wertverlauf { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 32px; align-items: start; }
 .wertverlauf .zeile { display: grid; grid-template-columns: 90px 1fr auto 36px; }
-:host([schmal]) .wertverlauf { grid-template-columns: minmax(0, 1fr); }
 :host([schmal]) .wertverlauf .zeile { grid-template-columns: 84px 1fr auto 44px; gap: 8px; }
 `;
 
