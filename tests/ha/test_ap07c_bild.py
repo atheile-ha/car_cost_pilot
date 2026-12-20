@@ -12,9 +12,11 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from custom_components.car_cost_pilot.kern.daten import bild as bildparser
 from custom_components.car_cost_pilot.kern.daten import papierkorb
+from custom_components.car_cost_pilot.kern.daten.fehler import UngueltigeDaten
 
-from .hilfen_ap05 import datei, fahrzeugzeile, hochladen, kennung
+from .hilfen_ap05 import datei, fahrzeugzeile, hochladen, kennung, zaehler
 from .hilfen_bild import b64, jpeg, jpeg_base64, mit_segment, png
 from .hilfen_ha import kontext
 from .hilfen_ws import (
@@ -97,6 +99,49 @@ async def test_p26_ohne_bild_not_found_und_leere_liste(umgebung):
     await umgebung.erwarte("not_found", "fahrzeugbild", fahrzeug_id=umgebung.ids["a"])
     assert (await umgebung.ok("fahrzeugbilder_klein"))["bilder"] == {}
     await umgebung.erwarte("not_found", "fahrzeugbild", fahrzeug_id=FEHLENDE_ID)
+
+
+# ------------------------------------------------------------------ Parser, unmittelbar
+_SOF = b"\xff\xc0\x00\x08\x08\x00\x78\x00\xa0\x00"
+_ENDE = b"\xff\xd9"
+_KAPUTT = {
+    # Segmentlänge kleiner als 2 oder über das Dateiende hinaus
+    "laenge_null": b"\xff\xd8\xff\xdb\x00\x01" + _ENDE,
+    "laenge_zu_gross": b"\xff\xd8\xff\xdb\xff\xff" + _ENDE,
+    # Bilddaten reichen bis zum Ende, keine Marke folgt
+    "scan_ohne_ende": b"\xff\xd8" + _SOF + b"\xff\xda\x00\x04" + _ENDE,
+    # Bytes statt einer Marke zwischen den Segmenten
+    "zwischen_segmenten": b"\xff\xd8\xff\xe0\x00\x02\x00\x00" + _ENDE,
+    "zweimal_sof": b"\xff\xd8" + _SOF + _SOF + _ENDE,
+    "sof_zu_kurz": b"\xff\xd8\xff\xc0\x00\x02" + _ENDE,
+    "scan_ohne_sof": b"\xff\xd8\xff\xda\x00\x02" + _ENDE,
+    "andere_marke": b"\xff\xd8\xff\xc3\x00\x02" + _ENDE,
+    "verschachtelt": b"\xff\xd8\xff\xd8\x00\x00" + _ENDE,
+    "ohne_rahmen_und_scan": b"\xff\xd8\xff\xe0\x00\x02" + _ENDE,
+    "ohne_scan": b"\xff\xd8" + _SOF + _ENDE,
+    "segment_ueber_das_ende": b"\xff\xd8\xff\xe0\x00\x04\x00" + _ENDE,
+}
+
+
+@pytest.mark.parametrize("fall", list(_KAPUTT))
+def test_p26_parser_lehnt_kaputte_struktur_ab(fall):
+    with pytest.raises(UngueltigeDaten, match="kein_jpeg"):
+        bildparser.pruefen(b64(_KAPUTT[fall]), "gross")
+
+
+def test_p26_parser_lehnt_text_ohne_zeichenkette_ab():
+    with pytest.raises(UngueltigeDaten, match="kein_jpeg"):
+        bildparser.pruefen(12345, "klein")
+
+
+@pytest.mark.parametrize("stelle", ["vor_marke", "vor_ende"])
+def test_p26_fuellbytes_sind_zulaessig(stelle):
+    gut = jpeg(160, 120)
+    if stelle == "vor_marke":
+        daten = gut[:2] + b"\xff" + gut[2:]
+    else:
+        daten = gut[:-2] + b"\xff" + gut[-2:]
+    assert bildparser.pruefen(b64(daten), "klein")[1:] == (160, 120)
 
 
 # ------------------------------------------------------------------ Parser-Matrix
@@ -280,14 +325,34 @@ async def test_p26_import_mit_und_ohne_bild(leer):
     assert status == 200 and koerper["pruefbericht"]["gueltig"] is True, koerper
 
 
+async def test_p26_import_gleiches_und_anderes_bild(leer):
+    umgebung, client = leer
+    paar = _paar()
+    status, koerper = await hochladen(client, _datei(paar))
+    assert status == 200, (status, koerper)
+    await umgebung.ok("import_ausfuehren", import_id=koerper["import_id"])
+    # Dieselbe Datei noch einmal: nichts Neues, nichts im Konflikt.
+    status, koerper = await hochladen(client, _datei(paar))
+    assert zaehler(koerper["pruefbericht"], "fahrzeug")["unveraendert"] == 1
+    assert zaehler(koerper["pruefbericht"], "fahrzeug")["konflikt"] == 0
+    # Anderes Bild zum selben Fahrzeug: Konflikt, nichts wird überschrieben.
+    vorher = await umgebung.dump()
+    status, koerper = await hochladen(client, _datei(_paar(320, 240)))
+    assert status == 200, (status, koerper)
+    assert zaehler(koerper["pruefbericht"], "fahrzeug")["konflikt"] == 1
+    assert koerper["pruefbericht"]["gueltig"] is False
+    assert await umgebung.dump() == vorher
+
+
 @pytest.mark.parametrize(
     "bild",
     [
         {"klein": b64(png(80, 60)), "gross": jpeg_base64(320, 240)},
+        {"klein": 12345, "gross": jpeg_base64(320, 240)},
         {"klein": jpeg_base64(80, 60)},
         {"klein": b64(mit_segment(jpeg(80, 60), 0xE1, b"Exif\x00\x00")), "gross": jpeg_base64(320, 240)},
     ],
-    ids=["png", "teil_fehlt", "exif"],
+    ids=["png", "kein_text", "teil_fehlt", "exif"],
 )
 async def test_p26_import_mit_ungueltigem_bild_abgelehnt(leer, bild):
     umgebung, client = leer

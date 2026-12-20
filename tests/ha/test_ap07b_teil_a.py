@@ -75,7 +75,10 @@ async def test_a2_ungespeichert_liefert_vollstaendige_vorgaben_ohne_zu_speichern
     umgebung,
 ):
     vorher = await umgebung.dump()
-    assert await umgebung.ok("auswahllisten", "erfassen") == VORGABEN
+    antwort = await umgebung.ok("auswahllisten", "erfassen")
+    # Seit AP7c liefert der Befehl zusätzlich die Vorgaben für Land und Währung.
+    assert antwort.pop("vorgaben") == {"land": "DE", "waehrung": "EUR"}
+    assert antwort == VORGABEN
     assert await umgebung.dump() == vorher
 
 

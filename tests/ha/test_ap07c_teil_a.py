@@ -259,6 +259,19 @@ async def test_p3_import_uebernimmt_standardwerte(leer):
     assert (await umgebung.ok("einstellungen"))["standard_waehrung"] == "CHF"
 
 
+@pytest.mark.parametrize(
+    ("schluessel", "wert"),
+    [("standard_land", "de"), ("standard_land", 12), ("standard_waehrung", "EURO")],
+)
+async def test_p3_import_mit_ungueltigem_standardwert_abgelehnt(leer, schluessel, wert):
+    umgebung, client = leer
+    vorher = await umgebung.dump()
+    inhalt = datei({"einstellung": [{"schluessel": schluessel, "wert": wert}]})
+    status, koerper = await hochladen(client, inhalt)
+    assert not (status == 200 and koerper["pruefbericht"]["gueltig"]), koerper
+    assert await umgebung.dump() == vorher
+
+
 # ----------------------------------------------- P4: eigene Einstellungen (A3)
 @pytest.mark.parametrize("profil", [p for p in PROFILE if p != "ohne"])
 async def test_p4_standard_ist_auto(umgebung, profil):

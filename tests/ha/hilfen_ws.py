@@ -399,9 +399,8 @@ class Umgebung:
         if befehl == "restwert_loeschen":
             return {"eintrag_id": ids["restwert_a"]}
         if befehl == "regel_speichern":
-            werte = regel(a)
-            del werte["erzeugt_bis"]
-            return {"werte": werte | {"erzeugt_bis": "2025-03-31"}}
+            # Seit AP7c nimmt der Server nur „null“ für erzeugt_bis an (P27).
+            return {"werte": regel(a, erzeugt_bis=None)}
         if befehl == "regel_loeschen":
             return {"eintrag_id": ids["regel_a"]}
         if befehl == "auswahlliste_speichern":
@@ -415,6 +414,14 @@ class Umgebung:
         if befehl == "kostenposten_vorschlaege":
             return {"feld": "material", "fahrzeug_id": a}
         if befehl in ("fahrzeugbild", "fahrzeugbild_loeschen"):
+            # Lesen und Löschen setzen ein vorhandenes Foto voraus (sonst not_found).
+            await self.ok(
+                "fahrzeugbild_speichern",
+                "admin",
+                fahrzeug_id=a,
+                klein=jpeg_base64(64, 48),
+                gross=jpeg_base64(640, 480),
+            )
             return {"fahrzeug_id": a}
         if befehl == "fahrzeugbild_speichern":
             return {"fahrzeug_id": a, "klein": jpeg_base64(64, 48), "gross": jpeg_base64(640, 480)}
