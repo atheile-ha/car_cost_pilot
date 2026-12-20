@@ -39,7 +39,7 @@ def test_kopf(demo):
     assert (demo["format"], demo["version"], demo["schema_version"]) == (
         "car_cost_pilot",
         1,
-        1,
+        2,
     )
     assert demo["synthetisch"] is True
     assert demo["tabellen"]["berechtigung"] == []

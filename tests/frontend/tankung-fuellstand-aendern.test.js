@@ -59,4 +59,13 @@ describe("Füllstand beim Ändern", () => {
     expect([true, 1]).toContain(werte.voll);
     expect(werte).toHaveProperty("fuellstand_prozent", null);
   });
+
+  it("eine volle Tankung zu ändern sendet keinen Füllstand", async () => {
+    const u = await bearbeiten({ voll: 1, fuellstand_prozent: null });
+    setze(u.el, "Kommentar", "Nachtrag");
+    await ruhe(3);
+    const werte = await gesendet(u);
+    expect(werte.kommentar).toBe("Nachtrag");
+    expect(werte.fuellstand_prozent ?? null).toBeNull();
+  });
 });

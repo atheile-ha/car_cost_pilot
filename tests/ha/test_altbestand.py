@@ -103,9 +103,7 @@ def _einzelheiten_auf_debug(saetze, ausnahme) -> None:
     ],
     ids=lambda a: type(a).__name__,
 )
-async def test_fehler_von_sqlite_mit_meldung(
-    umgebung, monkeypatch, caplog, ausnahme
-):
+async def test_fehler_von_sqlite_mit_meldung(umgebung, monkeypatch, caplog, ausnahme):
     saetze = await _ausloesen(umgebung, monkeypatch, caplog, ausnahme)
     erwartet = (
         f"Befehl fahrzeuge fehlgeschlagen ({type(ausnahme).__name__}: {ausnahme})"

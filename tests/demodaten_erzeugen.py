@@ -798,7 +798,7 @@ def erzeugen() -> dict:
     return {
         "format": "car_cost_pilot",
         "version": 1,
-        "schema_version": 1,
+        "schema_version": 2,
         "erstellt": ERSTELLT,
         "synthetisch": True,
         "tabellen": tabellen,

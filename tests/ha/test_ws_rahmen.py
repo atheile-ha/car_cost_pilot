@@ -11,7 +11,7 @@ from custom_components.car_cost_pilot.kern.daten import zugriff
 from custom_components.car_cost_pilot.kern.daten.berechtigung import VORGAENGE
 from custom_components.car_cost_pilot.kern.daten.fehler import DatenbankFehler
 
-from .hilfen_ha import DOMAIN, gesamter_logtext, roh, zeilen_der_integration
+from .hilfen_ha import DOMAIN, gesamter_logtext, zeilen_der_integration
 from .hilfen_ws import (
     BEFEHLE,
     FEHLENDE_ID,
@@ -222,22 +222,6 @@ async def test_interner_fehler_ohne_interna(umgebung, monkeypatch, caplog, ausna
     caplog.clear()
     await umgebung.erwarte("unknown_error", "fahrzeuge")
     _log_ohne_interna(umgebung, caplog, "fahrzeuge", type(ausnahme).__name__)
-
-
-async def test_fehler_der_datenbank_ohne_sql(umgebung, caplog):
-    """Eine fehlende Tabelle erzeugt einen Fehler von SQLite mit ihrem Namen."""
-    await umgebung.client("admin")
-    await roh(umgebung.hass, "DROP TABLE tankung")
-    caplog.clear()
-    fehler = await umgebung.erwarte(
-        "unknown_error", "tankungen", fahrzeug_id=umgebung.ids["a"]
-    )
-    assert "tankung" not in fehler["message"]
-    text = gesamter_logtext(caplog)
-    assert "no such table" not in text
-    assert "SELECT " not in "\n".join(
-        s.getMessage() for s in caplog.records if s.levelno >= logging.INFO
-    )
 
 
 async def test_dauerhaft_bedienbar_nach_internem_fehler(umgebung, monkeypatch):

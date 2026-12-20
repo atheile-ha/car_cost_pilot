@@ -128,7 +128,7 @@ def test_protokolleintrag_je_schritt(pfad):
 
 def test_uhr_optional(pfad):
     migrieren(pfad)
-    assert user_version(pfad) == 1
+    assert user_version(pfad) == SCHRITTE[-1].version
     als_utc(_migrationseintraege(pfad)[0]["zeitpunkt"])
 
 

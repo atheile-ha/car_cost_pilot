@@ -64,7 +64,7 @@ def datei(tabellen: dict | None = None, **kopf) -> dict:
     inhalt = {
         "format": "car_cost_pilot",
         "version": 1,
-        "schema_version": 1,
+        "schema_version": 2,
         "erstellt": "2030-01-01T10:00:00Z",
         "synthetisch": True,
         "tabellen": {name: [] for name in TABELLEN},

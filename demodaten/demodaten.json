@@ -1,4 +1,4 @@
-{"format": "car_cost_pilot", "version": 1, "schema_version": 1, "erstellt": "2026-12-13T10:00:00Z", "synthetisch": true,
+{"format": "car_cost_pilot", "version": 1, "schema_version": 2, "erstellt": "2026-12-13T10:00:00Z", "synthetisch": true,
  "tabellen": {
   "fahrzeug": [
    {"id": "e6410ea3-c0a4-57f7-b006-e9282001761d", "typ": "real", "name": "Musterkombi", "hersteller": "Beispielwerke", "modell": "Kombi 1.5", "antrieb": "verbrenner", "kraftstoffart": "benzin", "kennzeichen": "XX-DE 101", "fin": null, "baujahr": 2021, "tankvolumen_ml": 50000, "kraftstoffsorte_standard": "Super E10", "akku_netto_wh": null, "quelle_kraftstoff": {"typ": "manuell"}, "quelle_strom": null, "pflichtfelder": {}, "anzeige_bezug": "tankung", "min_strecke_extremwerte_km": 100, "mindest_km_verlauf": 2000, "notiz": "Erfundenes Demofahrzeug"},

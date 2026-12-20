@@ -372,7 +372,8 @@ KOPF_FALSCH = {
     "format": {"format": "anderes"},
     "version": {"version": 2},
     "version_als_text": {"version": "1"},
-    "schema_version": {"schema_version": 2},
+    "schema_version_aelter": {"schema_version": 1},
+    "schema_version_neuer": {"schema_version": 3},
     "tabellen_als_liste": {"tabellen": []},
 }
 
