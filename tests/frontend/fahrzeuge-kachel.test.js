@@ -37,6 +37,12 @@ describe("Inhalt der Kachel", () => {
     expect(kennzeichen).toBeGreaterThan(untertitel);
   });
 
+  it("ein Fahrzeug ohne Kennzeichen zeigt die Kachel ohne leere Zeile", async () => {
+    const { el } = await kachel({ fahrzeuge: [{ ...benziner(1), kennzeichen: null }] });
+    expect(text(el)).toContain("Testwagen 1");
+    expect(suche(el, ".kennzeichen")).toHaveLength(0);
+  });
+
   it("zeigt Kilometerstand und km seit Übernahme ohne Einheit und lässt Übernahme und Kaufpreis weg", async () => {
     const { el } = await kachel();
     const t = text(el);

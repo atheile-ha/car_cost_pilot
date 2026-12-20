@@ -228,6 +228,30 @@ describe("Diagramme", () => {
     expect(tabellen.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("der Verbrauch kommt aus verbrauch.segmente (berechnet und Bordcomputer), das Datum aus ende_id (D2)", async () => {
+    const tankungen = [tankungMit(1, 1), tankungMit(2, 20), tankungMit(3, 40)];
+    const segment = (start, ende, l, anzeige) => ({
+      start_id: start,
+      ende_id: ende,
+      km: 700,
+      menge_ml: 40000,
+      betrag_cent: 6900,
+      l_100km: l,
+      anzeige,
+      gemerkt: false,
+    });
+    const k = kennzahlen("f1", {
+      verbrauch: {
+        ...kennzahlen().verbrauch,
+        segmente: [segment("t1", "t2", 8.88, 8.1), segment("t2", "t3", 9.99, 9.2)],
+      },
+    });
+    const { el } = await detail({ k, antworten: { tankungen: tankungenAntwort(tankungen) } });
+    const t = text(el);
+    for (const w of ["8,88", "8,10", "9,99", "9,20"]) expect(t, w).toContain(w);
+    expect(t).not.toContain("5,71");
+  });
+
   it("die Tabelle der Kalenderjahre nennt die letzten fünf Jahre", async () => {
     const { el } = await detail({ antworten: { kalenderjahre: { eintraege: jahreswerte(7) } } });
     const t = text(el);
@@ -509,6 +533,180 @@ describe("Aktueller Wert", () => {
     bestaetigen.click();
     await ruhe(8);
     expect(aufrufeVon(aufrufe, "restwert_loeschen")[0]).toMatchObject({ eintrag_id: "r1" });
+  });
+
+  async function bearbeiten(eintrag) {
+    const r = await detail({ antworten: eintraege(eintrag) });
+    suche(r.el, "[aria-label='Wert bearbeiten']")[0].click();
+    await ruhe(6);
+    return r;
+  }
+  const speichern = async (el) => {
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+  };
+
+  it("Bearbeiten sendet die Nummer des Eintrags, auch mit Kilometerstand", async () => {
+    const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000, "dat_schwacke", { km: 61000 }));
+    expect(feld(el, "Kilometerstand").value).toBe("61000");
+    expect(feld(el, "Quelle").value).toBe("dat_schwacke");
+    setze(el, "Wert", "18000,00");
+    await ruhe(3);
+    await speichern(el);
+    const s = aufrufeVon(aufrufe, "restwert_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0]).toMatchObject({ eintrag_id: "r1", werte: { wert_cent: 1800000, km: 61000, quelle_art: "dat_schwacke" } });
+    expect(suche(el, "dialog[open]")).toHaveLength(0);
+  });
+
+  it.each([
+    ["Wert", "abc"],
+    ["Kilometerstand", "12x"],
+  ])("ungültiger Wert im Feld %s: Fehler am Feld, nichts gesendet", async (name, eingabe) => {
+    const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000));
+    setze(el, name, eingabe);
+    await ruhe(3);
+    await speichern(el);
+    expect(aufrufeVon(aufrufe, "restwert_speichern")).toEqual([]);
+    expect(feld(el, name).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("die Rückfrage zum Löschen lässt sich abbrechen, ohne zu löschen", async () => {
+    const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000));
+    knopf(el, "Löschen").click();
+    await ruhe(4);
+    knopf(el, "Abbrechen").click();
+    await ruhe(4);
+    expect(knopf(el, "Löschen")).toBeTruthy();
+    expect(aufrufeVon(aufrufe, "restwert_loeschen")).toEqual([]);
+  });
+
+  it("Abbrechen schließt den Dialog ohne zu senden", async () => {
+    const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000));
+    knopf(el, "Abbrechen").click();
+    await ruhe(6);
+    expect(suche(el, "dialog[open]")).toHaveLength(0);
+    expect(aufrufeVon(aufrufe, "restwert_speichern")).toEqual([]);
+  });
+
+  it("ein Fehler beim Speichern oder Löschen lässt den Dialog offen und meldet ihn", async () => {
+    const { el } = await detail({
+      antworten: { ...eintraege(restwert(1, "2026-10-01", 1900000)), restwert_speichern: wirfFehler("internal"), restwert_loeschen: wirfFehler("internal") },
+    });
+    suche(el, "[aria-label='Wert bearbeiten']")[0].click();
+    await ruhe(6);
+    await speichern(el);
+    expect(suche(el, "dialog[open]")).toHaveLength(1);
+    knopf(el, "Löschen").click();
+    await ruhe(4);
+    suche(el, "button").filter((b) => b.textContent.trim() === "Löschen").pop().click();
+    await ruhe(8);
+    expect(suche(el, "dialog[open]")).toHaveLength(1);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+  });
+
+  it("ein Eintrag mit unbekannter Quelle zeigt keinen Quellentext", async () => {
+    const { el } = await detail({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, "unbekannt")) });
+    expect(text(el)).toContain("01.10.2026");
+    expect(text(el)).not.toMatch(/undefined|null/);
+  });
+});
+
+describe("Dialoge im Kopf und ihre Ereignisse", () => {
+  const ereignis = (el, name, art, detailWert) =>
+    suche(el, name)[0].dispatchEvent(new CustomEvent(art, { bubbles: true, composed: true, detail: detailWert }));
+
+  it("„Kosten“ öffnet den Dialog Neuer Kostenposten", async () => {
+    const { el } = await detail({ rechte: RECHTE.beides });
+    knopf(el, "Kosten").click();
+    await ruhe(6);
+    expect(suche(el, "ccp-kosten-formular")).toHaveLength(1);
+    expect(text(el)).toContain("Neuer Kostenposten");
+  });
+
+  it.each([
+    ["Tankung", "ccp-tankung-formular"],
+    ["Kosten", "ccp-kosten-formular"],
+  ])("%s: gespeichert schließt, meldet Gespeichert und lädt neu", async (knopfName, formular) => {
+    const { el, aufrufe } = await detail({ rechte: RECHTE.beides });
+    knopf(el, knopfName).click();
+    await ruhe(6);
+    const vorher = aufrufeVon(aufrufe, "kennzahlen").length;
+    ereignis(el, formular, "ccp-gespeichert", {});
+    await ruhe(8);
+    expect(suche(el, formular)).toHaveLength(0);
+    expect(text(el)).toContain("Gespeichert");
+    expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(vorher);
+  });
+
+  it.each([
+    ["Tankung", "ccp-tankung-formular"],
+    ["Kosten", "ccp-kosten-formular"],
+  ])("%s: neuladen mit und ohne Text meldet den Fehler und lädt neu", async (knopfName, formular) => {
+    const { el, aufrufe } = await detail({ rechte: RECHTE.beides });
+    for (const [wert, erwartet] of [
+      [{ text: "Der Eintrag ist nicht mehr vorhanden." }, "Der Eintrag ist nicht mehr vorhanden."],
+      [undefined, "Interner Fehler. Details im Protokoll von Home Assistant."],
+    ]) {
+      knopf(el, knopfName).click();
+      await ruhe(6);
+      const vorher = aufrufeVon(aufrufe, "kennzahlen").length;
+      ereignis(el, formular, "ccp-neuladen", wert);
+      await ruhe(8);
+      expect(suche(el, formular)).toHaveLength(0);
+      expect(text(el)).toContain(erwartet);
+      expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(vorher);
+    }
+  });
+
+  it.each([
+    ["Tankung", "ccp-tankung-formular"],
+    ["Kosten", "ccp-kosten-formular"],
+  ])("%s: geschlossen schließt den Dialog", async (knopfName, formular) => {
+    const { el } = await detail({ rechte: RECHTE.beides });
+    knopf(el, knopfName).click();
+    await ruhe(6);
+    ereignis(el, formular, "ccp-geschlossen", {});
+    await ruhe(6);
+    expect(suche(el, formular)).toHaveLength(0);
+  });
+});
+
+describe("Bereiche und Randfälle der Detailansicht", () => {
+  it("eine Antwort ohne Liste lässt den Bereich mit einer Meldung ausfallen", async () => {
+    const { el } = await detail({ antworten: { verlauf: {} } });
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+    expect(text(el)).toContain("Aktueller Wert");
+  });
+
+  it("verkauft ohne Verkaufspreis zeigt keinen Betrag, nur das Verkaufsdatum", async () => {
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, {}, { ende: "2026-06-30" })],
+      k: kennzahlen("f1", { beendet: true }),
+    });
+    expect(text(el)).toContain("Verkauft am 30.06.2026");
+    expect(text(el)).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it("solange die Restwerte laden, steht ein Wartetext im Bereich", async () => {
+    const spaet = aufschiebbar();
+    const { el } = await detail({ antworten: { restwerte: () => spaet.versprechen } });
+    expect(text(el)).toContain("Lädt");
+    spaet.aufloesen({ eintraege: [] });
+    await ruhe(6);
+  });
+
+  it("Fahrzeugdaten nennen die Rate bei Leasing", async () => {
+    const { el } = await detail({ fahrzeuge: [benziner(1, {}, { rate_cent: 29900 })] });
+    await ruhe(8);
+    expect(text(el)).toMatch(/299,00/);
+    expect(text(el)).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it("noch ohne gefahrene Kilometer erscheint kein Wert je Kilometer", async () => {
+    const k = kennzahlen("f1", { km: { ...kennzahlen().km, gefahren: 0 } });
+    const { el } = await detail({ k });
+    expect(text(el)).not.toMatch(/Infinity|NaN/);
   });
 });
 

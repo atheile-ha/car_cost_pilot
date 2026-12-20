@@ -3,7 +3,7 @@
 // (Teil Ändern) und den Teil "Ändern eines Postens" von luecken-kosten-formular.test.js.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
-import { benziner, feld, knopf, setze, uhr, uhrZurueck } from "./hilfen-erfassung.js";
+import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
 import { AUSWAHL_KOSTEN, kostenAntwort, posten, tagN } from "./hilfen-kosten.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -155,6 +155,21 @@ describe("Liste", () => {
     expect(el.querySelectorAll("svg, ha-icon").length).toBe(0);
     await klick(tasten(el, "Details")[0]);
     expect(text(el)).toContain("Winterreifen");
+  });
+});
+
+describe("Klick auf Zeile und Eintrag", () => {
+  it.each([true, false])("öffnet die Einzelansicht (schmal=%s)", async (narrow) => {
+    const { el } = await kosten({ narrow, zeilen: [posten(1, { bezeichnung: "Zeile-Q", bemerkung: "Bemerkung-Q", tags: null, unterart: "Unter-Q" })] });
+    expect(text(el)).not.toContain("Bemerkung-Q");
+    const treffer = suche(el, narrow ? "div" : "td").filter((z) => z.textContent.includes("Zeile-Q"));
+    await klick(treffer.at(-1));
+    expect(text(el)).toContain("Bemerkung-Q");
+  });
+
+  it("eine Antwort ohne Liste zeigt eine Fehlermeldung", async () => {
+    const { el } = await kosten({ antworten: { kostenposten: {} } });
+    expect(text(el)).toContain("Keine Verbindung zu Home Assistant.");
   });
 });
 
@@ -411,6 +426,26 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
         { bezeichnung: "B", betrag_cent: 2500 },
       ],
     });
+  });
+
+  it("der Kilometerstand des Eintrags füllt das Feld vor, eine Änderung wird gesendet", async () => {
+    const r = await bearbeiten(posten(1, { km: 51000 }));
+    expect(feld(r.el, "Kilometerstand").value.replace(/\D/g, "")).toBe("51000");
+    setze(r.el, "Kilometerstand", "52000");
+    await sichern(r);
+    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte).toEqual({ km: 52000 });
+  });
+
+  it("geänderte Tags werden gesendet, ein Tag außerhalb der Liste bleibt gewählt sichtbar", async () => {
+    const r = await bearbeiten(posten(1, { tags: ["Altlast"] }), {
+      antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
+    });
+    expect(text(r.el)).toContain("Altlast");
+    umschalten(schalter(r.el, "Neu"));
+    await ruhe(4);
+    await sichern(r);
+    const w = aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte;
+    expect([...w.tags].sort()).toEqual(["Altlast", "Neu"]);
   });
 
   it("gesendet werden nie status, regel_id oder regel_faellig_am", async () => {

@@ -217,6 +217,15 @@ describe("Gesendete Werte", () => {
     expect(werteVon(aufrufe).voll).toBe(0);
   });
 
+  it.each(["0", "100000"])("führt Preis je Liter ohne Menge, ist der Wert %s als Preis je Liter ungültig", async (je) => {
+    const { el, aufrufe } = await bereit();
+    setze(el, "Kilometerstand", "5000");
+    setze(el, "Preis je Liter", je);
+    await speichern(el);
+    expect(aufrufeVon(aufrufe, "tankung_speichern")).toHaveLength(0);
+    expect(ungueltig(el).includes(feld(el, "Preis je Liter"))).toBe(true);
+  });
+
   it("Bordcomputer wird als Text mit Punkt gesendet", async () => {
     const { el, aufrufe } = await bereit();
     setze(el, "Bordcomputer", "7,5");
@@ -469,6 +478,25 @@ describe("Hinweise sperren das Speichern nie", () => {
     expect(niedrig).not.toContain("km seit der letzten Tankung");
     expect(passend).toContain("500 km seit der letzten Tankung");
     expect(await textMit(el, { km: "2600" })).toContain("600 km seit der letzten Tankung");
+  });
+
+  it("liegen zwei Tankungen nach dem Zeitpunkt, gilt die nächste für den Hinweis", async () => {
+    const { el } = await bereit({
+      antworten: {
+        tankungen: {
+          eintraege: [
+            ...nachbarn.tankungen.eintraege,
+            tankung(3, { km: 3000, zeitpunkt: "2026-11-20T10:00:00+01:00" }),
+          ],
+        },
+      },
+    });
+    await ruhe(6);
+    setze(el, "Datum", "2026-10-01");
+    setze(el, "Uhrzeit", "12:00");
+    const zu_hoch = await textMit(el, { km: "1500" });
+    const passend = await textMit(el, { km: "900" });
+    expect(zu_hoch).not.toBe(passend);
   });
 
   it("Kilometerstand über dem der nächsten Tankung zeigt einen Hinweis (nach Zeitpunkt)", async () => {

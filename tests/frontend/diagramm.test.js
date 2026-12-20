@@ -86,13 +86,46 @@ describe("Diagramme der Detailansicht", () => {
     expect(suche(el, '[role="tooltip"]')).toHaveLength(0);
   });
 
-  it("Zeigen mit der Maus blendet das Kästchen ein, Verlassen aus", async () => {
-    const { el } = await detail();
-    const d = suche(el, '[role="img"]')[0];
-    d.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, composed: true, clientX: 50, clientY: 50 }));
-    await ruhe(3);
-    d.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true, composed: true }));
+  it("andere Tasten verändern die Auswahl nicht", async () => {
+    const { el } = await detail({ k: kennzahlen("f1") });
+    const d = suche(el, '[role="img"][tabindex="0"]')[0];
+    d.focus();
+    d.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, composed: true, cancelable: true }));
     await ruhe(3);
     expect(suche(el, '[role="tooltip"]')).toHaveLength(0);
+  });
+
+  it("Zeigen mit der Maus blendet das Kästchen des nächsten Punkts ein, Verlassen aus", async () => {
+    const { el } = await detail({ k: kennzahlen("f1"), antworten: { kalenderjahre: { eintraege: jahreswerte(3) } } });
+    for (const d of suche(el, '[role="img"][tabindex="0"]')) {
+      d.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 200, right: 640, bottom: 200 });
+      const kaestchen = async (x, art) => {
+        d.dispatchEvent(new MouseEvent(art, { bubbles: true, composed: true, clientX: x, clientY: 50 }));
+        await ruhe(3);
+        const k = suche(el, '[role="tooltip"]');
+        return k.length === 1 ? k[0].textContent : null;
+      };
+      const links = await kaestchen(0, "mousemove");
+      const rechts = await kaestchen(640, "click");
+      expect(links).toBeTruthy();
+      expect(rechts).toBeTruthy();
+      expect(rechts).not.toBe(links);
+      d.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true, composed: true }));
+      await ruhe(3);
+      expect(suche(el, '[role="tooltip"]')).toHaveLength(0);
+    }
+  });
+
+  it.each([true, false])("Pfeiltasten gelten für alle Diagramme, auch für Säulen (schmal=%s)", async (narrow) => {
+    const { el } = await detail({ narrow, k: kennzahlen("f1"), antworten: { kalenderjahre: { eintraege: jahreswerte(3) } } });
+    const diagramme = suche(el, '[role="img"][tabindex="0"]');
+    expect(diagramme.length).toBeGreaterThan(1);
+    for (const d of diagramme) {
+      d.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, composed: true }));
+      await ruhe(3);
+      expect(suche(el, '[role="tooltip"]')).toHaveLength(1);
+      d.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+      await ruhe(3);
+    }
   });
 });

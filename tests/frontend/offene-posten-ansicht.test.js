@@ -237,6 +237,16 @@ describe("Prüfen und buchen", () => {
     expect(aufrufeVon(r.aufrufe, BESTAETIGEN)).toHaveLength(0);
   });
 
+  it("ein Posten ohne Fälligkeit, Datum und Bezeichnung lässt sich öffnen und verlangt ein Datum", async () => {
+    const r = await oeffnen({ zeilen: [offen(1, { regel_faellig_am: null, datum: null, bezeichnung: null })], warteAuf: "Testwagen 1" });
+    await details(r);
+    await klick(tasten(r.el, "Prüfen und buchen").at(-1));
+    await buchen(r);
+    expect(feld(r.el, "Datum").getAttribute("aria-invalid")).toBe("true");
+    expect(aufrufeVon(r.aufrufe, BESTAETIGEN)).toHaveLength(0);
+    expect(text(r.el)).not.toMatch(/undefined|null|NaN/);
+  });
+
   it("ein geleerter Kommentar wird als null gesendet", async () => {
     const r = await pruefen(offen(1, { bemerkung: "alt" }));
     setze(r.el, "Kommentar", "");

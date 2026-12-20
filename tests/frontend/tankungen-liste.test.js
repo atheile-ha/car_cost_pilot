@@ -187,6 +187,14 @@ describe("Liste", () => {
     for (const w of ["1.500,00", "CZK", "CZ", "Tag-Y", "Bordcomputer zurückgesetzt", "Kommentar-Z"]) expect(t, w).toContain(w);
   });
 
+  it.each([true, false])("ein Klick auf die Zeile bzw. den Eintrag öffnet die Details (schmal=%s)", async (narrow) => {
+    const { el } = await liste([tankung(1, { kommentar: "Kommentar-Q", kraftstoffsorte: "Sorte-Q" })], { narrow });
+    expect(text(el)).not.toContain("Kommentar-Q");
+    const ziel = suche(el, narrow ? "span, b" : "td").find((z) => z.textContent.includes("Sorte-Q"));
+    await klick(ziel);
+    expect(text(el)).toContain("Kommentar-Q");
+  });
+
   it("lässt Leeres weg und zeigt nie null, undefined oder NaN", async () => {
     const { el } = await liste([tankung(1, { kommentar: null, tags: [], merker: [], kraftstoffsorte: null, land: null })]);
     const t = text(el);
@@ -315,6 +323,16 @@ describe("Bearbeiten", () => {
     setze(el, "Kommentar", "Neu");
     await klick(speicherKnopf(el));
     expect(aufrufeVon(aufrufe, "tankung_speichern")[0].werte).toEqual({ kommentar: "Neu" });
+  });
+
+  it("der vorhandene Bordcomputer-Wert füllt das Feld, ein geleertes Feld wird als null gesendet", async () => {
+    const r = await liste([tankung(1, { id: "t1", anzeige_verbrauch: "7.5" })]);
+    await klick(tasten(r.el, "Details")[0]);
+    await klick(tasten(r.el, "Bearbeiten")[0]);
+    expect(feld(r.el, "Bordcomputer").value).toMatch(/^7[.,]5/);
+    setze(r.el, "Bordcomputer", "");
+    await klick(speicherKnopf(r.el));
+    expect(aufrufeVon(r.aufrufe, "tankung_speichern")[0].werte).toEqual({ anzeige_verbrauch: null });
   });
 
   it("ein geänderter Tag wird vollständig gesendet", async () => {

@@ -627,6 +627,19 @@ describe("Fehlerzustände im Neu-Formular", () => {
     expect(posBetraege(el)).toHaveLength(0);
   });
 
+  it("Entfernen einer Position lässt einen Fehler an einem anderen Feld stehen", async () => {
+    const { el, aufrufe } = await formularOeffnen();
+    await kostenFuellen(el, {});
+    await posAnlegen(el, [{ bezeichnung: "", betrag: "" }]);
+    setze(el, "Datum", "kein Datum");
+    await kostenSpeichern(el);
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+    expect(gueltig(feld(el, "Datum"))).toBe(false);
+    positionEntfernen(el, 0);
+    await ruhe(4);
+    expect(gueltig(feld(el, "Datum"))).toBe(false);
+  });
+
   it("Positionen über der Höchstsumme werden als Betragsfehler abgelehnt", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el, { betrag: undefined });

@@ -298,6 +298,75 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
   });
 });
 
+describe("Randfälle der Listenpflege", () => {
+  it("ein Fehler wegen fehlender Berechtigung lädt die Rechte neu", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: wirfFehler("unauthorized") } });
+    const vorher = sendungen(aufrufe, "rechte").length;
+    inZeile(zeile(el, "Urlaub"), "Entfernen").click();
+    await ruhe(10);
+    expect(sendungen(aufrufe, "rechte").length).toBeGreaterThan(vorher);
+  });
+
+  it("schlägt auch das erneute Laden fehl, bleibt eine Fehlermeldung stehen", async () => {
+    let abrufe = 0;
+    const { el } = await oeffnen({
+      antworten: {
+        auswahllisten: () => {
+          abrufe += 1;
+          if (abrufe > 1) throw Object.assign(new Error("weg"), { code: "unknown_error", message: "weg" });
+          return liste();
+        },
+        auswahlliste_speichern: wirfFehler("ungueltige_daten", "Servertext xyz"),
+      },
+    });
+    inZeile(zeile(el, "Urlaub"), "Entfernen").click();
+    await ruhe(10);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+    expect(zeile(el, "Urlaub")).toBeTruthy();
+  });
+
+  it.each([
+    ["ein vorhandener Name", "Urlaub"],
+    ["ein leerer Name", ""],
+  ])("Umbenennen auf %s wird abgelehnt und nicht gesendet", async (_n, wert) => {
+    const { el, aufrufe } = await oeffnen();
+    const eingabe = [...zeile(el, "Arbeit").querySelectorAll("input")][0];
+    eingabe.value = wert;
+    eingabe.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlwert_umbenennen")).toEqual([]);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+  });
+
+  it("Hinzufügen ohne Eingabe wird abgelehnt und nicht gesendet", async () => {
+    const { el, aufrufe } = await oeffnen();
+    knopf(el, "Tag hinzufügen").click();
+    await ruhe(5);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    expect(suche(el, '[aria-invalid="true"], [role=alert]').length).toBeGreaterThan(0);
+  });
+
+  it("ein Tag lässt sich nach unten verschieben", async () => {
+    const { el, aufrufe } = await oeffnen();
+    inZeile(zeile(el, "Urlaub"), "Nach unten").click();
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
+  });
+
+  it("die Bereichsknöpfe wechseln den sichtbaren Bereich", async () => {
+    const { el } = await oeffnen();
+    const bereiche = suche(el, "nav button");
+    expect(bereiche.length).toBeGreaterThan(1);
+    for (const b of bereiche) {
+      b.click();
+      await ruhe(3);
+      expect(b.getAttribute("aria-pressed")).toBe("true");
+      expect(bereiche.filter((x) => x.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+    }
+  });
+});
+
 describe("Aufbewahrung", () => {
   it("speichert beide Werte mit einstellungen_speichern", async () => {
     const { el, aufrufe } = await oeffnen();

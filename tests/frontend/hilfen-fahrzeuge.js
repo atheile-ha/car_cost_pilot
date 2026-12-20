@@ -78,7 +78,7 @@ export const tankungMit = (nr, tag, extra = {}) => ({
   id: `t${nr}`,
   fahrzeug_id: "f1",
   zeitpunkt: `2026-${String(Math.floor(tag / 28) + 1).padStart(2, "0")}-${String((tag % 28) + 1).padStart(2, "0")}T08:00:00`,
-  kilometerstand: 50000 + nr * 700,
+  km: 50000 + nr * 700,
   menge_ml: 40000,
   betrag_cent: 6900,
   voll: 1,
