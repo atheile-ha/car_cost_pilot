@@ -34,8 +34,6 @@ def _fehler(grund: str) -> UngueltigeDaten:
 
 def _segmentlaenge(daten: bytes, pos: int) -> int:
     """Länge eines Segments ab der Längenangabe; muss in die Datei passen."""
-    if pos + 2 > len(daten):
-        raise _fehler("kein_jpeg")
     laenge = int.from_bytes(daten[pos : pos + 2], "big")
     if laenge < 2 or pos + laenge > len(daten):
         raise _fehler("kein_jpeg")
