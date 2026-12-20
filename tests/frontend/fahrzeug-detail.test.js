@@ -763,6 +763,25 @@ describe("Aktueller Wert", () => {
     expect(text(el)).toContain("01.10.2026");
     expect(text(el)).not.toMatch(/undefined|null/);
   });
+
+  it.each([
+    ["solange die Werte laden", () => new Promise(() => {}), 0],
+    ["wenn die Werte nicht geladen werden konnten", () => Promise.reject({ code: "unknown_error", message: "x" }), 1],
+  ])("der Dialog behauptet keinen fehlenden Wert, %s", async (_n, restwerte, meldungen) => {
+    const { el } = await details({ antworten: { restwerte } });
+    const dialog = suche(el, "ccp-dialog")[0];
+    expect(suche(dialog, '[role="alert"]')).toHaveLength(meldungen);
+    expect(dialogtext(el)).not.toContain("Noch kein Wert eingetragen");
+    expect(dialogtext(el)).not.toContain("Geschätzt aus");
+  });
+
+  it("ohne Kaufpreis nennt der Dialog nur die eingetragenen Werte", async () => {
+    const fahrzeug = benziner(1);
+    fahrzeug.besitz.kaufpreis_cent = null;
+    const { el } = await details({ fahrzeuge: [fahrzeug], antworten: eintraege(restwert(1, "2026-10-01", 1900000)) });
+    expect(dialogtext(el)).toMatch(/19\.000,00/);
+    expect(dialogtext(el)).not.toContain("Kaufpreis");
+  });
 });
 
 describe("Dialoge im Kopf und ihre Ereignisse", () => {
