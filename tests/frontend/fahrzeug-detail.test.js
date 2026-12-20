@@ -609,11 +609,12 @@ describe("Aktueller Wert", () => {
     expect(dialogtext(el)).not.toMatch(/undefined|null/);
   });
 
-  it("eine Quelle mit Markup erscheint als Text", async () => {
+  it("eine Quelle mit Markup erzeugt kein Element und wird nicht angezeigt", async () => {
     const boese = "<img src=x onerror=alert(1)>";
     const { el } = await details({ antworten: eintraege(restwert(1, "2026-10-01", 1900000, boese)) });
-    expect(dialogtext(el)).toContain(boese);
-    expect(suche(el, "img[onerror]")).toEqual([]);
+    expect(dialogtext(el)).toMatch(/19\.000,00/);
+    expect(dialogtext(el)).not.toContain("onerror");
+    expect(suche(el, "img")).toEqual([]);
   });
 
   async function dialogOeffnen() {
