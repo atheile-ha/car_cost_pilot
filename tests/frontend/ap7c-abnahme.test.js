@@ -483,41 +483,63 @@ describe("AB-49 inaktive Fahrzeuge in der Erfassung", () => {
 });
 
 describe("AB-50 Schließen mit dem x", () => {
-  it("test_ab50 das x schließt trotz Änderungen ohne Nachfrage, „Abbrechen“ fragt weiter", async () => {
-    const r = await rahmen({
-      route: adr("verwaltung/fahrzeuge"),
-      rechte: RECHTE.admin,
-    });
+  const neuesFahrzeug = async () => {
+    const r = await rahmen({ route: adr("verwaltung/fahrzeuge"), rechte: RECHTE.admin });
     await ruhe(8);
     knopf(r.el, "Neues Fahrzeug").click();
     await ruhe(8);
     setze(r.el, "Name", "Probewagen");
     await ruhe(4);
+    return r;
+  };
+
+  it("test_ab50 das x schließt trotz Änderungen ohne Nachfrage", async () => {
+    const r = await neuesFahrzeug();
     schliessen(r.el);
     await ruhe(8);
     expect(text(r.el)).not.toContain("Änderungen verwerfen?");
     expect(suche(r.el, "ccp-dialog").length).toBe(0);
   });
+
+  it("test_ab50 Abbrechen fragt bei Änderungen weiter, Weiter bearbeiten behält, Verwerfen schließt", async () => {
+    const r = await neuesFahrzeug();
+    mitName(r.el, "Abbrechen").click();
+    await ruhe(6);
+    expect(text(r.el)).toContain("Änderungen verwerfen?");
+    mitName(r.el, "Weiter bearbeiten").click();
+    await ruhe(6);
+    expect(suche(r.el, "ccp-dialog").length).toBe(1);
+    expect(feld(r.el, "Name").value).toBe("Probewagen");
+    mitName(r.el, "Abbrechen").click();
+    await ruhe(6);
+    mitName(r.el, "Verwerfen").click();
+    await ruhe(6);
+    expect(suche(r.el, "ccp-dialog").length).toBe(0);
+  });
 });
 
 describe("AB-51 Fahrzeuge aktiv oder inaktiv schalten", () => {
-  it("test_ab51 der Admin kann ein Fahrzeug über die Maske inaktiv schalten", async () => {
+  const BESITZ = { id: "b1", art: "kauf", bezugsweg: "markt", beginn: "2024-02-01", km_beginn: 10, kaufpreis_cent: 2000000 };
+
+  it("test_ab51 aktiv oder inaktiv ergibt sich aus dem Ende des Besitzes: Besitz bearbeiten mit Ende in der Vergangenheit", async () => {
     const { el, aufrufe } = await rahmen({
       route: adr("verwaltung/fahrzeuge"),
       rechte: RECHTE.admin,
-      antworten: { fahrzeug_speichern: { id: "f1" }, besitz_speichern: { id: "b1" } },
+      fahrzeuge: [{ ...benziner(1), besitz: BESITZ }],
+      antworten: { besitz_speichern: { id: "b1" } },
     });
     await ruhe(8);
     suche(el, "tbody tr, button, a, [role=button]").find((e) => e.textContent.includes("Testwagen 1")).click();
     await ruhe(8);
-    const s = suche(el, "button, input[type=checkbox], [role=switch]").find((b) => /aktiv/i.test(`${b.textContent} ${b.getAttribute("aria-label") ?? ""} ${b.labels?.[0]?.textContent ?? ""}`));
-    expect(s, "Schalter aktiv/inaktiv").toBeTruthy();
-    s.click();
-    await ruhe(6);
+    mitName(el, "Besitz bearbeiten").click();
+    await ruhe(8);
+    setze(el, "Ende", "2026-06-30");
+    await ruhe(4);
     knopf(el, "Speichern").click();
     await ruhe(10);
-    const schreibend = aufrufe.filter((a) => /speichern|beenden|besitz/.test(a.type ?? a.name ?? ""));
-    expect(schreibend.length).toBeGreaterThan(0);
+    const s = aufrufeVon(aufrufe, "besitz_speichern");
+    expect(s).toHaveLength(1);
+    expect(s[0].werte).toMatchObject({ ende: "2026-06-30" });
   });
 });
 

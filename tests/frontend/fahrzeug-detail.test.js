@@ -145,7 +145,7 @@ describe("Bereiche je Besitzart", () => {
     const { el } = await detail();
     expect(text(el)).toContain("Aktueller Wert");
     expect(knopf(el, "Mit Wertverlust")).toBeTruthy();
-    expect(knopf(el, "Ohne")).toBeTruthy();
+    expect(knopf(el, "Ohne Wertverlust")).toBeTruthy();
   });
 
   it.each([
@@ -182,7 +182,7 @@ describe("Was ein Kilometer kostet", () => {
 
   it("der Umschalter wechselt auf die Zahl ohne Wertverlust", async () => {
     const { el } = await detail();
-    knopf(el, "Ohne").click();
+    knopf(el, "Ohne Wertverlust").click();
     await ruhe(4);
     expect(text(el)).toMatch(/13,3/);
   });
@@ -622,9 +622,10 @@ describe("Aktueller Wert", () => {
     return r;
   }
 
-  it("der Dialog hat Datum, Wert, Quelle und Kilometerstand, ohne die Quelle Verkauf", async () => {
+  it("der Dialog hat Datum, Wert und Quelle, aber keinen Kilometerstand, ohne die Quelle Verkauf", async () => {
     const { el } = await dialogOeffnen();
-    for (const f of ["Datum", "Wert", "Quelle", "Kilometerstand"]) expect(feld(el, f)).toBeTruthy();
+    for (const f of ["Datum", "Wert", "Quelle"]) expect(feld(el, f)).toBeTruthy();
+    expect(feld(el, "Kilometerstand")).toBeFalsy();
     const quellen = [...feld(el, "Quelle").options].map((o) => o.textContent.trim());
     expect(quellen).toEqual(["Eigene Schätzung", "DAT oder Schwacke", "Händlerangebot"]);
     expect(knopf(el, "Löschen")).toBeUndefined();
@@ -695,23 +696,20 @@ describe("Aktueller Wert", () => {
     expect(feld(el, "Quelle").value).toBe("schaetzung");
   });
 
-  it("Bearbeiten sendet die Nummer des Eintrags, auch mit Kilometerstand", async () => {
+  it("Bearbeiten sendet die Nummer des Eintrags, ohne Feld Kilometerstand", async () => {
     const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000, "dat_schwacke", { km: 61000 }));
-    expect(feld(el, "Kilometerstand").value).toBe("61000");
+    expect(feld(el, "Kilometerstand")).toBeFalsy();
     expect(feld(el, "Quelle").value).toBe("dat_schwacke");
     setze(el, "Wert", "18000,00");
     await ruhe(3);
     await speichern(el);
     const s = aufrufeVon(aufrufe, "restwert_speichern");
     expect(s).toHaveLength(1);
-    expect(s[0]).toMatchObject({ eintrag_id: "r1", werte: { wert_cent: 1800000, km: 61000, quelle_art: "dat_schwacke" } });
+    expect(s[0]).toMatchObject({ eintrag_id: "r1", werte: { wert_cent: 1800000, quelle_art: "dat_schwacke" } });
     expect(suche(el, "dialog[open]")).toHaveLength(0);
   });
 
-  it.each([
-    ["Wert", "abc"],
-    ["Kilometerstand", "12x"],
-  ])("ungültiger Wert im Feld %s: Fehler am Feld, nichts gesendet", async (name, eingabe) => {
+  it.each([["Wert", "abc"]])("ungültiger Wert im Feld %s: Fehler am Feld, nichts gesendet", async (name, eingabe) => {
     const { el, aufrufe } = await bearbeiten(restwert(1, "2026-10-01", 1900000));
     setze(el, name, eingabe);
     await ruhe(3);

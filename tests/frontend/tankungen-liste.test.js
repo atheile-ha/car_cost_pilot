@@ -452,8 +452,7 @@ describe("Bearbeiten: Einträge mit fehlenden Angaben und nur Geändertes", () =
   it("Verwerfen schließt den Dialog ohne Befehl", async () => {
     const { el, aufrufe } = await aendern(tankung(1));
     setze(el, "Kilometerstand", "1500");
-    suche(el, "ccp-dialog").at(-1).dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
-    await ruhe(5);
+    await klick(knopf(el, "Abbrechen"));
     await klick(knopf(el, "Verwerfen"));
     expect(schreibt(aufrufe)).toEqual([]);
     expect(feld(el, "Kilometerstand")).toBeUndefined();

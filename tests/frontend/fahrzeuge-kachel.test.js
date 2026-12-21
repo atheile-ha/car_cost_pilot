@@ -30,7 +30,8 @@ describe("Inhalt der Kachel", () => {
     const { el } = await kachel();
     const t = text(el).replace(/\s+/g, " ");
     const name = t.indexOf("Testwagen 1");
-    const untertitel = t.indexOf("Beispielwerk Modell 1,");
+    const untertitel = t.indexOf("Beispielwerk Modell 1, Benzin");
+    expect(t).not.toContain("Verbrenner");
     const kennzeichen = t.indexOf("XX-T 1");
     expect(name).toBeGreaterThan(-1);
     expect(untertitel).toBeGreaterThan(name);

@@ -16,9 +16,6 @@ afterEach(() => {
   aufraeumen();
 });
 
-const links = (el) => suche(el, "a").filter((a) => !a.closest("nav"));
-const link = (el, name) => links(el).find((a) => a.textContent.trim() === name);
-
 describe("Kachel und Kopf der Detailansicht", () => {
   it("test_p14 AB-01 die Kachel hat kein Band der Anteile, die Zahl bleibt", async () => {
     const { el } = await kachel();
@@ -56,24 +53,25 @@ describe("Kachel und Kopf der Detailansicht", () => {
     if (namen.includes("Altwagen")) expect(namen.at(-1)).toBe("Altwagen");
   });
 
-  it.each([
-    ["Kosten", "kosten/f1"],
-    ["Tankungen", "tankungen/f1"],
-  ])("test_p14 AB-06 der Link „%s“ wechselt die Ansicht ohne Dialog", async (name, ziel) => {
+  const oeffner = (el, name) =>
+    suche(el, "button, a").find((b) => !b.closest("nav") && b.textContent.trim() === name);
+
+  it.each(["Kosten", "Tankungen"])("test_p14 AB-06 „%s“ im Kopf öffnet ein Popup und bleibt in der Ansicht", async (name) => {
     const { el } = await detail();
-    const a = link(el, name);
-    expect(a, "Link im Kopf").toBeTruthy();
-    expect(a.getAttribute("href")).toBe(adr(ziel));
-    a.click();
-    await ruhe(6);
-    expect(window.location.pathname).toBe(adr(ziel));
-    expect(suche(el, "dialog[open]")).toHaveLength(0);
+    const vorher = window.location.pathname;
+    const b = oeffner(el, name);
+    expect(b, "Schaltfläche im Kopf").toBeTruthy();
+    expect(b.getAttribute("href")).toBeNull();
+    b.click();
+    await ruhe(8);
+    expect(window.location.pathname).toBe(vorher);
+    expect(suche(el, "ccp-dialog").length).toBe(1);
   });
 
   it("test_p14 Elektrofahrzeug: Kosten ja, Tankungen nein", async () => {
     const { el } = await detail({ fahrzeuge: [benziner(1, ELEKTRISCH)] });
-    expect(link(el, "Kosten")).toBeTruthy();
-    expect(link(el, "Tankungen")).toBeUndefined();
+    expect(oeffner(el, "Kosten")).toBeTruthy();
+    expect(oeffner(el, "Tankungen")).toBeUndefined();
   });
 
   it.each(["kosten", "tankungen"])("test_p14 %s wählt das Fahrzeug aus der Adresse, sonst das erste", async (route) => {

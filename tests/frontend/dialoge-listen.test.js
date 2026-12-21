@@ -96,7 +96,7 @@ describe("Kostenposten: Dialoge (C3, C5)", () => {
     expect(feld(el, "Betrag").value).toBe("12,50");
   });
 
-  it("Schließen ohne Änderung fragt nicht, mit Änderung fragt Änderungen verwerfen?", async () => {
+  it("das x schließt auch mit Änderung ohne Nachfrage, Abbrechen mit Änderung fragt Änderungen verwerfen?", async () => {
     const { el } = await kosten();
     await klick(el, "Neuer Kostenposten");
     dialoge(el)[0].dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
@@ -109,12 +109,18 @@ describe("Kostenposten: Dialoge (C3, C5)", () => {
     await ruhe(3);
     dialoge(el)[0].dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
     await ruhe(4);
+    expect(text(el)).not.toContain("Änderungen verwerfen?");
+    expect(dialoge(el)).toHaveLength(0);
+
+    await klick(el, "Neuer Kostenposten");
+    setze(el, "Bezeichnung", "Wäsche");
+    await ruhe(3);
+    await klick(el, "Abbrechen");
     expect(text(el)).toContain("Änderungen verwerfen?");
     await klick(el, "Weiter bearbeiten");
     expect(dialoge(el)).toHaveLength(1);
     expect(feld(el, "Bezeichnung").value).toBe("Wäsche");
-    dialoge(el)[0].dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
-    await ruhe(4);
+    await klick(el, "Abbrechen");
     await klick(el, "Verwerfen");
     expect(dialoge(el)).toHaveLength(0);
   });
@@ -241,8 +247,7 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
     expect(dialoge(el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(true);
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(3);
-    dialoge(el).at(-1).dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
-    await ruhe(4);
+    await klick(el, "Abbrechen");
     expect(text(el)).toContain("Änderungen verwerfen?");
   });
 

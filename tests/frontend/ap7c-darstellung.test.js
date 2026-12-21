@@ -191,7 +191,7 @@ describe("Kostenband", () => {
 
   it("test_p13 „Gesamt“ ohne Wertverlust nimmt das passende Gesamtfeld", async () => {
     const { el } = await detail({ k: bandZahlen() });
-    knopf(el, "Ohne").click();
+    knopf(el, "Ohne Wertverlust").click();
     await ruhe(4);
     knopf(el, "Gesamt").click();
     await ruhe(6);
