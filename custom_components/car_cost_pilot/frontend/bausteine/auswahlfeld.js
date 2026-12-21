@@ -34,6 +34,7 @@ class CcpAuswahlfeld extends LitElement {
     sprache: { type: String },
     fehlertext: { attribute: false },
     pflicht: { attribute: false },
+    optional: { attribute: false },
     _text: { state: true },
     _offen: { state: true },
     _aktiv: { state: true },
@@ -220,7 +221,9 @@ class CcpAuswahlfeld extends LitElement {
     const hatListe = this._offen && (treffer.length > 0 || this.art === "auswahl");
     const chips = this.art === "mehrfach" ? this.wert : [];
     return html`
-      <label id="${this._kennung}-label" for=${this._kennung}>${this.beschriftung}</label>
+      <label id="${this._kennung}-label" for=${this._kennung}
+        >${this.beschriftung}${this.optional ? html` <span>${this.optional}</span>` : nothing}</label
+      >
       <div class="box">
         ${chips.map(
           (schluessel) => html`<span class="chip">${this._textVon(schluessel)}<button

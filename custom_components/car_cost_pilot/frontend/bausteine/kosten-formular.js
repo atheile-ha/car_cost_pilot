@@ -562,6 +562,7 @@ export class KostenFormular extends LitElement {
             .eintraege=${this._vorschlaege[k].map((x) => ({ schluessel: x, text: x }))}
             .fehlertext=${fehlertext(k)}
             .pflicht=${pflicht.has(k)}
+            .optional=${pflicht.has(k) ? "" : t.optional}
             aria-invalid=${f[k] ? "true" : nothing}
             @input=${(e) => this._setze(k, e.composedPath()[0].value)}
             @ccp-geaendert=${(e) => this._setze(k, e.detail.wert)}

@@ -15,6 +15,7 @@ export class DialogeBasis extends AnsichtBasis {
     _frage: { state: true },
     _formLaeuft: { state: true },
     _meldung: { state: true },
+    _namen: { state: true },
   };
 
   static styles = [
@@ -91,6 +92,23 @@ export class DialogeBasis extends AnsichtBasis {
     this._verwerfen = false;
     this._frage = frage;
     this._meldung = null;
+    if (art === "details" && this.rechte?.verwalten && !this._namen) this._ladeNamen();
+  }
+
+  /** Namen der Benutzer, nur für Admins. Ohne Antwort bleibt die Angabe weg. */
+  async _ladeNamen() {
+    try {
+      const { benutzer } = await this.api.befehl("berechtigungen");
+      this._namen = new Map(benutzer.map((b) => [b.id, b.name]));
+    } catch {
+      this._namen = null;
+    }
+  }
+
+  _erfasser(e) {
+    if (!this.rechte?.verwalten || !this._namen || !e?.erstellt_von) return nothing;
+    const name = this._namen.get(e.erstellt_von) ?? this.t.vw.unbekannt;
+    return html`<p class="leise">${this.t.vw.erfasst_von.replace("{name}", name)}</p>`;
   }
 
   schliesse() {
@@ -224,7 +242,10 @@ export class DialogeBasis extends AnsichtBasis {
       }}
     >
       ${this.meldungHtml(true)}
-      ${art === "details" ? this.detailKoerper(eintrag) : this.formular(art, eintrag)} ${this._fuss()}
+      ${art === "details"
+        ? html`${this.detailKoerper(eintrag)} ${this._erfasser(eintrag)}`
+        : this.formular(art, eintrag)}
+      ${this._fuss()}
     </ccp-dialog>`;
   }
 }

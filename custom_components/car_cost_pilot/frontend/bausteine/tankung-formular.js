@@ -582,6 +582,7 @@ export class TankungFormular extends LitElement {
         .eintraege=${tags.map((x) => ({ schluessel: x, text: x }))}
         .fehlertext=${fehlertext("tags")}
         .pflicht=${pflicht.has("tags")}
+        .optional=${pflicht.has("tags") ? "" : t.optional}
         aria-invalid=${f.tags ? "true" : nothing}
         @ccp-geaendert=${(e) => this._setze("tags", e.detail.wert)}
       ></ccp-auswahlfeld>`;

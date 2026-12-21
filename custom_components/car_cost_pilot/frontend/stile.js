@@ -16,6 +16,9 @@ export const variablen = css`
   --ccp-ton: color-mix(in srgb, var(--ccp-text) 5%, transparent);
   --ccp-akzent-ton: color-mix(in srgb, var(--ccp-akzent) 14%, transparent);
   --ccp-hoehe: 36px;
+  --ccp-knauf: #fff;
+  --ccp-abdunkeln: rgba(0, 0, 0, 0.5);
+  --ccp-schatten: rgba(0, 0, 0, 0.16);
   /* Datenfarben, feste Zuordnung je Kategorie. Wertverlust, Leasing und Dienstwagen teilen sich eine
      Farbe: Sie schließen sich je Fahrzeug aus und bedeuten dasselbe (Kosten für das Auto selbst).
      Reihenfolge im Band wie hier; Nachbarn sind auf Farbfehlsichtigkeit geprüft. */
@@ -193,7 +196,7 @@ export const formular = css`
 .fehlertext { font-size: 12px; color: var(--ccp-fehler); }
 .schalter { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 500; }
 .schalter input { appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: color-mix(in srgb, var(--ccp-text) 30%, transparent); position: relative; cursor: pointer; flex: none; }
-.schalter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.schalter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ccp-knauf); transition: left 0.15s; }
 .schalter input:checked { background: var(--ccp-akzent); }
 .schalter input:checked::after { left: 19px; }
 /* Alle Aufklappbereiche: Dreieck vorangestellt (display:flex entfernt das Standardzeichen), dreht sich beim Öffnen. */
@@ -208,7 +211,7 @@ export const dialog = css`
 dialog { border: 0; padding: 0; width: min(640px, calc(100% - 48px)); max-height: calc(100% - 48px); border-radius: 16px;
   background: var(--ccp-flaeche); color: var(--ccp-text); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+dialog::backdrop { background: var(--ccp-abdunkeln); }
 .dialogkopf, .dialogfuss { display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 24px; flex: none; }
 .dialogkopf h2 { flex: 1; }
 .dialogkoerper { padding: 8px 24px 16px; overflow-y: auto; flex: 1; }
@@ -241,7 +244,7 @@ export const detail = css`
 .diagramm .ende { stroke: var(--ccp-flaeche); stroke-width: 2; }
 .diagramm .zeiger { stroke: var(--ccp-leise); stroke-width: 1; }
 .tipp { position: absolute; pointer-events: none; background: var(--ccp-flaeche); border: 1px solid var(--ccp-rand); border-radius: 8px;
-  padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16); }
+  padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px var(--ccp-schatten); }
 .steckbrief { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 32px; }
 .steckbrief div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--ccp-rand); }
 .steckbrief dt { color: var(--ccp-leise); }

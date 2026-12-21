@@ -7,6 +7,11 @@ import { laenderEintraege, waehrungsEintraege } from "../laender.js";
 import { auswahl, einstellungen, formular, grundstile, karten, knoepfe, rueckmeldung } from "../stile.js";
 import { symbol } from "../symbole.js";
 import { AnsichtBasis } from "./basis.js";
+import "./verwaltung-fahrzeuge.js";
+import "./verwaltung-regeln.js";
+import "./verwaltung-papierkorb.js";
+import "./verwaltung-berechtigungen.js";
+import "./verwaltung-protokoll.js";
 
 const ARTEN = ["benzin", "diesel", "lpg", "cng"];
 const MAX_NAME = 60;
@@ -18,7 +23,14 @@ const ABSCHNITTE = [
   ["tags", "tags"],
   ["aufbewahrung", "abschnitt_aufbewahrung"],
   ["ueber", "abschnitt_ueber"],
+  ["fahrzeuge", "bereich_fahrzeuge"],
+  ["regeln", "bereich_regeln"],
+  ["papierkorb", "bereich_papierkorb"],
+  ["berechtigungen", "bereich_berechtigungen"],
+  ["protokoll", "bereich_protokoll"],
 ];
+/** Bereiche mit eigener Ansicht; sie werden nur bei Auswahl erzeugt. */
+const EIGENE = ["fahrzeuge", "regeln", "papierkorb", "berechtigungen", "protokoll"];
 
 /** Ganze Zahl im Bereich oder null. */
 function ganzeZahl(text, von, bis) {
@@ -31,6 +43,7 @@ export class Verwaltung extends AnsichtBasis {
     ...AnsichtBasis.properties,
     rechte: { attribute: false },
     unterpfad: {},
+    zeitzone: { attribute: false },
     _darstellung: { state: true },
     _land: { state: true },
     _waehrung: { state: true },
@@ -208,6 +221,7 @@ export class Verwaltung extends AnsichtBasis {
     this._monate = "";
     this._gespeichert = { tage: 0, monate: 0 };
     this._aufFehler = {};
+    this._bereiche = {};
   }
 
   async laden() {
@@ -625,11 +639,20 @@ export class Verwaltung extends AnsichtBasis {
     this.dispatchEvent(new CustomEvent("ccp-navigieren", { detail: { adresse }, bubbles: true, composed: true }));
   }
 
+  _eigenerBereich(schluessel) {
+    const el = (this._bereiche[schluessel] ??= document.createElement(`ccp-verwaltung-${schluessel}`));
+    for (const k of ["api", "sprache", "heute", "schmal", "version", "rechte", "zeitzone"]) el[k] = this[k];
+    return el;
+  }
+
   inhalt() {
     const t = this.t;
     const m = this._meldung;
     const meldung = m ? html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>` : nothing;
-    if (!this.rechte?.verwalten) return html`${meldung}${this._darstellungAbschnitt()}`;
+    if (!this.rechte?.verwalten) {
+      if (EIGENE.includes(this.unterpfad)) return html`<ccp-kein-zugriff .sprache=${this.sprache}></ccp-kein-zugriff>`;
+      return html`${meldung}${this._darstellungAbschnitt()}`;
+    }
     const bereiche = {
       darstellung: this._darstellungAbschnitt(),
       kategorien: this._kategorien(),
@@ -648,7 +671,11 @@ export class Verwaltung extends AnsichtBasis {
               </button>`,
           )}
         </nav>
-        <div>${ABSCHNITTE.map(([schluessel]) => html`<div ?hidden=${this._abschnitt !== schluessel}>${bereiche[schluessel]}</div>`)}</div>
+        <div>
+          ${EIGENE.includes(this._abschnitt)
+            ? this._eigenerBereich(this._abschnitt)
+            : Object.entries(bereiche).map(([s, inhalt]) => html`<div ?hidden=${this._abschnitt !== s}>${inhalt}</div>`)}
+        </div>
       </div>`;
   }
 }
