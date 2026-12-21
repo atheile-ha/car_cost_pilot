@@ -51,7 +51,7 @@ describe("Füllstand beim Ändern", () => {
 
   it("auch ein vor dem Einschalten geänderter Füllstand wird nicht gesendet", async () => {
     const u = await bearbeiten({ voll: 0, fuellstand_prozent: 60 });
-    setze(u.el, "Füllstand danach", "70");
+    setze(u.el, "Füllstand nachher", "70");
     await ruhe(3);
     umschalten(schalter(u.el, "Vollgetankt"));
     await ruhe(3);

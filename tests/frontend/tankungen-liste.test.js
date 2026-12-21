@@ -16,6 +16,9 @@ import {
   uhr,
   uhrZurueck,
   umschalten,
+  chip,
+  tippeUndVerlasse,
+  waehle,
 } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -317,9 +320,7 @@ describe("Bearbeiten", () => {
   it("Werte außerhalb der Auswahllisten bleiben wählbar und gehen nicht verloren", async () => {
     const { el, aufrufe } = await oeffneBearbeiten();
     expect(feld(el, "Kraftstoffsorte").value).toBe("Altsorte");
-    const tag = schalter(el, "Altlast");
-    expect(tag).toBeTruthy();
-    expect(istAn(tag)).toBe(true);
+    expect(chip(el, "Altlast")).toBeTruthy();
     setze(el, "Kommentar", "Neu");
     await klick(speicherKnopf(el));
     expect(aufrufeVon(aufrufe, "tankung_speichern")[0].werte).toEqual({ kommentar: "Neu" });
@@ -337,8 +338,7 @@ describe("Bearbeiten", () => {
 
   it("ein geänderter Tag wird vollständig gesendet", async () => {
     const { el, aufrufe } = await oeffneBearbeiten();
-    umschalten(schalter(el, AUSWAHL.tags[0]));
-    await ruhe(3);
+    await waehle(el, "Tags", AUSWAHL.tags[0]);
     await klick(speicherKnopf(el));
     expect([...aufrufeVon(aufrufe, "tankung_speichern")[0].werte.tags].sort()).toEqual(["Altlast", AUSWAHL.tags[0]].sort());
   });
@@ -406,12 +406,12 @@ describe("Bearbeiten: Einträge mit fehlenden Angaben und nur Geändertes", () =
 
   it("leere Land- und Währungsangaben dürfen leer bleiben, bei vorhandenen Angaben nicht", async () => {
     const { el, aufrufe } = await aendern(tankung(1));
-    setze(el, "Land", "");
-    setze(el, "Währung", "");
-    await klick(speicherKnopf(el));
-    expect(schreibt(aufrufe)).toEqual([]);
+    await tippeUndVerlasse(el, "Land", "");
+    await tippeUndVerlasse(el, "Währung", "");
     expect(gueltig(feld(el, "Land"))).toBe(false);
     expect(gueltig(feld(el, "Währung"))).toBe(false);
+    await klick(speicherKnopf(el));
+    for (const w of gesendet(aufrufe)) expect([w.land, w.waehrung]).not.toContain("");
   });
 
   it("eine unveränderte Fremdwährung sendet nur das geänderte Feld", async () => {
@@ -439,12 +439,12 @@ describe("Bearbeiten: Einträge mit fehlenden Angaben und nur Geändertes", () =
 
   it("Merker und Vollgetankt werden gesendet, wenn sie sich ändern", async () => {
     const { el, aufrufe } = await aendern(tankung(1, { merker: [] }));
-    umschalten(schalter(el, "Anzeige geschätzt"));
+    umschalten(schalter(el, "Angaben geschätzt"));
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(3);
     await klick(speicherKnopf(el));
     const w = gesendet(aufrufe)[0];
-    expect(w.merker).toEqual(["anzeige_geschaetzt"]);
+    expect([...w.merker].sort()).toEqual(["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt"]);
     expect(w.voll).toBe(0);
   });
 

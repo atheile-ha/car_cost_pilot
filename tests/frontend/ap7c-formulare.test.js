@@ -317,10 +317,9 @@ describe("Formular Kostenposten", () => {
     expect(gruppen()).toHaveLength(2);
     expect(text(el)).toContain("Position 2");
     expect(text(el)).not.toContain("Position 3");
-    kostenFuellen(el, { bezeichnung: "Service" });
-    await ruhe(3);
-    kostenSpeichern(el);
-    await ruhe(8);
+    // Bei Positionen gibt es kein oberes Betragsfeld (AB-19/AB-20).
+    await kostenFuellen(el, { bezeichnung: "Service", betrag: null });
+    await kostenSpeichern(el);
     const w = aufrufeVon(aufrufe, "kostenposten_speichern")[0].werte;
     expect(w.betrag_cent).toBe(3500);
     expect(w.positionen.map((p) => [p.bezeichnung, p.betrag_cent])).toEqual([["Öl", 4000], ["Rabatt", -500]]);

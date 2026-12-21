@@ -114,6 +114,41 @@ export function setze(el, name, wert) {
   ereignisse(ctrl);
 }
 
+// ------------------------------------------------- Felder mit Vorschlagsliste
+async function eintippen(el, name, eingabe) {
+  const ctrl = feld(el, name);
+  if (!ctrl) throw new Error(`Feld nicht gefunden: ${name}`);
+  ctrl.focus();
+  ctrl.value = eingabe;
+  ereignisse(ctrl, ["input"]);
+  await ruhe(3);
+  return ctrl;
+}
+
+/** Tippt und wählt den Vorschlag, dessen Text `wahl` ist oder auf den Code „(XX)“ endet. */
+export async function waehle(el, name, wahl) {
+  await eintippen(el, name, wahl);
+  const option = suche(el, '[role="option"]').find((o) => {
+    const t = o.textContent.trim();
+    return t === wahl || t.toUpperCase().endsWith(`(${wahl.toUpperCase()})`);
+  });
+  if (!option) throw new Error(`Vorschlag nicht gefunden: ${name} = ${wahl}`);
+  option.click();
+  await ruhe(3);
+}
+
+/** Tippt freien Text und verlässt das Feld. */
+export async function tippeUndVerlasse(el, name, eingabe) {
+  const ctrl = await eintippen(el, name, eingabe);
+  ctrl.blur();
+  await ruhe(3);
+}
+
+/** Ist der Eintrag im Mehrfachfeld gewählt (Chip mit Schaltfläche zum Entfernen)? */
+export function chip(el, name) {
+  return suche(el, "button").find((b) => b.getAttribute("aria-label") === `Tag ${name} entfernen`);
+}
+
 export async function setzeUndWarte(el, name, wert) {
   setze(el, name, wert);
   await ruhe(3);
@@ -176,9 +211,19 @@ export function tiefsterFokus() {
   return a;
 }
 
+/** Umgebende Elemente, auch über die Grenze eines Bausteins hinweg. */
+function vorfahren(knoten) {
+  const kette = [];
+  for (let k = knoten; k; k = k.parentNode ?? k.host) kette.push(k);
+  return kette;
+}
+
+export function enthaelt(bereich, ctrl) {
+  return vorfahren(ctrl).includes(bereich);
+}
+
 export function sichtbarOhneAufklappen(ctrl) {
-  const d = ctrl.closest("details");
-  return !d || d.open;
+  return vorfahren(ctrl).every((k) => k.localName !== "details" || k.open);
 }
 
 export function istPflicht(ctrl) {
