@@ -140,7 +140,7 @@ export class DialogeBasis extends AnsichtBasis {
   _formularNeuLaden(ev) {
     ev.stopPropagation();
     this.schliesse();
-    this._meldung = { text: ev.detail?.text ?? this.t.fehler_intern, fehler: true };
+    this._meldung = { text: ev.detail.text, fehler: true };
     return this.neuLaden();
   }
 

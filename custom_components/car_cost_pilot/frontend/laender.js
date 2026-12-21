@@ -11,12 +11,6 @@ export const LAENDER_CODES = (
   "UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW"
 ).split(" ");
 
-/** Währungen, falls `Intl.supportedValuesOf` fehlt. */
-const WAEHRUNGEN_FEST = [
-  "AUD", "BGN", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HRK", "HUF", "ILS", "INR", "ISK",
-  "JPY", "KRW", "MXN", "NOK", "NZD", "PLN", "RON", "RSD", "SEK", "SGD", "TRY", "UAH", "USD", "ZAR",
-];
-
 function eintraege(sprache, art, codes, { oben = [], zusaetzlich = [] }) {
   const namen = new Intl.DisplayNames(sprache, { type: art, fallback: "none" });
   const alle = [...new Set([...oben, ...codes, ...zusaetzlich])].map((code) => {
@@ -34,6 +28,5 @@ export function laenderEintraege(sprache, optionen = {}) {
 }
 
 export function waehrungsEintraege(sprache, optionen = {}) {
-  const codes = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("currency") : WAEHRUNGEN_FEST;
-  return eintraege(sprache, "currency", codes, optionen);
+  return eintraege(sprache, "currency", Intl.supportedValuesOf("currency"), optionen);
 }

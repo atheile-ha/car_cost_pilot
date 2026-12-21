@@ -26,7 +26,7 @@ export class VerwaltungRegeln extends VerwaltungBasis {
       this.api.befehl("fahrzeuge", { mit_beendeten: true }),
       this.api.befehl("auswahllisten"),
     ]);
-    return { regeln: regeln?.eintraege ?? [], fahrzeuge: fahrzeuge.eintraege, unterarten: listen?.unterarten ?? {} };
+    return { regeln: regeln?.eintraege ?? [], fahrzeuge: fahrzeuge.eintraege, unterarten: listen.unterarten };
   }
 
   _oeffnen(r) {

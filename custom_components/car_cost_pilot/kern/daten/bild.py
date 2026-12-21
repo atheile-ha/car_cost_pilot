@@ -29,7 +29,7 @@ _TOLERANZ_PROZENT = 2
 
 
 def _fehler(grund: str) -> UngueltigeDaten:
-    return UngueltigeDaten(f"Ungültiges Foto: {grund}.")
+    return UngueltigeDaten(f"Ungültige Angabe: {grund}.", grund=grund)
 
 
 def _segmentlaenge(daten: bytes, pos: int) -> int:

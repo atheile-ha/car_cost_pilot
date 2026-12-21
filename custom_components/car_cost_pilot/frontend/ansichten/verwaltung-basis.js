@@ -165,10 +165,6 @@ export class VerwaltungBasis extends DialogeBasis {
     await this.lade();
   }
 
-  neuLaden() {
-    return this.lade();
-  }
-
   formularFuss() {
     const t = this.t;
     const frage = this._frage;
@@ -193,11 +189,6 @@ export class VerwaltungBasis extends DialogeBasis {
         ${t.speichern}
       </button>
     </div>`;
-  }
-
-  /** Löschknopf links im Fuß: `{text, frage: {text, ja, tun}}` oder `null`. */
-  loeschKnopf() {
-    return null;
   }
 
   formular() {

@@ -67,11 +67,16 @@ def _berechtigungen(a: Anfrage, daten: dict) -> dict:
     return ergebnis
 
 
+def _keine_admins(a: Anfrage, benutzer_id: str) -> None:
+    """Admins haben immer alle Rechte; Einträge für sie wären wirkungslos."""
+    if any(p["admin"] and p["id"] == benutzer_id for p in a.zusatz):
+        raise UngueltigeDaten(
+            "Admins haben immer alle Rechte; Einträge für Admins sind nicht möglich."
+        )
+
+
 def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
-    if daten["benutzer_id"] == a.benutzer.id and not (
-        daten["erfassen"] or daten["finanzdetails"]
-    ):
-        raise UngueltigeDaten("Der eigene Zugang bleibt erhalten.")
+    _keine_admins(a, daten["benutzer_id"])
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     art = "anlegen" if vorher is None else "aendern"
     pruefen_aenderung(a, "berechtigung", art, vorher, daten)
@@ -86,8 +91,7 @@ def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
 
 
 def _berechtigung_entfernen(a: Anfrage, daten: dict) -> dict:
-    if daten["benutzer_id"] == a.benutzer.id:
-        raise UngueltigeDaten("Der eigene Zugang bleibt erhalten.")
+    _keine_admins(a, daten["benutzer_id"])
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     if vorher is None:
         raise NichtGefunden(NICHT_VORHANDEN)
@@ -206,10 +210,16 @@ BEFEHLE = {
         vorbereiten=_personen,
     ),
     "berechtigung_speichern": Befehl(
-        "berechtigungen_verwalten", schema.BERECHTIGUNG, _berechtigung_speichern
+        "berechtigungen_verwalten",
+        schema.BERECHTIGUNG,
+        _berechtigung_speichern,
+        vorbereiten=_personen,
     ),
     "berechtigung_entfernen": Befehl(
-        "berechtigungen_verwalten", schema.BENUTZER_WAHL, _berechtigung_entfernen
+        "berechtigungen_verwalten",
+        schema.BENUTZER_WAHL,
+        _berechtigung_entfernen,
+        vorbereiten=_personen,
     ),
     "einstellungen": Befehl("einstellungen_verwalten", schema.LEER, _einstellungen),
     "einstellungen_speichern": Befehl(

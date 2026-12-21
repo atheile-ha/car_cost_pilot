@@ -19,7 +19,6 @@ function uebersetze(code, tabelle, schluessel, werte) {
     const form = new Intl.PluralRules(code).select(werte.n) === "one" ? "eins" : "andere";
     vorlage = tabelle[`${schluessel}.${form}`];
   }
-  if (vorlage === undefined) return schluessel;
   return vorlage.replace(/\{(\w+)\}/g, (stelle, name) => (werte && name in werte ? String(werte[name]) : stelle));
 }
 

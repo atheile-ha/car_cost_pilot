@@ -4,6 +4,7 @@ import { eingabefeld, festText, schalterfeld } from "../formular.js";
 import { betragZuCent, dezimalText, kilometer, mengeZuMl } from "../eingabe.js";
 import { betrag, datum } from "../format.js";
 import { fotoVorbereiten } from "../bausteine/foto.js";
+import { symbol } from "../symbole.js";
 import { VerwaltungBasis } from "./verwaltung-basis.js";
 
 const ANTRIEBE = ["verbrenner", "hev", "phev", "elektro"];
@@ -27,6 +28,33 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       .vorschau {
         width: min(320px, 100%);
       }
+      /* Schmal: eine Zeile je Fahrzeug, Foto links, Angaben untereinander. */
+      :host([schmal]) thead {
+        display: none;
+      }
+      :host([schmal]) tbody tr {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr);
+        column-gap: 12px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--ccp-rand);
+      }
+      :host([schmal]) tbody tr:last-child {
+        border-bottom: 0;
+      }
+      :host([schmal]) td {
+        grid-column: 2;
+        padding: 0;
+        border: 0;
+      }
+      :host([schmal]) td:first-child {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        align-self: center;
+      }
+      :host([schmal]) td .foto {
+        width: 100%;
+      }
     `,
   ];
 
@@ -36,7 +64,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       this.api.befehl("auswahllisten"),
       this.api.befehl("fahrzeugbilder_klein", {}),
     ]);
-    return { fahrzeuge: fahrzeuge.eintraege, sorten: listen?.kraftstoffsorten ?? {}, bilder: bilder?.bilder ?? {} };
+    return { fahrzeuge: fahrzeuge.eintraege, sorten: listen.kraftstoffsorten, bilder: { ...bilder?.bilder } };
   }
 
   _zahlText(n, stellen) {
@@ -131,7 +159,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       this._foto = await fotoVorbereiten(datei);
       this._geaendert = true;
     } catch (err) {
-      this._fotoFehler = this.t.vw.foto_fehler[err.message] ?? this.t.vw.foto_fehler.art;
+      this._fotoFehler = this.t.vw.foto_fehler[err.message];
     }
     this.requestUpdate();
   }
@@ -171,7 +199,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
   _profilHtml() {
     const t = this.t;
     return html`<details>
-      <summary>${t.vw.pflichtfelder}</summary>
+      <summary>${symbol("winkel")}${t.vw.pflichtfelder}</summary>
       ${Object.entries(PROFIL).map(
         ([gruppe, felder]) => html`<fieldset>
           <legend>${t.vw.gruppe[gruppe]}</legend>
@@ -221,7 +249,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
         ${this.textFeld("notiz", t.vw.notiz, { zeilen: 2 })} ${this._fotoHtml(f)}
       </div>
       <details>
-        <summary>${t.vw.auswertung}</summary>
+        <summary>${symbol("winkel")}${t.vw.auswertung}</summary>
         <div class="formular">
           ${this.textFeld("min_strecke_extremwerte_km", t.vw.min_strecke, { modus: "numeric", einheit: "km" })}
           ${this.textFeld("mindest_km_verlauf", t.vw.min_verlauf, { modus: "numeric", einheit: "km" })}
@@ -393,7 +421,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
         ${w.art === "dienstwagen" ? geld("bruttolistenpreis_cent", t.vw.bruttolistenpreis) : nothing}
       </div>
       <details>
-        <summary>${t.vw.weitere}</summary>
+        <summary>${symbol("winkel")}${t.vw.weitere}</summary>
         <div class="formular">
           ${w.art === "dienstwagen" ? nothing : geld("bruttolistenpreis_cent", t.vw.bruttolistenpreis)}
           ${this.textFeld("zinssatz", t.vw.zinssatz, { modus: "decimal", einheit: "%" })}
