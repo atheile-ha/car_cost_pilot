@@ -261,6 +261,7 @@ class CarCostPilotPanel extends LitElement {
         this._wahl = e.detail.wert;
         this._farbe();
       }}
+      @ccp-offene-geaendert=${() => this._ladeOffene()}
       @ccp-fahrzeug-gewaehlt=${(e) => {
         this._fahrzeug = e.detail.id;
       }}
@@ -290,9 +291,7 @@ class CarCostPilotPanel extends LitElement {
       navigiere(adresse, false);
     };
     return html`<a href=${adresse} aria-current=${aktiv ? "page" : nothing} @click=${klick}
-      >${symbol(ansicht.symbol)}<span>${this._ansichtTitel(ansicht.titel, t)}</span>${ansicht.kennung === "kosten" && this._offen > 0
-        ? html`<i class="warnpunkt" aria-hidden="true"></i><span class="nur-leser">${t("offene_posten_vorhanden")}</span>`
-        : nothing}</a
+      >${symbol(ansicht.symbol)}<span>${this._ansichtTitel(ansicht.titel, t)}</span></a
     >`;
   }
 }

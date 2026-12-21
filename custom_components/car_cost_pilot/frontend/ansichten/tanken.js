@@ -12,6 +12,7 @@ export class Tanken extends AnsichtBasis {
     benutzer: {},
     zeitzone: {},
     _wahl: { state: true },
+    _modus: { state: true },
     _liste: { state: true },
   };
 
@@ -35,6 +36,7 @@ export class Tanken extends AnsichtBasis {
   constructor() {
     super();
     this._wahl = null;
+    this._modus = "tanken";
     this._liste = [];
     this._lnr = 0;
     this._verworfen = false;
@@ -47,8 +49,7 @@ export class Tanken extends AnsichtBasis {
         f.typ === "real" &&
         f.besitz !== null &&
         f.besitz !== undefined &&
-        zustand(f.besitz, this.heute) === "zustand_aktiv" &&
-        f.kraftstoffart !== "strom",
+        zustand(f.besitz, this.heute) === "zustand_aktiv",
     );
     if (this._wahl === null && eintraege.length === 1) this._waehle(eintraege[0].id);
     else if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) {
@@ -81,10 +82,19 @@ export class Tanken extends AnsichtBasis {
     melde("ccp-navigieren", { adresse: `/car_cost_pilot/tankungen/${id}`, gespeichert: true });
   }
 
+  /** Nur Plug-in-Hybride wählen zwischen Tankung und Ladevorgang; Hybride ohne Stecker tanken nur. */
+  _artWahl(fahrzeug) {
+    if (fahrzeug?.antrieb !== "phev") return nothing;
+    const knopf = (art, text) =>
+      html`<button type="button" aria-pressed=${this._modus === art ? "true" : "false"} @click=${() => (this._modus = art)}>${text}</button>`;
+    return html`<div class="gruppe">${knopf("tanken", this.t.art_tankung)}${knopf("laden", this.t.art_ladevorgang)}</div>`;
+  }
+
   inhalt() {
     const { fahrzeuge, auswahl } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${this.t.kein_fahrzeug_tanken}</p>`;
     const gewaehlt = fahrzeuge.find((f) => f.id === this._wahl);
+    const laden = gewaehlt?.antrieb === "elektro" || (gewaehlt?.antrieb === "phev" && this._modus === "laden");
     return html`<div class="erfassen">
       <div class="gruppe fahrzeuge">
         ${fahrzeuge.map(
@@ -97,9 +107,12 @@ export class Tanken extends AnsichtBasis {
           </button>`,
         )}
       </div>
+      ${this._artWahl(gewaehlt)}
       ${this._verworfen
         ? nothing
-        : html`<ccp-tankung-formular
+        : laden
+          ? html`<p class="hinweis">${this.t.ladevorgang_hinweis}</p>`
+          : html`<ccp-tankung-formular
         .api=${this.api}
         .sprache=${this.sprache}
         .fahrzeug=${gewaehlt}

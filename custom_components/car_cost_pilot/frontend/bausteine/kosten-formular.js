@@ -8,6 +8,7 @@ import { betrag, heute } from "../format.js";
 import { betragZuCent, kilometer } from "../eingabe.js";
 import { auswahlfeld, eingabefeld, festText, schalterfeld, schluesselfeld } from "../formular.js";
 import "./auswahlfeld.js";
+import { istInaktiv } from "./wahl.js";
 
 export const KATEGORIEN = [
   "behoerde",
@@ -497,7 +498,9 @@ export class KostenFormular extends LitElement {
         aria-label=${t.fahrzeug}
         aria-invalid=${this._fehler.fid ? "true" : nothing}
       >
-        ${this.fahrzeuge.map(
+        ${this.fahrzeuge
+          .filter((f) => f.id === w.fid || !istInaktiv(f, heute(this.zeitzone)))
+          .map(
           (f) => html`<button
             type="button"
             aria-pressed=${f.id === w.fid ? "true" : "false"}

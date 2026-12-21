@@ -511,6 +511,11 @@ export class TankungFormular extends LitElement {
     }
   }
 
+  /** Mengeneinheit des Kraftstoffs: Gase in kg, alles andere in L. */
+  _einheit() {
+    return ["cng", "lng"].includes(this.fahrzeug?.kraftstoffart) ? "kg" : "L";
+  }
+
   /** Hinweise zu gültigen Werten; sie blockieren nie. */
   _hinweise(werte) {
     const t = this.t;
@@ -524,9 +529,13 @@ export class TankungFormular extends LitElement {
       const eigene = this.tankungen.filter((e) => e.id !== this.eintrag?.id);
       const davor = eigene.filter((e) => Date.parse(e.zeitpunkt) < zeit).sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt))[0];
       const danach = eigene.filter((e) => Date.parse(e.zeitpunkt) > zeit).sort((a, b) => Date.parse(a.zeitpunkt) - Date.parse(b.zeitpunkt))[0];
-      if (davor && werte.km < davor.km) h.km = t.hinweis_km_unter;
+      if (davor && werte.km < davor.km) h.km = `${t.hinweis_km_unter} ${t.km_letzter.replace("{km}", zahl(davor.km, this.sprache))}`;
       else if (danach && werte.km > danach.km) h.km = t.hinweis_km_ueber;
       else if (davor) h.km = `${zahl(werte.km - davor.km, this.sprache)} ${t.km_seit}`;
+      if (davor && davor.voll && this._w.voll && werte.menge_ml > 0 && werte.km > davor.km) {
+        const verbrauch = (werte.menge_ml / 10 / (werte.km - davor.km));
+        h.verbrauch = t.verbrauch_errechnet.replace("{wert}", dezimal(verbrauch, 1, 1, this.sprache)).replace("{einheit}", this._einheit());
+      }
     }
     const volumen = this.fahrzeug?.tankvolumen_ml;
     const { fuellstand_vorher_prozent: vor, fuellstand_prozent: nach, menge_ml: ml } = werte;
@@ -636,7 +645,7 @@ export class TankungFormular extends LitElement {
         wert: w.liter,
         modus: "decimal",
         pflicht: true,
-        einheit: "L",
+        einheit: this._einheit(),
         fehler: fehlertext("liter"),
         hinweis: h.liter,
         bei: (v) => this._setze("liter", v),
@@ -647,7 +656,7 @@ export class TankungFormular extends LitElement {
         wert: gesamtGefuehrt ? (je === null ? "" : festText(je, 3, ",")) : w.je,
         modus: "decimal",
         pflicht: true,
-        einheit: `${waehrung}/L`,
+        einheit: `${waehrung}/${this._einheit()}`,
         berechnet: gesamtGefuehrt && je !== null,
         hinweis: gesamtGefuehrt && je !== null ? t.berechnet_aus_gesamt : undefined,
         fehler: fehlertext("je"),
@@ -699,7 +708,8 @@ export class TankungFormular extends LitElement {
                 modus: "decimal",
                 pflicht: pflicht.has("anzeige_verbrauch"),
                 optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
-                einheit: "L/100 km",
+                einheit: `${this._einheit()}/100 km`,
+                hinweis: h.verbrauch,
                 fehler: fehlertext("anzeige"),
                 bei: (v) => this._setze("anzeige", v),
               })}
