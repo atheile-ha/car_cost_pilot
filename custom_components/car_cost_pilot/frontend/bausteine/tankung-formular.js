@@ -18,9 +18,6 @@ import { auswahlfeld, eingabefeld, festText, schalterfeld } from "../formular.js
 import { laenderEintraege, waehrungsEintraege } from "../laender.js";
 import "./auswahlfeld.js";
 
-// Der Schalter „Angaben geschätzt“ setzt diese drei; `reset` hat kein Feld und bleibt unverändert.
-const GESCHAETZT = ["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt"];
-const MERKER = [...GESCHAETZT, "reset"];
 const ZUKUNFT_MS = 10 * 60 * 1000;
 const IN_DETAILS = ["land", "waehrung", "tags", "kommentar"];
 
@@ -55,6 +52,7 @@ export class TankungFormular extends LitElement {
     _w: { state: true },
     _fehler: { state: true },
     _offen: { state: true },
+    _info: { state: true },
     _laeuft: { state: true },
     _meldung: { state: true },
   };
@@ -69,6 +67,23 @@ export class TankungFormular extends LitElement {
       }
       .aktionen .knopf {
         width: 100%;
+      }
+      .mit-info {
+        display: flex;
+        align-items: flex-start;
+        gap: 4px;
+      }
+      .mit-info .feld {
+        flex: 1;
+      }
+      /* Auf Höhe des Eingabefelds unter der Beschriftung */
+      .mit-info .symbolknopf {
+        height: 44px;
+        margin-top: 23px;
+        font-size: 18px;
+      }
+      #anzeige-info {
+        margin: 4px 0 0;
       }
       .paar {
         display: flex;
@@ -90,6 +105,7 @@ export class TankungFormular extends LitElement {
     this._w = null;
     this._fehler = {};
     this._offen = false;
+    this._info = false;
     this._laeuft = false;
     this._meldung = null;
     this._unklar = false;
@@ -140,7 +156,6 @@ export class TankungFormular extends LitElement {
       // null: noch nichts eingegeben, der zuletzt verwendete Kurs der Währung gilt.
       kurs: null,
       tags: [],
-      merker: [],
       kommentar: "",
     };
   }
@@ -168,7 +183,6 @@ export class TankungFormular extends LitElement {
       waehrung: e.waehrung ?? "",
       kurs: e.kurs_eur === null || e.kurs_eur === undefined ? null : String(e.kurs_eur),
       tags: [...(e.tags ?? [])],
-      merker: [...(e.merker ?? [])],
       kommentar: e.kommentar ?? "",
     };
   }
@@ -355,7 +369,6 @@ export class TankungFormular extends LitElement {
 
     if (pflicht.has("tags") && w.tags.length === 0) fehler.tags = "fehler_pflicht";
     werte.tags = [...w.tags];
-    werte.merker = MERKER.filter((m) => w.merker.includes(m));
 
     if (w.kommentar.length > 2000) fehler.kommentar = "fehler_kommentar";
     else if (w.kommentar.trim() === "") {
@@ -381,7 +394,7 @@ export class TankungFormular extends LitElement {
         if (w.datum === this._start.datum && w.uhrzeit === this._start.uhrzeit) continue;
         diff[k] = v;
       } else if (k === "betrag_cent" && fremdUnveraendert) continue;
-      else if (k === "tags" || k === "merker") {
+      else if (k === "tags") {
         if (JSON.stringify([...(e[k] ?? [])].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
       } else if (k === "voll") {
         if (Number(e.voll) !== v) diff[k] = v;
@@ -677,17 +690,32 @@ export class TankungFormular extends LitElement {
         },
       })}
       ${w.voll
-        ? eingabefeld({
-            id: "anzeige",
-            label: t.anzeigeverbrauch,
-            wert: w.anzeige,
-            modus: "decimal",
-            pflicht: pflicht.has("anzeige_verbrauch"),
-            optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
-            einheit: "L/100 km",
-            fehler: fehlertext("anzeige"),
-            bei: (v) => this._setze("anzeige", v),
-          })
+        ? html`<div>
+            <div class="mit-info">
+              ${eingabefeld({
+                id: "anzeige",
+                label: t.anzeigeverbrauch,
+                wert: w.anzeige,
+                modus: "decimal",
+                pflicht: pflicht.has("anzeige_verbrauch"),
+                optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
+                einheit: "L/100 km",
+                fehler: fehlertext("anzeige"),
+                bei: (v) => this._setze("anzeige", v),
+              })}
+              <button
+                type="button"
+                class="symbolknopf"
+                aria-label=${t.anzeige_info}
+                aria-expanded=${this._info ? "true" : "false"}
+                aria-controls="anzeige-info"
+                @click=${() => (this._info = !this._info)}
+              >
+                ⓘ
+              </button>
+            </div>
+            <p class="hinweis" id="anzeige-info" ?hidden=${!this._info}>${t.anzeige_info_text}</p>
+          </div>`
         : nothing}
       ${schalterfeld({
         label: t.vollgetankt,
@@ -748,14 +776,6 @@ export class TankungFormular extends LitElement {
         ${listenfeld(t.land, w.land, laenderEintraege(this.sprache), (v) => this._setze("land", v))}
         ${listenfeld(t.waehrung, w.waehrung, waehrungsEintraege(this.sprache), (v) => this._setzeWaehrung(v))}
         ${pflicht.has("tags") ? nothing : tagsFeld()}
-        ${schalterfeld({
-          label: t.angaben_geschaetzt,
-          an: GESCHAETZT.some((m) => w.merker.includes(m)),
-          bei: (an) => {
-            const rest = this._w.merker.filter((m) => !GESCHAETZT.includes(m));
-            this._setze("merker", an ? [...rest, ...GESCHAETZT] : rest);
-          },
-        })}
         ${pflicht.has("kommentar") ? nothing : kommentarFeld()}
       </details>
       ${this._meldung

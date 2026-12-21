@@ -49,7 +49,7 @@ def segmente(tankungen: Sequence[Tankung]) -> tuple[list[Segment], list[Hinweis]
                     betrag_cent=sum(t.betrag_cent for t in offen),
                     l_100km=satz(_l_100km(menge, km)),
                     anzeige=tankung.anzeige_verbrauch,
-                    gemerkt=any(t.merker for t in offen),
+                    gemerkt=any("anzeige_geschaetzt" in t.merker for t in offen),
                 )
             )
         start, offen = tankung, []
@@ -62,7 +62,7 @@ def _tankinhalt(t: Tankung, tankvolumen: int | None) -> tuple[int, bool] | None:
     `None`: die Tankung ist kein Messpunkt. Ohne Tankvolumen zählt nur die
     Volltankung; ihr Inhalt kürzt sich im Zwischenstück heraus.
     """
-    if t.voll and "tankinhalt_geschaetzt" not in t.merker:
+    if t.voll:
         return (tankvolumen or 0), False
     if tankvolumen is None:
         return None
@@ -132,26 +132,23 @@ def _gerundet(wert: Fraction | None) -> Decimal | None:
 
 
 def verbrauchswerte(
-    tankungen: Sequence[Tankung], anzeige_bezug: str, tankvolumen: int | None = None
+    tankungen: Sequence[Tankung], tankvolumen: int | None = None
 ) -> tuple[Verbrauchswerte, list[Hinweis]]:
     """Verbrauch, Anzeige-Vergleich, Extremwerte und Preis je Liter."""
     alle, meldungen = segmente(tankungen)
     stuecke, stueck_meldungen = zwischenstuecke(tankungen, tankvolumen)
     meldungen += stueck_meldungen
-    ohne_merker = [s for s in alle if not s.gemerkt]
 
+    # Abweichung nur über Segmente mit Anzeigewert, nach Kilometern gewichtet
     anzeige = vergleich = abweichung = prozent = None
-    if anzeige_bezug == "reset":
-        meldungen.append(Hinweis("anzeige_bezug_reset"))
-    else:
-        mit_anzeige = [s for s in ohne_merker if s.anzeige is not None]
-        if mit_anzeige:
-            anzeige = sum(Fraction(s.anzeige) * s.km for s in mit_anzeige) / sum(
-                s.km for s in mit_anzeige
-            )
-            vergleich = real(mit_anzeige)
-            abweichung = anzeige - vergleich
-            prozent = abweichung / vergleich * 100
+    mit_anzeige = [s for s in alle if not s.gemerkt and s.anzeige is not None]
+    if mit_anzeige:
+        anzeige = sum(Fraction(s.anzeige) * s.km for s in mit_anzeige) / sum(
+            s.km for s in mit_anzeige
+        )
+        vergleich = real(mit_anzeige)
+        abweichung = anzeige - vergleich
+        prozent = abweichung / vergleich * 100
 
     def je_km(s: Segment) -> Fraction:
         return _l_100km(s.menge_ml, s.km)
@@ -170,8 +167,8 @@ def verbrauchswerte(
             vergleich_real_l_100km=_gerundet(vergleich),
             abweichung_l_100km=_gerundet(abweichung),
             abweichung_prozent=_gerundet(prozent),
-            min_segment=min(ohne_merker, key=je_km, default=None),
-            max_segment=max(ohne_merker, key=je_km, default=None),
+            min_segment=min(alle, key=je_km, default=None),
+            max_segment=max(alle, key=je_km, default=None),
             preis_je_liter_cent=preis,
             zwischenstuecke=stuecke,
         ),

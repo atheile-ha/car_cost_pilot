@@ -298,7 +298,6 @@ HINWEIS_ANFORDERUNGEN: Mapping[str, Anforderung] = MappingProxyType(
                 "km_nicht_monoton",
                 "segment_km_ungueltig",
                 "tankung_vor_referenz",
-                "anzeige_bezug_reset",
                 "stromverbrauch_nicht_berechnet",
                 "tankvolumen_fehlt",
             ),

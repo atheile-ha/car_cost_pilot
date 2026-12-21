@@ -369,16 +369,41 @@ def _antrieb_aendern(
         raise _ungueltig("antrieb")
 
 
+# (Spalte, Wert, dann nötige Spalte, fester Grund)
+_PFLICHT_BESITZ = (
+    ("art", "kauf", "kaufpreis_cent", "kaufpreis_fehlt"),
+    ("art", "leasing_miete", "rate_cent", "rate_fehlt"),
+    ("km_modell", "staffel", "staffel_id", "staffel_fehlt"),
+)
+
+
+def _besitz_vollstaendig(datensatz: Mapping[str, Any]) -> None:
+    for spalte, wert, noetig, grund in _PFLICHT_BESITZ:
+        if datensatz.get(spalte) == wert and datensatz.get(noetig) is None:
+            raise UngueltigeDaten(f"Ungültiger Wert in Spalte {noetig}.", noetig, grund)
+
+
 def _ein_besitz(
     v: sqlite3.Connection, datensatz: Mapping[str, Any], eintrag_id: str
 ) -> None:
     """Höchstens ein Besitz außerhalb des Papierkorbs je Fahrzeug."""
-    if v.execute(
-        "SELECT 1 FROM besitz"
+    ende = datensatz.get("ende")
+    vorhanden = v.execute(
+        "SELECT (ende IS NULL OR ? <= ende) AND (? IS NULL OR beginn <= ?) FROM besitz"
         " WHERE fahrzeug_id = ? AND geloescht_am IS NULL AND id <> ?",
-        (datensatz.get("fahrzeug_id"), eintrag_id),
-    ).fetchone():
-        raise _ungueltig("fahrzeug_id")
+        (
+            datensatz.get("beginn"),
+            ende,
+            ende,
+            datensatz.get("fahrzeug_id"),
+            eintrag_id,
+        ),
+    ).fetchone()
+    if vorhanden:
+        grund = "besitz_ueberlappt" if vorhanden[0] else "besitz_vorhanden"
+        raise UngueltigeDaten(
+            "Ungültiger Wert in Spalte fahrzeug_id.", "fahrzeug_id", grund
+        )
 
 
 def hat_kauf(v: sqlite3.Connection, fahrzeug_id: Any) -> bool:
@@ -470,6 +495,7 @@ def pruefen(
     elif tabelle == "fahrzeug":
         _antrieb_aendern(v, datensatz, werte, eintrag_id)
     elif tabelle == "besitz":
+        _besitz_vollstaendig(datensatz)
         _ein_besitz(v, datensatz, eintrag_id)
         _art_mit_restwerten(v, datensatz, werte)
     elif tabelle == "restwert":

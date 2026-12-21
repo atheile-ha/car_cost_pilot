@@ -61,7 +61,6 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       baujahr: zahl(f?.baujahr),
       kraftstoffsorte_standard: f?.kraftstoffsorte_standard ?? "",
       notiz: f?.notiz ?? "",
-      anzeige_bezug: f?.anzeige_bezug ?? "tankung",
       min_strecke_extremwerte_km: zahl(f?.min_strecke_extremwerte_km),
       mindest_km_verlauf: zahl(f?.mindest_km_verlauf),
       pflichtfelder: { wartung: ["km"], ...f?.pflichtfelder },
@@ -96,7 +95,6 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     if (!elektrisch) werte.akku_netto_wh = null;
     for (const k of ["kennzeichen", "fin", "kraftstoffsorte_standard", "notiz"]) werte[k] = w[k].trim() || null;
     if (art === "strom") werte.kraftstoffsorte_standard = null;
-    werte.anzeige_bezug = w.anzeige_bezug;
     werte.quelle_strom = elektrisch ? { typ: "manuell" } : null;
     if (this._profilGeaendert) werte.pflichtfelder = w.pflichtfelder;
     // Diese Spalten haben eine Vorgabe und dürfen nie leer sein.
@@ -225,15 +223,6 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       <details>
         <summary>${t.vw.auswertung}</summary>
         <div class="formular">
-          ${this.wahlFeld(
-            "anzeige_bezug",
-            t.vw.anzeige_bezug,
-            [
-              ["tankung", t.vw.seit_tankung],
-              ["reset", t.vw.seit_reset],
-            ],
-            { pflicht: true },
-          )}
           ${this.textFeld("min_strecke_extremwerte_km", t.vw.min_strecke, { modus: "numeric", einheit: "km" })}
           ${this.textFeld("mindest_km_verlauf", t.vw.min_verlauf, { modus: "numeric", einheit: "km" })}
           ${elektro

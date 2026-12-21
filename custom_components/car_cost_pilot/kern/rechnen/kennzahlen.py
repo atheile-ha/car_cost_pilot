@@ -108,7 +108,6 @@ class _Auswertung:
     def verbrauch(self, stichtag: date):
         return verbrauch.verbrauchswerte(
             [t for t in self.tankungen if t.datum <= stichtag],
-            self.fahrzeug.anzeige_bezug,
             self.fahrzeug.tankvolumen_ml,
         )
 
@@ -182,7 +181,6 @@ def tankungsliste(daten: Fahrzeugdaten, heute: date) -> list[Tankungszeile]:
     werte, _ = auswertung.verbrauch(stichtag)
     je_ende = {s.ende_id: s for s in werte.segmente}
     stuecke = {z.ende_id: z for z in werte.zwischenstuecke}
-    vergleich = auswertung.fahrzeug.anzeige_bezug == "tankung"
 
     zeilen = []
     vorher = auswertung.besitz.km_beginn
@@ -191,7 +189,7 @@ def tankungsliste(daten: Fahrzeugdaten, heute: date) -> list[Tankungszeile]:
         segment = je_ende.get(t.id)
         stueck = stuecke.get(t.id) if segment is None else None
         abweichung = None
-        if segment is not None and segment.anzeige is not None and vergleich:
+        if segment is not None and segment.anzeige is not None:
             abweichung = satz(
                 Fraction(segment.anzeige) - Fraction(segment.menge_ml, 10 * segment.km)
             )
