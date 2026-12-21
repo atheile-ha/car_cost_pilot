@@ -12,6 +12,7 @@ export const variablen = css`
   --ccp-flaeche: var(--card-background-color, #fff);
   --ccp-grund: var(--primary-background-color, #fafafa);
   --ccp-fehler: var(--error-color, #db4437);
+  --ccp-warnung: var(--warning-color, #f2a600);
   --ccp-ton: color-mix(in srgb, var(--ccp-text) 5%, transparent);
   --ccp-akzent-ton: color-mix(in srgb, var(--ccp-akzent) 14%, transparent);
   --ccp-hoehe: 36px;
@@ -28,6 +29,13 @@ export const variablen = css`
   --ccp-d-behoerde: #d28e05; --ccp-d-wartung: #e24d8b; --ccp-d-pflege: #0aac23; --ccp-d-sonstiges: #8f8f8f;
 }
 :host([schmal]) { --ccp-hoehe: 44px; }
+/* Eigene Farben nur, wenn die Wahl vom Thema abweicht. */
+:host([eigen="hell"]) {
+  --ccp-text: #141414; --ccp-leise: #5e5e5e; --ccp-rand: rgba(0, 0, 0, 0.12); --ccp-flaeche: #fff; --ccp-grund: #fafafa;
+}
+:host([eigen="dunkel"]) {
+  --ccp-text: #e6e6e6; --ccp-leise: #a8a8a8; --ccp-rand: rgba(255, 255, 255, 0.16); --ccp-flaeche: #1e1e1e; --ccp-grund: #121212;
+}
 `;
 
 export const grundstile = css`
@@ -64,6 +72,8 @@ export const knoepfe = css`
   padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ccp-leise); cursor: pointer;
 }
 .symbolknopf:hover { background: var(--ccp-ton); color: var(--ccp-text); }
+.warnpunkt { width: 8px; height: 8px; border-radius: 50%; background: var(--ccp-warnung); flex: none; }
+.nur-leser { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 svg.symbol { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round; flex: none; }
 `;

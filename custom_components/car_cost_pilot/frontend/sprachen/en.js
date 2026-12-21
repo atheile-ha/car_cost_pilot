@@ -9,7 +9,6 @@ export default {
   "kein_zugriff": "No access. An administrator can grant you access.",
   "ansicht_fahrzeuge": "Vehicles",
   "ansicht_verwaltung": "Settings",
-  "ansicht_mehr": "More",
   "beendete_anzeigen": "Show ended",
   "inaktive_anzeigen": "Show inactive vehicles",
   "inaktiv": "(inactive)",

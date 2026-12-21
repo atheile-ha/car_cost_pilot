@@ -11,7 +11,6 @@ import { sprachcode, uebersetzer } from "./texte.js";
 
 const RECHTE = ["verwalten", "erfassen", "finanzdetails", "admin"];
 const SCHMAL_BREITE = 760;
-const MEHR = ["mehr", "offen", "verwaltung"];
 
 class CarCostPilotPanel extends LitElement {
   static properties = {
@@ -20,6 +19,8 @@ class CarCostPilotPanel extends LitElement {
     panel: { attribute: false },
     schmal: { type: Boolean, reflect: true },
     dunkel: { type: Boolean, reflect: true },
+    eigen: { reflect: true },
+    _offen: { state: true },
     _status: { state: true },
     _rechte: { state: true },
     _fehler: { state: true },
@@ -35,6 +36,9 @@ class CarCostPilotPanel extends LitElement {
     this.narrow = false;
     this.schmal = false;
     this.dunkel = false;
+    this.eigen = null;
+    this._offen = 0;
+    this._wahl = "auto";
     this._status = "laedt";
     this._rechte = null;
     this._lauf = 0;
@@ -74,18 +78,57 @@ class CarCostPilotPanel extends LitElement {
     this._hass = hass;
     const sprache = sprachcode(hass.language);
     const versteckt = hass.dockedSidebar === "always_hidden";
-    const dunkel = hass.themes?.darkMode === true;
-    if (sprache !== this._sprache || versteckt !== this._versteckt || dunkel !== this.dunkel) {
+    if (sprache !== this._sprache || versteckt !== this._versteckt) {
       this._sprache = sprache;
       this._versteckt = versteckt;
-      this.dunkel = dunkel;
       this.requestUpdate();
     }
+    this._farbe();
     if (hass.user.id !== this._benutzer) {
       this._benutzer = hass.user.id;
       this._fahrzeug = null;
+      this._wahl = "auto";
+      this._offen = 0;
       this._ladeRechte(false);
     }
+  }
+
+  /** `dunkel` gilt für die Datenfarben; eigene Farben nur, wenn die Wahl vom Thema abweicht. */
+  _farbe() {
+    const thema = this._hass.themes?.darkMode === true;
+    this.dunkel = this._wahl === "auto" ? thema : this._wahl === "dunkel";
+    this.eigen = this.dunkel === thema ? null : this.dunkel ? "dunkel" : "hell";
+  }
+
+  /** Eigene Darstellung laden; ein Fehler gilt als „auto“, bis dahin gilt das Thema. */
+  async _ladeDarstellung() {
+    const benutzer = this._benutzer;
+    let wahl = "auto";
+    try {
+      const antwort = await this._api.eigeneEinstellungen();
+      if (antwort?.darstellung === "hell" || antwort?.darstellung === "dunkel") wahl = antwort.darstellung;
+    } catch {
+      // bleibt „auto“
+    }
+    if (benutzer !== this._benutzer) return;
+    this._wahl = wahl;
+    this._farbe();
+  }
+
+  /** Zählt offene Posten über alle Fahrzeuge; nur mit Erfassen und Finanzdetails, Fehler zeigen keinen Punkt. */
+  async _ladeOffene() {
+    const lauf = this._lauf;
+    let offen = 0;
+    try {
+      if (this._rechte.erfassen && this._rechte.finanzdetails) {
+        for (const f of (await this._api.fahrzeuge(true)).eintraege) {
+          offen += (await this._api.kostenposten(f.id, "offen")).eintraege.length;
+        }
+      }
+    } catch {
+      offen = 0;
+    }
+    if (lauf === this._lauf) this._offen = offen;
   }
 
   /** Lädt die Rechte; `still` lässt die Anzeige stehen, bis sich die Rechte ändern. */
@@ -104,6 +147,8 @@ class CarCostPilotPanel extends LitElement {
       this._el = null;
       this._rechte = rechte;
       this._status = ANSICHTEN.some((a) => a.recht(rechte)) ? "bereit" : "kein_zugriff";
+      this._ladeOffene();
+      if (rechte.erfassen || rechte.finanzdetails) this._ladeDarstellung();
     } catch (fehler) {
       if (lauf !== this._lauf) return;
       this._fehler = fehler;
@@ -169,10 +214,9 @@ class CarCostPilotPanel extends LitElement {
     </nav>`;
   }
 
-  /** Mehr ist auch auf den Ansichten dahinter markiert. */
+  /** „Offene Posten“ gehört zu „Kosten“ und markiert dessen Reiter. */
   _markiert(eintrag, aktiv) {
-    if (eintrag.kennung === "mehr") return MEHR.includes(aktiv.kennung);
-    return eintrag === aktiv;
+    return eintrag === aktiv || (eintrag.kennung === "kosten" && aktiv.kennung === "offen");
   }
 
   _inhalt(t) {
@@ -223,7 +267,6 @@ class CarCostPilotPanel extends LitElement {
       ansicht_tanken: () => t("ansicht_tanken"),
       ansicht_tankungen: () => t("ansicht_tankungen"),
       ansicht_kosten: () => t("ansicht_kosten"),
-      ansicht_mehr: () => t("ansicht_mehr"),
       ansicht_offen: () => t("ansicht_offen"),
       ansicht_verwaltung: () => t("ansicht_verwaltung"),
     };
@@ -237,7 +280,9 @@ class CarCostPilotPanel extends LitElement {
       navigiere(adresse, false);
     };
     return html`<a href=${adresse} aria-current=${aktiv ? "page" : nothing} @click=${klick}
-      >${symbol(ansicht.symbol)}<span>${this._ansichtTitel(ansicht.titel, t)}</span></a
+      >${symbol(ansicht.symbol)}<span>${this._ansichtTitel(ansicht.titel, t)}</span>${ansicht.kennung === "kosten" && this._offen > 0
+        ? html`<i class="warnpunkt" aria-hidden="true"></i><span class="nur-leser">${t("offene_posten_vorhanden")}</span>`
+        : nothing}</a
     >`;
   }
 }

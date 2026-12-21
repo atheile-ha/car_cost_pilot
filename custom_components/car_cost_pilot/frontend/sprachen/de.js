@@ -9,7 +9,6 @@ export default {
   "kein_zugriff": "Kein Zugriff. Ein Administrator kann dich freischalten.",
   "ansicht_fahrzeuge": "Fahrzeuge",
   "ansicht_verwaltung": "Einstellungen",
-  "ansicht_mehr": "Mehr",
   "beendete_anzeigen": "Beendete anzeigen",
   "inaktive_anzeigen": "Inaktive Fahrzeuge anzeigen",
   "inaktiv": "(inaktiv)",

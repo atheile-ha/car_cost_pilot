@@ -21,6 +21,7 @@ export function erzeugeApi(holeHass) {
     rechte: () => befehl("rechte"),
     fahrzeuge: (mitBeendeten) => befehl("fahrzeuge", { mit_beendeten: mitBeendeten }),
     einstellungen: () => befehl("einstellungen"),
+    eigeneEinstellungen: () => befehl("eigene_einstellungen"),
     tankungen: (fahrzeugId) => befehl("tankungen", { fahrzeug_id: fahrzeugId }),
     tankungsliste: (fahrzeugId) => befehl("tankungsliste", { fahrzeug_id: fahrzeugId }),
     tankungSpeichern: (werte, eintragId, adblue) =>
