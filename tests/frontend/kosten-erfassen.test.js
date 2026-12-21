@@ -7,7 +7,6 @@ import {
   benziner,
   fehlertext,
   feld,
-  istAn,
   istGewaehlt,
   istPflicht,
   knopf,
@@ -63,10 +62,10 @@ const SPEICHERN = "kostenposten_speichern";
 const werteVon = (aufrufe) => aufrufeVon(aufrufe, SPEICHERN)[0].werte;
 const profil = (kostenposten, wartung = ["km"]) => ({ pflichtfelder: { tankung: [], kostenposten, wartung } });
 const mit = (pflicht, wartung) => ({ fahrzeuge: [benziner(1, profil(pflicht, wartung))] });
-const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Leistungszeitraum, Werkstatt, Tags, Kommentar"));
+const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Zeitraum, Werkstatt, Kommentar"));
 
 describe("Fahrzeugwahl", () => {
-  it("bietet alle Antriebe und inaktive Fahrzeuge an, ohne Vorauswahl bei mehreren", async () => {
+  it("bietet alle Antriebe und inaktive Fahrzeuge an, ohne andere als die vorgewählte zu markieren", async () => {
     const fahrzeuge = [benziner(1), benziner(2, { kraftstoffart: "strom", antrieb: "elektro" }), benziner(3, {}, { ende: "2025-01-01" })];
     const { el } = await formularOeffnen({ fahrzeuge });
     for (const nr of [1, 2, 3]) {
@@ -76,12 +75,15 @@ describe("Fahrzeugwahl", () => {
     expect(knoepfe.some((b) => istGewaehlt(b))).toBe(false);
   });
 
-  it("bei mehreren Fahrzeugen ist ohne Wahl nichts speicherbar", async () => {
-    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)] });
+  // AP7c C1 (AB-06): das Fahrzeug der Liste ist im Dialog vorgewählt.
+  it.each([
+    ["ohne Fahrzeug in der Adresse das erste", "kosten", "f1"],
+    ["das Fahrzeug aus der Adresse", "kosten/f2", "f2"],
+  ])("vorgewählt ist %s", async (_, route, id) => {
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)], route });
     await kostenFuellen(el);
     await kostenSpeichern(el);
-    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
-    expect(ungueltig(el).length).toBeGreaterThan(0);
+    expect(werteVon(aufrufe).fahrzeug_id).toBe(id);
   });
 
   it.each([
@@ -224,13 +226,16 @@ describe("Immer sichtbare Felder und aufklappbarer Bereich (C5)", () => {
     expect(artWahl(el)).toBe(ART_AUSGABE);
   });
 
-  it("Positionen, Leistungszeitraum, Werkstatt, Material, Tags und Kommentar liegen im aufklappbaren Bereich", async () => {
+  it("Positionen, Zeitraum, Werkstatt, Material und Kommentar liegen im aufklappbaren Bereich", async () => {
     const { el } = await formularOeffnen();
     expect(bereich(el).open).toBe(false);
-    for (const n of ["Leistung von", "Leistung bis", "Durchgeführt von", "Material", "Kommentar"]) {
+    kategorieWaehlen(el, "versicherung");
+    await ruhe(4);
+    for (const n of ["Durchgeführt von", "Material", "Kommentar"]) {
       expect(feld(el, n), n).toBeTruthy();
       expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(false);
     }
+    expect(sichtbarOhneAufklappen(schalter(el, "Betrag gilt für einen Zeitraum"))).toBe(false);
     expect(sichtbarOhneAufklappen(suche(el, "button").find((b) => /Position hinzufügen/.test(b.textContent)))).toBe(false);
   });
 });
@@ -419,7 +424,6 @@ describe("Profil der Pflichtfelder", () => {
     ["durchgefuehrt_von", "Durchgeführt von"],
     ["material", "Material"],
     ["bemerkung", "Kommentar"],
-    ["tags", "Tags"],
     ["km", "Kilometerstand"],
   ])("Pflichtfeld %s steht oberhalb des aufklappbaren Bereichs, ist gekennzeichnet und wird geprüft", async (schluessel, name) => {
     const { el, aufrufe } = await formularOeffnen(mit([schluessel]));
@@ -500,9 +504,13 @@ describe("Leistungszeitraum", () => {
     ["2026-10-31", "2026-10-01", false],
   ])("von %j bis %j: gültig=%s", async (a, b, gueltig) => {
     const { el, aufrufe } = await formularOeffnen();
-    await kostenFuellen(el);
-    setze(el, "Leistung von", a);
-    setze(el, "Leistung bis", b);
+    await kostenFuellen(el, { kategorie: "versicherung" });
+    if (a || b) {
+      umschalten(schalter(el, "Betrag gilt für einen Zeitraum"));
+      await ruhe(3);
+      setze(el, "von", a);
+      setze(el, "bis", b);
+    }
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(gueltig ? 1 : 0);
     if (gueltig && a) expect(werteVon(aufrufe)).toMatchObject({ leistung_von: a, leistung_bis: b });
@@ -517,17 +525,7 @@ describe("Leistungszeitraum", () => {
   });
 });
 
-describe("Freitexte, Tags und weitere Angaben", () => {
-  it("Tags aus der Liste lassen sich mehrfach wählen und werden gesendet", async () => {
-    const { el, aufrufe } = await formularOeffnen();
-    await kostenFuellen(el);
-    for (const name of AUSWAHL_KOSTEN.tags) umschalten(schalter(el, name));
-    await ruhe(3);
-    expect(istAn(schalter(el, AUSWAHL_KOSTEN.tags[0]))).toBe(true);
-    await kostenSpeichern(el);
-    expect([...werteVon(aufrufe).tags].sort()).toEqual([...AUSWAHL_KOSTEN.tags].sort());
-  });
-
+describe("Freitexte und weitere Angaben", () => {
   it("Durchgeführt von, Material und Kommentar werden gesendet", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);

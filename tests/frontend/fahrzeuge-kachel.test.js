@@ -59,11 +59,6 @@ describe("Inhalt der Kachel", () => {
     expect(text(el)).toMatch(/43,3\s*Cent je Kilometer/);
   });
 
-  it("zeigt das Band der Anteile mit der Beschriftung", async () => {
-    const { el } = await kachel();
-    expect(suche(el, '[aria-label="Zusammensetzung der Kosten"]')).toHaveLength(1);
-  });
-
   it("holt die Kennzahlen mit genau einem Aufruf vergleich ohne fahrzeug_ids", async () => {
     const { aufrufe } = await kachel({ fahrzeuge: [benziner(1), benziner(2)] });
     expect(aufrufeVon(aufrufe, "vergleich")).toHaveLength(1);

@@ -3,7 +3,7 @@
 // (Teil Ändern) und den Teil "Ändern eines Postens" von luecken-kosten-formular.test.js.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
-import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
+import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, waehle } from "./hilfen-erfassung.js";
 import { AUSWAHL_KOSTEN, kostenAntwort, posten, tagN } from "./hilfen-kosten.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -145,7 +145,7 @@ describe("Liste", () => {
     const { el, aufrufe } = await kosten({
       zeilen: [posten(1, { kategorie: "pflege", bezeichnung: "Wäsche X" }), posten(2, { kategorie: "wartung", bezeichnung: "Reifen Y" })],
     });
-    setze(el, "Kategorie", "wartung");
+    await waehle(el, "Kategorie", "Wartung/Reparatur");
     await ruhe(8);
     expect(text(el)).toContain("Reifen Y");
     expect(text(el)).not.toContain("Wäsche X");
@@ -376,22 +376,19 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     expect(text(r.el)).toContain("Erstattung/Einnahme");
   });
 
-  it("Altwerte, Tags und Positionen füllen das Formular", async () => {
+  it("Altwerte und Positionen füllen das Formular", async () => {
     const r = await bearbeiten(
       posten(1, {
         kategorie: "pflege",
         unterart: "Altart",
-        tags: ["Altlast"],
         betrag_cent: 3000,
         positionen: [
           { bezeichnung: "A", betrag_cent: 1000 },
           { bezeichnung: "B", betrag_cent: 2000 },
         ],
       }),
-      { antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Altlast", "Neu"] } } },
     );
     expect(text(r.el)).toContain("Altart");
-    expect(text(r.el)).toContain("Altlast");
     expect(suche(r.el, "input").filter((i) => i.value === "A" || i.value === "B")).toHaveLength(2);
   });
 
@@ -438,26 +435,16 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte).toEqual({ km: 52000 });
   });
 
-  it("geänderte Tags werden gesendet, ein Tag außerhalb der Liste bleibt gewählt sichtbar", async () => {
+  // AP7c C5 (AB-17): kein Feld für Tags; vorhandene Tags bleiben beim Bearbeiten unberührt.
+  it("vorhandene Tags stehen nicht im Formular und werden nicht gesendet", async () => {
     const r = await bearbeiten(posten(1, { tags: ["Altlast"] }), {
       antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
     });
-    expect(text(r.el)).toContain("Altlast");
-    umschalten(schalter(r.el, "Neu"));
-    await ruhe(4);
+    expect(feld(r.el, "Tags")).toBeUndefined();
+    expect(schalter(r.el, "Neu")).toBeUndefined();
+    setze(r.el, "Bezeichnung", "Geändert");
     await sichern(r);
-    const w = aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte;
-    expect([...w.tags].sort()).toEqual(["Altlast", "Neu"]);
-  });
-
-  it("ein Eintrag ohne Tags lässt sich bearbeiten, ein neu gewählter Tag wird gesendet", async () => {
-    const r = await bearbeiten(posten(1, { tags: undefined }), {
-      antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
-    });
-    umschalten(schalter(r.el, "Neu"));
-    await ruhe(4);
-    await sichern(r);
-    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte.tags).toEqual(["Neu"]);
+    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte).toEqual({ bezeichnung: "Geändert" });
   });
 
   it("gesendet werden nie status, regel_id oder regel_faellig_am", async () => {

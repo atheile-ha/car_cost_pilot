@@ -12,7 +12,7 @@ import {
   uhrZurueck,
   umschalten,
 } from "./hilfen-erfassung.js";
-import { kostenAntwort, offen, posten } from "./hilfen-kosten.js";
+import { kategorieWaehlen, kostenAntwort, offen, posten } from "./hilfen-kosten.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
 beforeEach(() => {
@@ -61,7 +61,7 @@ describe("Kostenposten: Dialoge (C3, C5)", () => {
     for (const n of ["Datum", "Kilometerstand", "Kategorie", "Bezeichnung", "Betrag"]) {
       expect(feld(el, n), n).toBeTruthy();
     }
-    const d = suche(el, "details").find((x) => x.textContent.includes("Positionen, Leistungszeitraum, Werkstatt, Tags, Kommentar"));
+    const d = suche(el, "details").find((x) => x.textContent.includes("Positionen, Zeitraum, Werkstatt, Kommentar"));
     expect(d).toBeTruthy();
     expect(d.open).toBe(false);
   });
@@ -69,7 +69,8 @@ describe("Kostenposten: Dialoge (C3, C5)", () => {
   it("nach dem Speichern schließt der Dialog, die Liste wird neu geladen und Gespeichert erscheint", async () => {
     const { el, aufrufe } = await kosten();
     await klick(el, "Neuer Kostenposten");
-    setze(el, "Kategorie", "pflege");
+    kategorieWaehlen(el, "pflege");
+    await ruhe(3);
     setze(el, "Bezeichnung", "Wäsche");
     setze(el, "Betrag", "12,50");
     await ruhe(3);
@@ -84,7 +85,8 @@ describe("Kostenposten: Dialoge (C3, C5)", () => {
   it("nach einem Fehler bleibt der Dialog offen und behält die Eingaben", async () => {
     const { el } = await kosten({ antworten: { kostenposten_speichern: wirfFehler("ungueltige_daten") } });
     await klick(el, "Neuer Kostenposten");
-    setze(el, "Kategorie", "pflege");
+    kategorieWaehlen(el, "pflege");
+    await ruhe(3);
     setze(el, "Bezeichnung", "Wäsche");
     setze(el, "Betrag", "12,50");
     await ruhe(3);

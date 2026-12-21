@@ -47,6 +47,13 @@ function zeile(el, name) {
 }
 const inZeile = (z, name) => [...z.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim().startsWith(name));
 const sendungen = (aufrufe, name) => aufrufeVon(aufrufe, name);
+/** Jeder Bereich hat sein eigenes „Speichern“; gemeint ist das auf die Aufbewahrungsfelder folgende. */
+function speichernAufbewahrung(el) {
+  const alle = alleElemente(el);
+  return alle
+    .slice(alle.indexOf(feld(el, "Protokoll")))
+    .find((e) => e.localName === "button" && e.textContent.trim() === "Speichern");
+}
 
 describe("Zugang", () => {
   it("zeigt Titel Einstellungen, Version, und die Bereiche", async () => {
@@ -379,7 +386,7 @@ describe("Aufbewahrung", () => {
     setze(el, "Papierkorb", "60");
     setze(el, "Protokoll", "36");
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(8);
     const s = sendungen(aufrufe, "einstellungen_speichern");
     expect(s).toHaveLength(1);
@@ -401,7 +408,7 @@ describe("Aufbewahrung", () => {
     const { el, aufrufe } = await oeffnen();
     setze(el, name, wert);
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(6);
     expect(sendungen(aufrufe, "einstellungen_speichern")).toHaveLength(erlaubt ? 1 : 0);
     if (!erlaubt) expect(suche(el, '[aria-invalid="true"]').length).toBeGreaterThan(0);
@@ -426,7 +433,7 @@ describe("Aufbewahrung", () => {
     const { el } = await oeffnen({ antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
     setze(el, "Papierkorb", "60");
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(8);
     expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
     expect(feld(el, "Papierkorb").value).toBe("60");

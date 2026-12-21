@@ -49,7 +49,7 @@ export function ruecklauf(zeile) {
 }
 
 export function schreibt(aufrufe) {
-  return aufrufe.filter((a) => /\/(tankung_speichern|tankung_loeschen|kostenposten_|posten_)/.test(a.type));
+  return aufrufe.filter((a) => /\/(tankung_speichern|tankung_loeschen|kostenposten_(?!vorschlaege)|posten_)/.test(a.type));
 }
 
 export const AUSWAHL = {

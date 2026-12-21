@@ -37,10 +37,11 @@ describe("Fahrzeuge für die Auswahl", () => {
   it.each([
     ["ohne Optionen blendet Inaktive aus", undefined, ["a", "b", "d"]],
     ["mit Tank schließt Elektrofahrzeuge aus", { tank: true }, ["a", "d"]],
-    ["inaktive anzeigen", { inaktivAnzeigen: true }, ["a", "b", "c", "d"]],
-    ["ein gewähltes inaktives bleibt", { gewaehlt: "c" }, ["a", "b", "c", "d"]],
+    // AP7c AB-30: inaktive Fahrzeuge stehen am Ende.
+    ["inaktive anzeigen", { inaktivAnzeigen: true }, ["a", "b", "d", "c"]],
+    ["ein gewähltes inaktives bleibt", { gewaehlt: "c" }, ["a", "b", "d", "c"]],
     ["ein gewähltes aktives ändert nichts", { gewaehlt: "a" }, ["a", "b", "d"]],
-    ["Tank und inaktive anzeigen", { tank: true, inaktivAnzeigen: true }, ["a", "c", "d"]],
+    ["Tank und inaktive anzeigen", { tank: true, inaktivAnzeigen: true }, ["a", "d", "c"]],
   ])("%s", (_name, optionen, erwartet) => {
     expect(ids(waehlbareFahrzeuge(FAHRZEUGE, optionen))).toEqual(erwartet);
   });
