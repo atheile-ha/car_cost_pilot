@@ -1,3 +1,4 @@
+/** @vitest-environment node */
 // AP7c Teil B7, Pflichtprüfung 25: Sprachdateien, Sprachwahl, Mehrzahl, Formate. Schnittstelle siehe hilfen-ap7c-b.js.
 import fs from "node:fs";
 import path from "node:path";

@@ -195,17 +195,29 @@ describe("P8 art frei", () => {
 describe("P8 art mehrfach", () => {
   const chip = (el, name) => finde(el, `[aria-label="Tag ${name} entfernen"]`);
 
-  it("P8 Enter fügt einen Chip mit „Tag … entfernen“ hinzu, Doppelte werden verworfen", async () => {
-    const el = await feld({ art: "mehrfach", beschriftung: "Tags", eintraege: [], wert: [] });
+  const TAGS = [{ schluessel: "Urlaub", text: "Urlaub" }, { schluessel: "Arbeit", text: "Arbeit" }];
+
+  it("P8 die Wahl eines vorhandenen Tags fügt einen Chip mit „Tag … entfernen“ hinzu, Doppelte werden verworfen", async () => {
+    const el = await feld({ art: "mehrfach", beschriftung: "Tags", eintraege: TAGS, wert: [] });
     const werte = lauscher(el);
     await tippe(el, "Urlaub");
+    await taste(el, "ArrowDown");
     await taste(el, "Enter");
     expect(chip(el, "Urlaub")).toHaveLength(1);
     expect(werte.at(-1)).toEqual(["Urlaub"]);
     await tippe(el, "Urlaub");
+    await taste(el, "ArrowDown");
     await taste(el, "Enter");
     expect(chip(el, "Urlaub")).toHaveLength(1);
     expect(el.wert).toEqual(["Urlaub"]);
+  });
+
+  it("P8 freier Text ergibt keinen neuen Tag, neue Tags entstehen nur in den Einstellungen", async () => {
+    const el = await feld({ art: "mehrfach", beschriftung: "Tags", eintraege: TAGS, wert: [] });
+    await tippe(el, "Neuer Tag");
+    await taste(el, "Enter");
+    expect(chip(el, "Neuer Tag")).toHaveLength(0);
+    expect(el.wert).toEqual([]);
   });
 
   it("P8 Rücktaste im leeren Feld entfernt den letzten Chip", async () => {

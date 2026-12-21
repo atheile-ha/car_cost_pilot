@@ -1,3 +1,4 @@
+/** @vitest-environment node */
 // AP7c Teil B7, Pflichtprüfung 25: eine neue Sprache braucht nur `sprachen/<code>.js` (und `translations/<code>.json`).
 // Das Frontend wird in ein temporäres Verzeichnis kopiert; im Projekt wird nichts geschrieben.
 import fs from "node:fs";

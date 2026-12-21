@@ -108,7 +108,9 @@ describe("P11 Eigenschaften bei zufälligen Fällen", () => {
         expect(tagNr(d[k]), fall).toBeGreaterThanOrEqual(vonNr - rand);
         expect(tagNr(d[k]), fall).toBeLessThanOrEqual(vonNr + tage + rand);
         const t = teile(d[k]);
-        const kalender = t.tag === 1 || wochentag(d[k]) === 1 || (t.tag - 1) % 5 === 0 || (t.tag - 1) % 2 === 0;
+        // Tagesraster (jeder Tag) ist der kleinste Kandidat und gilt, wenn alle Marken aufeinanderfolgen.
+        const taeglich = d.length > 1 && d.every((x, j) => j === 0 || tagNr(x) - tagNr(d[j - 1]) === 1);
+        const kalender = taeglich || t.tag === 1 || wochentag(d[k]) === 1 || (t.tag - 1) % 5 === 0 || (t.tag - 1) % 2 === 0;
         expect(kalender, `${fall}: ${d[k]}`).toBe(true);
       }
       // Gleiche Abstände auf der Monatsebene und höher: alle Marken am Monatsersten.
