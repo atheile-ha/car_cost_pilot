@@ -115,28 +115,6 @@ export function auswahlfeld(f) {
   );
 }
 
-/** Mehrfachauswahl; jede Option trägt ihren Namen als aria-label. */
-export function mehrfachfeld(f) {
-  const a = attribute(f);
-  return rahmen(
-    f,
-    html`<select
-      id=${f.id}
-      multiple
-      ?required=${f.pflicht}
-      aria-required=${a.pflicht}
-      aria-invalid=${a.ungueltig}
-      aria-describedby=${a.beschrieben}
-      @change=${(e) => f.bei([...e.target.selectedOptions].map((o) => o.value))}
-    >
-      ${f.optionen.map(
-        (o) => html`<option value=${o} aria-label=${o} .selected=${f.gewaehlt.includes(o)}>${o}</option>`,
-      )}
-    </select>`,
-    true,
-  );
-}
-
 /** Schalter mit Beschriftung. */
 export function schalterfeld({ label, an, bei }) {
   return html`<label class="schalter">

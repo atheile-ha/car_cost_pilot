@@ -238,6 +238,7 @@ export class Kosten extends DialogeBasis {
       .api=${this.api}
       .sprache=${this.sprache}
       .fahrzeuge=${this._daten.fahrzeuge}
+      .fahrzeugId=${this._wahl}
       .auswahl=${this._daten.auswahl}
       .eintrag=${art === "aendern" ? e : null}
       .zeitzone=${this.zeitzone}

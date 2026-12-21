@@ -189,9 +189,6 @@ export const formular = css`
   border: 1px solid color-mix(in srgb, var(--ccp-text) 30%, transparent); background: var(--ccp-flaeche); resize: vertical; }
 .feld.falsch .eingabe { border-color: var(--ccp-fehler); }
 .formular[hidden] { display: none; }
-.positionen { display: grid; gap: 8px; }
-.positionen:empty { display: none; }
-.position { display: grid; grid-template-columns: minmax(0, 1fr) 132px auto; gap: 8px; align-items: center; }
 .abschnitt { margin: 20px 0 4px; font-size: 14px; }
 .formular > .abschnitt { margin: 8px 0 0; }
 .hinweis { font-size: 12px; color: var(--ccp-leise); }
