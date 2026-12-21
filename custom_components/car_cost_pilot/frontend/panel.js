@@ -234,6 +234,9 @@ class CarCostPilotPanel extends LitElement {
     if (this._el === null || this._elKennung !== aktiv.kennung) {
       this._el = document.createElement(aktiv.element);
       this._elKennung = aktiv.kennung;
+      // Hinweis aus der Navigation, einmal an die neue Ansicht.
+      this._el.gespeichert = this._gespeichert === true;
+      this._gespeichert = false;
     }
     this._el.api = this._api;
     this._el.sprache = this._sprache;
@@ -250,7 +253,10 @@ class CarCostPilotPanel extends LitElement {
     this._el.fahrzeugwahl = aktiv.kennung === "tanken" ? null : this._fahrzeug;
     return html`<div
       @ccp-unauthorized=${() => this._unberechtigt()}
-      @ccp-navigieren=${(e) => navigiere(e.detail.adresse, false)}
+      @ccp-navigieren=${(e) => {
+        this._gespeichert = e.detail.gespeichert === true;
+        navigiere(e.detail.adresse, false);
+      }}
       @ccp-darstellung=${(e) => {
         this._wahl = e.detail.wert;
         this._farbe();

@@ -62,6 +62,8 @@ export class Tankungen extends DialogeBasis {
       const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }
+    if (this.gespeichert) this._meldung = { text: this.t.gespeichert, fehler: false };
+    this.gespeichert = false;
     return { fahrzeuge: eintraege, alle: fahrzeuge.eintraege.length, auswahl };
   }
 

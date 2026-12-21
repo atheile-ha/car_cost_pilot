@@ -73,8 +73,12 @@ export class Tanken extends AnsichtBasis {
     }
   }
 
-  _gespeichert(e) {
-    this._liste = [...this._liste, e.detail.eintrag];
+  /** Nach dem Speichern folgt „Energie“ mit diesem Fahrzeug. */
+  _gespeichert() {
+    const id = this._wahl;
+    const melde = (name, detail) => this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
+    melde("ccp-fahrzeug-gewaehlt", { id });
+    melde("ccp-navigieren", { adresse: `/car_cost_pilot/tankungen/${id}`, gespeichert: true });
   }
 
   inhalt() {
@@ -105,7 +109,7 @@ export class Tanken extends AnsichtBasis {
         .rechte=${this.rechte}
         .benutzer=${this.benutzer}
         ?schmal=${this.schmal}
-        @ccp-gespeichert=${(e) => this._gespeichert(e)}
+        @ccp-gespeichert=${() => this._gespeichert()}
       ></ccp-tankung-formular>`}
     </div>`;
   }
