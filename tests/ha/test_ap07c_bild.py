@@ -67,9 +67,7 @@ async def _grund(umgebung, **teile) -> str:
 @pytest.mark.parametrize("progressiv", [False, True])
 async def test_p26_gueltig_speichern_und_lesen(umgebung, progressiv):
     paar = _paar(progressiv=progressiv)
-    await umgebung.ok(
-        "fahrzeugbild_speichern", fahrzeug_id=umgebung.ids["a"], **paar
-    )
+    await umgebung.ok("fahrzeugbild_speichern", fahrzeug_id=umgebung.ids["a"], **paar)
     klein = await umgebung.ok("fahrzeugbilder_klein", "erfassen")
     assert klein["bilder"][umgebung.ids["a"]] == PRAEFIX + paar["klein"]
     assert umgebung.ids["b"] not in klein["bilder"]
@@ -150,9 +148,17 @@ def _faelle() -> dict:
     klein = jpeg(160, 120)
     abgeschnitten = gut[: len(gut) // 2]
     return {
-        "exif": ("gross", b64(mit_segment(gut, 0xE1, b"Exif\x00\x00" + b"x" * 20)), "metadaten"),
+        "exif": (
+            "gross",
+            b64(mit_segment(gut, 0xE1, b"Exif\x00\x00" + b"x" * 20)),
+            "metadaten",
+        ),
         "kommentar": ("gross", b64(mit_segment(gut, 0xFE, b"Notiz")), "metadaten"),
-        "klein_exif": ("klein", b64(mit_segment(klein, 0xE1, b"Exif\x00\x00")), "metadaten"),
+        "klein_exif": (
+            "klein",
+            b64(mit_segment(klein, 0xE1, b"Exif\x00\x00")),
+            "metadaten",
+        ),
         "abgeschnitten": ("gross", b64(abgeschnitten), "kein_jpeg"),
         "ohne_ende": ("gross", b64(gut[:-2]), "kein_jpeg"),
         "falsche_signatur": ("gross", b64(b"\x00\x01" + gut[2:]), "kein_jpeg"),
@@ -171,7 +177,9 @@ async def test_p26_beschaedigte_datei_wird_abgelehnt(umgebung, fall):
     assert not wert or wert[:20] not in nachricht
 
 
-@pytest.mark.parametrize("wert", ["%%%", "abc", "AAAA====", " " + b64(jpeg(160, 120)), PRAEFIX + "AAAA"])
+@pytest.mark.parametrize(
+    "wert", ["%%%", "abc", "AAAA====", " " + b64(jpeg(160, 120)), PRAEFIX + "AAAA"]
+)
 @pytest.mark.parametrize("teil", ["klein", "gross"])
 async def test_p26_ungueltiges_base64(umgebung, teil, wert):
     await _grund(umgebung, **{teil: wert})
@@ -199,7 +207,13 @@ async def test_p26_zu_viele_bytes(umgebung):
 
 @pytest.mark.parametrize(
     ("teil", "breite", "hoehe"),
-    [("gross", 961, 480), ("gross", 640, 15), ("gross", 15, 15), ("klein", 321, 241), ("klein", 15, 15)],
+    [
+        ("gross", 961, 480),
+        ("gross", 640, 15),
+        ("gross", 15, 15),
+        ("klein", 321, 241),
+        ("klein", 15, 15),
+    ],
 )
 async def test_p26_masse_ausserhalb_des_bereichs(umgebung, teil, breite, hoehe):
     nachricht = await _grund(umgebung, **{teil: jpeg_base64(breite, hoehe)})
@@ -237,7 +251,11 @@ async def test_p26_rechtematrix(umgebung, befehl, profil):
 
 async def test_p26_unberechtigt_vor_pruefung_der_eingabe(umgebung):
     await umgebung.erwarte(
-        "unauthorized", "fahrzeugbild_speichern", "erfassen", fahrzeug_id="kaputt", klein=1
+        "unauthorized",
+        "fahrzeugbild_speichern",
+        "erfassen",
+        fahrzeug_id="kaputt",
+        klein=1,
     )
 
 
@@ -245,7 +263,9 @@ async def test_p26_loeschen(umgebung):
     await _speichern(umgebung)
     await umgebung.ok("fahrzeugbild_loeschen", fahrzeug_id=umgebung.ids["a"])
     await umgebung.erwarte("not_found", "fahrzeugbild", fahrzeug_id=umgebung.ids["a"])
-    await umgebung.erwarte("not_found", "fahrzeugbild_loeschen", fahrzeug_id=umgebung.ids["a"])
+    await umgebung.erwarte(
+        "not_found", "fahrzeugbild_loeschen", fahrzeug_id=umgebung.ids["a"]
+    )
 
 
 async def test_p26_fahrzeug_im_papierkorb_not_found_und_endgueltig_loeschen(umgebung):
@@ -254,9 +274,14 @@ async def test_p26_fahrzeug_im_papierkorb_not_found_und_endgueltig_loeschen(umge
     await umgebung.db(lambda v: papierkorb.loeschen(v, "fahrzeug", leer, kontext()))
     await umgebung.erwarte("not_found", "fahrzeugbild", fahrzeug_id=leer)
     assert leer not in (await umgebung.ok("fahrzeugbilder_klein"))["bilder"]
-    await umgebung.erwarte("not_found", "fahrzeugbild_speichern", fahrzeug_id=leer, **_paar())
+    await umgebung.erwarte(
+        "not_found", "fahrzeugbild_speichern", fahrzeug_id=leer, **_paar()
+    )
     await umgebung.ok(
-        "papierkorb_endgueltig_loeschen", tabelle="fahrzeug", eintrag_id=leer, bestaetigt=True
+        "papierkorb_endgueltig_loeschen",
+        tabelle="fahrzeug",
+        eintrag_id=leer,
+        bestaetigt=True,
     )
     zeilen = await umgebung.db(
         lambda v: v.execute(
@@ -289,7 +314,9 @@ async def test_p26_export_enthaelt_bild_nur_wo_vorhanden(umgebung, hass_client):
     client = await hass_client(umgebung.token["admin"])
     paar = _paar()
     await umgebung.ok("fahrzeugbild_speichern", fahrzeug_id=umgebung.ids["a"], **paar)
-    zeilen = {z["id"]: z for z in (await _export(umgebung, client))["tabellen"]["fahrzeug"]}
+    zeilen = {
+        z["id"]: z for z in (await _export(umgebung, client))["tabellen"]["fahrzeug"]
+    }
     assert zeilen[umgebung.ids["a"]]["fahrzeugbild"] == paar
     assert not zeilen[umgebung.ids["b"]].get("fahrzeugbild")
 
@@ -350,7 +377,10 @@ async def test_p26_import_gleiches_und_anderes_bild(leer):
         {"klein": b64(png(80, 60)), "gross": jpeg_base64(320, 240)},
         {"klein": 12345, "gross": jpeg_base64(320, 240)},
         {"klein": jpeg_base64(80, 60)},
-        {"klein": b64(mit_segment(jpeg(80, 60), 0xE1, b"Exif\x00\x00")), "gross": jpeg_base64(320, 240)},
+        {
+            "klein": b64(mit_segment(jpeg(80, 60), 0xE1, b"Exif\x00\x00")),
+            "gross": jpeg_base64(320, 240),
+        },
     ],
     ids=["png", "kein_text", "teil_fehlt", "exif"],
 )
@@ -391,7 +421,9 @@ async def test_p27_nur_admin_und_vor_der_eingabepruefung(umgebung, befehl, profi
 
 async def test_p27_regel_erzeugt_bis_nur_null_oder_server(umgebung):
     regel_id = umgebung.ids["regel_a"]
-    await umgebung.ok("regel_speichern", eintrag_id=regel_id, werte={"erzeugt_bis": None})
+    await umgebung.ok(
+        "regel_speichern", eintrag_id=regel_id, werte={"erzeugt_bis": None}
+    )
     assert (await umgebung.lesen("regel", regel_id))["erzeugt_bis"] is None
     fehler = await umgebung.fehler(
         "regel_speichern", eintrag_id=regel_id, werte={"erzeugt_bis": "2025-03-31"}

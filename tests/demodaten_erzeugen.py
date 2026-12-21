@@ -181,7 +181,10 @@ def _jpeg(breite: int, hoehe: int, grau: int) -> bytes:
     bits = ""
     bloecke = (breite // 8) * (hoehe // 8)
     zusatz = (
-        format(dc_wert if dc_wert >= 0 else (1 << kategorie) - 1 + dc_wert, f"0{kategorie}b")
+        format(
+            dc_wert if dc_wert >= 0 else (1 << kategorie) - 1 + dc_wert,
+            f"0{kategorie}b",
+        )
         if kategorie
         else ""
     )
@@ -197,7 +200,13 @@ def _jpeg(breite: int, hoehe: int, grau: int) -> bytes:
         b"\xff\xd8"
         + _segment(0xE0, jfif)
         + _segment(0xDB, b"\x00" + bytes([16]) * 64)
-        + _segment(0xC0, b"\x08" + hoehe.to_bytes(2, "big") + breite.to_bytes(2, "big") + b"\x01\x01\x11\x00")
+        + _segment(
+            0xC0,
+            b"\x08"
+            + hoehe.to_bytes(2, "big")
+            + breite.to_bytes(2, "big")
+            + b"\x01\x01\x11\x00",
+        )
         + _segment(0xC4, dc_tabelle)
         + _segment(0xC4, ac_tabelle)
         + _segment(0xDA, b"\x01\x01\x00\x00\x3f\x00")

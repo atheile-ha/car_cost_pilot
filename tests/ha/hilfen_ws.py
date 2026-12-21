@@ -424,7 +424,11 @@ class Umgebung:
             )
             return {"fahrzeug_id": a}
         if befehl == "fahrzeugbild_speichern":
-            return {"fahrzeug_id": a, "klein": jpeg_base64(64, 48), "gross": jpeg_base64(640, 480)}
+            return {
+                "fahrzeug_id": a,
+                "klein": jpeg_base64(64, 48),
+                "gross": jpeg_base64(640, 480),
+            }
         if befehl == "tankung_speichern":
             werte = tankung(a, "2025-07-01", 12500)
             return {"werte": werte}

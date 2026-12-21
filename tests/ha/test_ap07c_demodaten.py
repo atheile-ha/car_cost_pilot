@@ -37,7 +37,11 @@ async def test_p7_vier_aktive_mit_beendeten_fuenf_fahrzeuge(eingespielt):
 async def test_p7_inhalt_des_demodatensatzes(eingespielt):
     umgebung, tabellen = eingespielt
     fahrzeuge = tabellen["fahrzeug"]
-    beendet = {b["fahrzeug_id"] for b in tabellen["besitz"] if b.get("ende") and not b.get("ende_geplant")}
+    beendet = {
+        b["fahrzeug_id"]
+        for b in tabellen["besitz"]
+        if b.get("ende") and not b.get("ende_geplant")
+    }
     antriebe_aktiv = {f["antrieb"] for f in fahrzeuge if f["id"] not in beendet}
     assert {"verbrenner", "phev", "elektro"} <= antriebe_aktiv
     assert beendet

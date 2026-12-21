@@ -251,7 +251,9 @@ async def test_p3_im_protokoll_und_im_export(umgebung, hass_client):
 
 async def test_p3_import_uebernimmt_standardwerte(leer):
     umgebung, client = leer
-    inhalt = datei({"einstellung": [{"schluessel": "standard_waehrung", "wert": "CHF"}]})
+    inhalt = datei(
+        {"einstellung": [{"schluessel": "standard_waehrung", "wert": "CHF"}]}
+    )
     status, koerper = await hochladen(client, inhalt)
     assert status == 200, (status, koerper)
     assert koerper["pruefbericht"]["gueltig"] is True, koerper["pruefbericht"]
@@ -284,8 +286,12 @@ async def test_p4_speichern_und_lesen_je_benutzer(umgebung, wert):
     await umgebung.ok(
         "eigene_einstellung_speichern", "erfassen", schluessel="darstellung", wert=wert
     )
-    assert await umgebung.ok("eigene_einstellungen", "erfassen") == {"darstellung": wert}
-    assert await umgebung.ok("eigene_einstellungen", "finanz") == {"darstellung": "auto"}
+    assert await umgebung.ok("eigene_einstellungen", "erfassen") == {
+        "darstellung": wert
+    }
+    assert await umgebung.ok("eigene_einstellungen", "finanz") == {
+        "darstellung": "auto"
+    }
     assert await umgebung.ok("eigene_einstellungen", "admin") == {"darstellung": "auto"}
 
 
@@ -301,7 +307,9 @@ async def test_p4_speichern_und_lesen_je_benutzer(umgebung, wert):
 )
 async def test_p4_ungueltig_aendert_nichts(umgebung, eingabe):
     vorher = await umgebung.dump()
-    fehler = await umgebung.fehler("eigene_einstellung_speichern", "erfassen", **eingabe)
+    fehler = await umgebung.fehler(
+        "eigene_einstellung_speichern", "erfassen", **eingabe
+    )
     assert fehler["code"] in UNGUELTIG, fehler
     assert "bunt" not in fehler["message"]
     assert await umgebung.dump() == vorher
@@ -336,7 +344,9 @@ async def test_p4_benutzer_id_in_der_eingabe_ist_invalid_format(umgebung):
     assert await umgebung.dump() == vorher
 
 
-@pytest.mark.parametrize("befehl", ["eigene_einstellungen", "eigene_einstellung_speichern"])
+@pytest.mark.parametrize(
+    "befehl", ["eigene_einstellungen", "eigene_einstellung_speichern"]
+)
 @pytest.mark.parametrize("profil", list(PROFILE))
 async def test_p4_rechte(umgebung, befehl, profil):
     eingabe = await umgebung.eingabe(befehl, profil)
@@ -351,7 +361,10 @@ async def test_p4_rechte(umgebung, befehl, profil):
 async def test_p4_aenderung_im_protokoll_und_nicht_im_export(umgebung, hass_client):
     client = await hass_client(umgebung.token["admin"])
     await umgebung.ok(
-        "eigene_einstellung_speichern", "erfassen", schluessel="darstellung", wert="hell"
+        "eigene_einstellung_speichern",
+        "erfassen",
+        schluessel="darstellung",
+        wert="hell",
     )
     assert "benutzer_einstellung" in json.dumps(await umgebung.ok("protokoll"))
     inhalt = await _export(umgebung, client)
@@ -398,9 +411,9 @@ async def test_p5_durchgefuehrt_von_zusammenfuehren_sortieren_filtern(umgebung):
         ("2025-06-03", a, "x" * 121),
     ]:
         await _posten(umgebung, fz, datum, durchgefuehrt_von=name)
-    werte = (await umgebung.ok("kostenposten_vorschlaege", "admin", feld="durchgefuehrt_von"))[
-        "werte"
-    ]
+    werte = (
+        await umgebung.ok("kostenposten_vorschlaege", "admin", feld="durchgefuehrt_von")
+    )["werte"]
     assert werte[:3] == ["Werkstatt Müller", "Autohaus Beta", "Zeitnah Garage"]
     assert "" not in werte
     assert "x" * 121 not in werte
@@ -449,7 +462,10 @@ async def test_p5_papierkorb_wird_ausgeschlossen(umgebung):
         lambda v: papierkorb.loeschen(v, "kostenposten", kennung_, kontext())
     )
     antwort = await umgebung.ok(
-        "kostenposten_vorschlaege", "admin", feld="material", fahrzeug_id=umgebung.ids["a"]
+        "kostenposten_vorschlaege",
+        "admin",
+        feld="material",
+        fahrzeug_id=umgebung.ids["a"],
     )
     assert "Weg" not in antwort["werte"]
 
@@ -457,11 +473,15 @@ async def test_p5_papierkorb_wird_ausgeschlossen(umgebung):
 async def test_p5_nur_eigene_eintraege_bei_nur_erfassen(umgebung):
     a = umgebung.ids["a"]
     eigener = umgebung.benutzer["erfassen"].id
-    await _posten(umgebung, a, "2025-01-01", eigener, durchgefuehrt_von="Eigene Werkstatt")
+    await _posten(
+        umgebung, a, "2025-01-01", eigener, durchgefuehrt_von="Eigene Werkstatt"
+    )
     await _posten(umgebung, a, "2025-01-02", None, durchgefuehrt_von="Fremde Werkstatt")
     for profil, erwartet in (("erfassen", {"Eigene Werkstatt"}), ("finanz", None)):
         werte = (
-            await umgebung.ok("kostenposten_vorschlaege", profil, feld="durchgefuehrt_von")
+            await umgebung.ok(
+                "kostenposten_vorschlaege", profil, feld="durchgefuehrt_von"
+            )
         )["werte"]
         if erwartet:
             assert set(werte) == erwartet
@@ -471,8 +491,15 @@ async def test_p5_nur_eigene_eintraege_bei_nur_erfassen(umgebung):
 
 async def test_p5_hoechstens_200_werte(umgebung):
     for nummer in range(205):
-        await _posten(umgebung, umgebung.ids["a"], "2025-01-01", durchgefuehrt_von=f"Firma {nummer:03d}")
-    werte = (await umgebung.ok("kostenposten_vorschlaege", feld="durchgefuehrt_von"))["werte"]
+        await _posten(
+            umgebung,
+            umgebung.ids["a"],
+            "2025-01-01",
+            durchgefuehrt_von=f"Firma {nummer:03d}",
+        )
+    werte = (await umgebung.ok("kostenposten_vorschlaege", feld="durchgefuehrt_von"))[
+        "werte"
+    ]
     assert len(werte) == 200
 
 
@@ -482,7 +509,9 @@ async def test_p5_rechte(umgebung, profil):
     if darf(profil, "kostenposten_vorschlaege"):
         await umgebung.ok("kostenposten_vorschlaege", profil, **eingabe)
     else:
-        await umgebung.erwarte("unauthorized", "kostenposten_vorschlaege", profil, **eingabe)
+        await umgebung.erwarte(
+            "unauthorized", "kostenposten_vorschlaege", profil, **eingabe
+        )
 
 
 # ------------------------------------------------------ P6: Schreibweise (A5)
@@ -498,8 +527,12 @@ async def test_p6_auswahlwerte_behalten_die_schreibweise(umgebung):
 
 async def test_p6_umbenennen_behaelt_die_schreibweise(umgebung):
     await umgebung.ok("auswahlliste_speichern", liste="tags", werte=["Urlaub"])
-    await umgebung.ok("auswahlwert_umbenennen", liste="tags", alt="Urlaub", neu="Reisen Und Mehr")
-    assert (await umgebung.ok("auswahllisten", "erfassen"))["tags"] == ["Reisen Und Mehr"]
+    await umgebung.ok(
+        "auswahlwert_umbenennen", liste="tags", alt="Urlaub", neu="Reisen Und Mehr"
+    )
+    assert (await umgebung.ok("auswahllisten", "erfassen"))["tags"] == [
+        "Reisen Und Mehr"
+    ]
 
 
 def test_p6_frontend_ohne_kleinschreibung_erzwingen():
