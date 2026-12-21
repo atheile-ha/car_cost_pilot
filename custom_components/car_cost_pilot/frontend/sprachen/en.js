@@ -294,4 +294,12 @@ export default {
   "standard_land": "Default country",
   "standard_waehrung": "Default currency",
   "fuellstand_vorher": "Level before",
+  "fuellstand_nachher": "Level after",
+  "fuellstand_hinweis": "With the level after, consumption since the last fill-up is calculated",
+  "fuellstand_ohne_volumen": "The vehicle has no tank volume, the level is not evaluated",
+  "fehler_fuellstand_vorher": "Please enter a whole number from 0 to 99.",
+  "fehler_vorher_nachher": "The level before must be lower than the level after.",
+  "hinweis_fuellstand_menge": "The quantity does not match the level: the fuel gauge suggests about {liter} L.",
+  "angaben_geschaetzt": "Values estimated",
+  "zuletzt_verwendet": "Last used on {datum}",
 };

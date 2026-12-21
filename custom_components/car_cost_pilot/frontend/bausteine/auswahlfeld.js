@@ -32,6 +32,7 @@ class CcpAuswahlfeld extends LitElement {
     eintraege: { attribute: false },
     wert: { attribute: false },
     sprache: { type: String },
+    fehlertext: { attribute: false },
     _text: { state: true },
     _offen: { state: true },
     _aktiv: { state: true },
@@ -236,7 +237,8 @@ class CcpAuswahlfeld extends LitElement {
           aria-expanded=${hatListe ? "true" : "false"}
           aria-controls="${this._kennung}-liste"
           aria-activedescendant=${hatListe && this._aktiv >= 0 ? `${this._kennung}-o${this._aktiv}` : nothing}
-          aria-invalid=${this._fehler ? "true" : "false"}
+          aria-invalid=${this._fehler || this.fehlertext ? "true" : "false"}
+          aria-describedby=${this.fehlertext ? `${this._kennung}-fehler` : nothing}
           .value=${live(this._anzeige())}
           @input=${(e) => this._eingabe(e)}
           @keydown=${(e) => this._taste(e)}
@@ -249,6 +251,7 @@ class CcpAuswahlfeld extends LitElement {
           </div>`
         : nothing}
       ${this._fehler ? html`<div class="fehler" role="alert">${t("bitte_aus_liste")}</div>` : nothing}
+      ${this.fehlertext ? html`<div class="fehler" id="${this._kennung}-fehler">${this.fehlertext}</div>` : nothing}
     `;
   }
 }

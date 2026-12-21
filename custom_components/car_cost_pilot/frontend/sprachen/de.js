@@ -294,4 +294,12 @@ export default {
   "standard_land": "Standardland",
   "standard_waehrung": "Standardwährung",
   "fuellstand_vorher": "Füllstand vorher",
+  "fuellstand_nachher": "Füllstand nachher",
+  "fuellstand_hinweis": "Mit Füllstand nachher wird der Verbrauch seit der letzten Tankung berechnet",
+  "fuellstand_ohne_volumen": "Tankvolumen am Fahrzeug fehlt, der Füllstand wird nicht ausgewertet",
+  "fehler_fuellstand_vorher": "Bitte eine ganze Zahl von 0 bis 99 eingeben.",
+  "fehler_vorher_nachher": "Der Füllstand vorher muss kleiner als der Füllstand nachher sein.",
+  "hinweis_fuellstand_menge": "Die Menge passt nicht zum Füllstand: Nach der Tankanzeige wären etwa {liter} L zu erwarten.",
+  "angaben_geschaetzt": "Angaben geschätzt",
+  "zuletzt_verwendet": "Zuletzt verwendet am {datum}",
 };
