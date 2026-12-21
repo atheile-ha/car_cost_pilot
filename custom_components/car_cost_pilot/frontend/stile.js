@@ -191,10 +191,12 @@ export const formular = css`
 .schalter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
 .schalter input:checked { background: var(--ccp-akzent); }
 .schalter input:checked::after { left: 19px; }
-details.mehr > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font-weight: 500; list-style: none; }
-details.mehr > summary::-webkit-details-marker { display: none; }
-details.mehr > summary svg { transition: transform 0.15s; }
-details.mehr[open] > summary svg { transform: rotate(90deg); }
+/* Alle Aufklappbereiche: Dreieck vorangestellt (display:flex entfernt das Standardzeichen), dreht sich beim Öffnen. */
+details > summary { display: flex; align-items: center; gap: 6px; min-height: var(--ccp-hoehe); cursor: pointer; font-weight: 500; list-style: none; border-radius: 8px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:focus-visible { outline: 2px solid var(--ccp-akzent); outline-offset: 2px; }
+details > summary svg { transition: transform 0.15s; }
+details[open] > summary svg { transform: rotate(90deg); }
 `;
 
 export const dialog = css`

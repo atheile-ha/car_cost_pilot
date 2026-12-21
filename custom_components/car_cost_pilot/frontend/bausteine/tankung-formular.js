@@ -2,6 +2,7 @@
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
 import { LitElement, css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { formularstile, grundstile, knoepfe } from "../stile.js";
+import { symbol } from "../symbole.js";
 import { texte } from "../texte.js";
 import { betrag, dezimal, zahl } from "../format.js";
 import {
@@ -655,7 +656,7 @@ export class TankungFormular extends LitElement {
       })}
       ${pflicht.has("tags") ? tagsFeld() : nothing} ${pflicht.has("kommentar") ? kommentarFeld() : nothing}
       <details class="mehr" ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
-        <summary>${t.details_tank}</summary>
+        <summary>${symbol("winkel")}${t.details_tank}</summary>
         ${eingabefeld({
           id: "land",
           label: t.land,

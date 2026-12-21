@@ -197,12 +197,14 @@ export class FahrzeugDetail extends DialogeBasis {
   _bereich(titel, schluessel, inhalt) {
     const t = this.t;
     const e = this._b[schluessel];
-    return html`<h2 class="abschnitt">${titel}</h2>
-      ${e === undefined
-        ? html`<p class="leise">${t.laedt}</p>`
-        : e.fehler
-          ? html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`
-          : inhalt(e.w)}`;
+    if (e?.fehler) return html`<h2 class="abschnitt">${titel}</h2><p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`;
+    if (e === undefined) return html`<h2 class="abschnitt">${titel}</h2><p class="leise">${t.laedt}</p>`;
+    return inhalt(e.w);
+  }
+
+  /** Bereich ohne Diagramm: eigene Überschrift mit Hinweis. */
+  _leer(titel, text) {
+    return html`<h2 class="abschnitt">${titel}</h2><p class="leer">${text}</p>`;
   }
 
   _kmVerlauf(f) {
@@ -211,8 +213,8 @@ export class FahrzeugDetail extends DialogeBasis {
     return this._bereich(t.kosten_je_km, "verlauf", (w) => {
       const pk = w.eintraege
         .filter((p) => p.je_km != null && (!kauf || p.je_km_ohne_wertverlust != null))
-        .map((p) => ({ text: datum(p.datum, this.sprache), werte: kauf ? [p.je_km, p.je_km_ohne_wertverlust] : [p.je_km] }));
-      if (pk.length < 2) return html`<p class="leer">${t.ab_km.replace("{km}", zahl(f.mindest_km_verlauf ?? 2000, this.sprache))}</p>`;
+        .map((p) => ({ datum: p.datum, text: datum(p.datum, this.sprache), werte: kauf ? [p.je_km, p.je_km_ohne_wertverlust] : [p.je_km] }));
+      if (pk.length < 2) return this._leer(t.kosten_je_km, t.ab_km.replace("{km}", zahl(f.mindest_km_verlauf ?? 2000, this.sprache)));
       const reihen = kauf
         ? [{ name: t.mit_wertverlust, farbe: "--ccp-akzent" }, { name: t.ohne_wertverlust, farbe: "--ccp-leise" }]
         : [{ name: t.kosten_je_km, farbe: "--ccp-akzent" }];
@@ -231,7 +233,7 @@ export class FahrzeugDetail extends DialogeBasis {
       const namen = [...new Set(jahre.flatMap((j) => Object.keys(j.kategorien)))].filter((n) => n !== "einnahme");
       const wert = (j, n) => n === "wertverlust" ? j.wertverlust_cent : (j.kategorien[n]?.angerechnet_cent ?? 0);
       const alle = [...namen, "wertverlust"].filter((n) => jahre.some((j) => wert(j, n) > 0));
-      if (!alle.length) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+      if (!alle.length) return this._leer(t.kosten_je_jahr, t.keine_daten_bereich);
       return html`<ccp-diagramm
         .sprache=${this.sprache}
         ?schmal=${this.schmal}
@@ -254,7 +256,7 @@ export class FahrzeugDetail extends DialogeBasis {
 
   _linie(titel, punkte, einheit, stellen) {
     const t = this.t;
-    if (punkte.length < 2) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+    if (punkte.length < 1) return this._leer(titel, t.keine_daten_bereich);
     return html`<ccp-diagramm
       .sprache=${this.sprache}
       ?schmal=${this.schmal}
@@ -264,7 +266,7 @@ export class FahrzeugDetail extends DialogeBasis {
         kopf: t.daten_x_achse,
         einheit,
         stellen,
-        punkte: punkte.map((p) => ({ text: datum(p.tag, this.sprache), werte: [p.wert] })),
+        punkte: punkte.map((p) => ({ datum: p.tag, text: datum(p.tag, this.sprache), werte: [p.wert] })),
         reihen: [{ name: titel, farbe: "--ccp-akzent" }],
       }}
     ></ccp-diagramm>`;
@@ -287,7 +289,7 @@ export class FahrzeugDetail extends DialogeBasis {
     return this._bereich(titel, "tankungen", (w) => {
       const tage = new Map(w.eintraege.map((x) => [x.id, String(x.zeitpunkt).slice(0, 10)]));
       const segmente = (k?.verbrauch.segmente ?? []).filter((s) => s.l_100km !== null && tage.has(s.ende_id));
-      if (segmente.length < 2) return html`<p class="leer">${t.keine_daten_bereich}</p>`;
+      if (segmente.length < 1) return this._leer(titel, t.keine_daten_bereich);
       const mitAnzeige = segmente.every((s) => s.anzeige !== null);
       const reihen = [{ name: t.berechnet, farbe: "--ccp-akzent" }, { name: t.anzeigeverbrauch, farbe: "--ccp-leise" }].slice(0, mitAnzeige ? 2 : 1);
       return html`<ccp-diagramm
@@ -302,7 +304,7 @@ export class FahrzeugDetail extends DialogeBasis {
           punkte: segmente
             .map((s) => ({ ende: tage.get(s.ende_id), s }))
             .sort((a, b) => a.ende.localeCompare(b.ende))
-            .map(({ ende, s }) => ({ text: datum(ende, this.sprache), werte: [s.l_100km, s.anzeige].slice(0, reihen.length) })),
+            .map(({ ende, s }) => ({ datum: ende, text: datum(ende, this.sprache), werte: [s.l_100km, s.anzeige].slice(0, reihen.length) })),
           reihen,
         }}
       ></ccp-diagramm>`;

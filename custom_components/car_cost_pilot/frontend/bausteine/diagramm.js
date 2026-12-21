@@ -1,14 +1,15 @@
 // Eigene SVG-Diagramme: Linien und gestapelte Säulen mit Kästchen, Tastatur und Tabelle; dazu das Band der Kostenanteile.
 import { LitElement, css, html, svg } from "../vendor/lit/lit-all.min.js";
 import { achsentext, dezimal } from "../format.js";
-import { detail, grundstile, tabellen } from "../stile.js";
+import { detail, grundstile, knoepfe, tabellen } from "../stile.js";
 import { aktiveSprache, uebersetzer } from "../texte.js";
+import "./dialog.js";
 
 const HOEHE = 200;
 const LINKS = 52;
 const RECHTS = 12;
 const OBEN = 10;
-const UNTEN = 26;
+const UNTEN = 38;
 const SCHRITTE = [1, 2, 2.5, 5, 10];
 
 /** Aufsteigende Marken der Achse in schönen Schritten; gleiche Grenzen werden geweitet. */
@@ -131,27 +132,49 @@ function gemeinsam(k, breite, lo, hi, sprache, art) {
 
 const alleWerte = (k) => k.punkte.flatMap((p) => p.werte);
 
+const tagNr = (datum) => Date.parse(datum) / TAG_MS;
+
+/** Lage eines Tages in Pixeln: linear in der Zeit, Daten plus 2 % Rand; ein einzelner Punkt steht in der Mitte. */
+function tagX(k, nr, breite) {
+  const innen = breite - LINKS - RECHTS;
+  const n = k.punkte.length;
+  const von = tagNr(k.punkte[0].datum);
+  const spanne = tagNr(k.punkte[n - 1].datum) - von;
+  if (spanne === 0) return LINKS + innen / 2;
+  return LINKS + (innen * (0.02 + (nr - von) / spanne)) / 1.04;
+}
+
+const linienX = (k, i, breite) => tagX(k, tagNr(k.punkte[i].datum), breite);
+
 const ARTEN = {
   linien: {
-    x: (i, n, breite) => LINKS + ((breite - LINKS - RECHTS) * i) / (n - 1),
+    x: linienX,
     zeichne(k, breite, cursor, sprache) {
       const n = k.punkte.length;
       const { y, gitter } = gemeinsam(k, breite, Math.min(...alleWerte(k)), Math.max(...alleWerte(k)), sprache, "linien");
-      const x = (i) => this.x(i, n, breite);
+      const x = (i) => linienX(k, i, breite);
+      const modus = punktmodus(n);
       const reihen = k.reihen.map((r, j) => {
         const pfad = k.punkte.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(p.werte[j])}`).join(" ");
+        const punkte =
+          modus === "punkte"
+            ? k.punkte.map((p, i) => svg`<circle class="punkt-marke" cx=${x(i)} cy=${y(p.werte[j])} r="2.5" style="fill:var(${r.farbe})"></circle>`)
+            : "";
         const ende = k.punkte.at(-1);
-        return svg`<path class="linie" d=${pfad} style="stroke:var(${r.farbe})"></path>
+        return svg`<path class="linie" d=${pfad} style="stroke:var(${r.farbe})"></path>${punkte}
           <circle class="ende" cx=${x(n - 1)} cy=${y(ende.werte[j])} r="4" style="fill:var(${r.farbe})"></circle>`;
       });
-      return svg`${gitter}${reihen}
-        <text x=${LINKS} y=${HOEHE - 6} text-anchor="start">${k.punkte[0].text}</text>
-        <text x=${breite - RECHTS} y=${HOEHE - 6} text-anchor="end">${k.punkte[n - 1].text}</text>
+      const marken = zeitachse(k.punkte[0].datum, k.punkte[n - 1].datum, breite, sprache).map((m) => {
+        const mx = tagX(k, tagNr(m.datum), breite);
+        return svg`<text x=${mx} y=${HOEHE - 20} text-anchor="middle">${m.oben}</text>
+          ${m.unten ? svg`<text class="achse-unten" x=${mx} y=${HOEHE - 6} text-anchor="middle">${m.unten}</text>` : ""}`;
+      });
+      return svg`${gitter}${reihen}${marken}
         ${cursor >= 0 ? svg`<line class="zeiger" x1=${x(cursor)} x2=${x(cursor)} y1=${OBEN} y2=${HOEHE - UNTEN}></line>` : ""}`;
     },
   },
   saeulen: {
-    x: (i, n, breite) => LINKS + ((breite - LINKS - RECHTS) * (i + 0.5)) / n,
+    x: (k, i, breite) => LINKS + ((breite - LINKS - RECHTS) * (i + 0.5)) / k.punkte.length,
     zeichne(k, breite, cursor, sprache) {
       const n = k.punkte.length;
       const summen = k.punkte.map((p) => p.werte.reduce((s, w) => s + Math.max(0, w), 0));
@@ -162,13 +185,13 @@ const ARTEN = {
         const teile = p.werte.map((w, j) => {
           const von = unten;
           unten += Math.max(0, w);
-          return svg`<rect x=${this.x(i, n, breite) - dicke / 2} y=${y(unten)} width=${dicke} height=${y(von) - y(unten)}
+          return svg`<rect x=${this.x(k, i, breite) - dicke / 2} y=${y(unten)} width=${dicke} height=${y(von) - y(unten)}
             style="fill:var(${k.reihen[j].farbe})"></rect>`;
         });
-        return svg`${teile}<text x=${this.x(i, n, breite)} y=${HOEHE - 6} text-anchor="middle">${p.text}</text>`;
+        return svg`${teile}<text x=${this.x(k, i, breite)} y=${HOEHE - 6} text-anchor="middle">${p.text}</text>`;
       });
       return svg`${gitter}${saeulen}
-        ${cursor >= 0 ? svg`<line class="zeiger" x1=${this.x(cursor, n, breite)} x2=${this.x(cursor, n, breite)} y1=${OBEN} y2=${HOEHE - UNTEN}></line>` : ""}`;
+        ${cursor >= 0 ? svg`<line class="zeiger" x1=${this.x(k, cursor, breite)} x2=${this.x(k, cursor, breite)} y1=${OBEN} y2=${HOEHE - UNTEN}></line>` : ""}`;
     },
   },
 };
@@ -202,35 +225,46 @@ export class Diagramm extends LitElement {
     sprache: {},
     schmal: { type: Boolean, reflect: true },
     _cursor: { state: true },
+    _tabelle: { state: true },
   };
 
   static styles = [
     grundstile,
+    knoepfe,
     detail,
     tabellen,
     css`
       :host {
         display: block;
       }
+      .kopf {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        margin: 20px 0 4px;
+      }
+      .kopf h2 {
+        margin: 0;
+        font-size: 14px;
+      }
+      .steuerung {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      :host([schmal]) .kopf {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      :host([schmal]) .steuerung {
+        justify-content: flex-end;
+        flex-wrap: wrap;
+      }
       .diagramm svg:focus-visible {
         outline: 2px solid var(--ccp-akzent);
         outline-offset: 2px;
-      }
-      details {
-        margin-top: 8px;
-      }
-      summary {
-        cursor: pointer;
-        min-height: 36px;
-        display: flex;
-        align-items: center;
-        font-weight: 500;
-      }
-      :host([schmal]) summary {
-        min-height: 44px;
-      }
-      .tabelle {
-        overflow-x: auto;
       }
       .legende {
         margin-top: 8px;
@@ -242,6 +276,7 @@ export class Diagramm extends LitElement {
   constructor() {
     super();
     this._cursor = -1;
+    this._tabelle = false;
   }
 
   willUpdate(geaendert) {
@@ -256,7 +291,7 @@ export class Diagramm extends LitElement {
     const k = this.konfig;
     const r = ev.currentTarget.getBoundingClientRect();
     const px = ((ev.clientX - r.left) / r.width) * this._breite;
-    const abstand = k.punkte.map((_, i) => Math.abs(ARTEN[k.art].x(i, k.punkte.length, this._breite) - px));
+    const abstand = k.punkte.map((_, i) => Math.abs(ARTEN[k.art].x(k, i, this._breite) - px));
     this._cursor = Math.max(0, abstand.indexOf(Math.min(...abstand)));
   }
 
@@ -288,17 +323,52 @@ export class Diagramm extends LitElement {
   _kaestchen() {
     const k = this.konfig;
     const p = k.punkte[this._cursor];
-    const prozent = (ARTEN[k.art].x(this._cursor, k.punkte.length, this._breite) / this._breite) * 100;
+    const prozent = (ARTEN[k.art].x(k, this._cursor, this._breite) / this._breite) * 100;
     return html`<div class="tipp" role="tooltip" style="left:clamp(0px, calc(${prozent}% - 70px), calc(100% - 160px)); top:0">
       <b>${p.text}</b>
       ${k.reihen.map((r, j) => html`<div>${r.name}: ${this._wert(p.werte[j])}</div>`)}
     </div>`;
   }
 
+  _tabellenDialog() {
+    const k = this.konfig;
+    const t = uebersetzer(this.sprache);
+    return html`<ccp-dialog
+      .titel=${t("tabelle_titel").replace("{name}", k.titel)}
+      .sprache=${this.sprache}
+      ?schmal=${this.schmal}
+      @ccp-schliessen=${() => (this._tabelle = false)}
+    >
+      <table>
+        <thead>
+          <tr>
+            <th>${k.kopf}</th>
+            ${k.reihen.map((r) => html`<th class="r">${r.name} (${k.einheit})</th>`)}
+          </tr>
+        </thead>
+        <tbody>
+          ${k.punkte.map(
+            (p) => html`<tr>
+              <td>${p.text}</td>
+              ${p.werte.map((w) => html`<td class="r">${dezimal(w, k.stellen, k.stellen, this.sprache)}</td>`)}
+            </tr>`,
+          )}
+        </tbody>
+      </table>
+    </ccp-dialog>`;
+  }
+
   render() {
     const k = this.konfig;
     const b = this._breite;
-    return html`<div class="diagramm">
+    return html`<div class="kopf">
+        <h2>${k.titel}</h2>
+        <div class="steuerung">
+          <slot name="bedienung"></slot>
+          <button type="button" @click=${() => (this._tabelle = true)}>${uebersetzer(this.sprache)("als_tabelle")}</button>
+        </div>
+      </div>
+      <div class="diagramm">
         <svg
           role="img"
           tabindex="0"
@@ -313,32 +383,13 @@ export class Diagramm extends LitElement {
         </svg>
         ${this._cursor >= 0 ? this._kaestchen() : ""}
       </div>
+      ${k.punkte.length === 1 ? html`<p class="leise">${uebersetzer(this.sprache)("ein_messpunkt")}</p>` : ""}
       ${k.reihen.length > 1
         ? html`<div class="legende">
             ${k.reihen.map((r) => html`<span><i class="punkt" style="background:var(${r.farbe})"></i>${r.name}</span>`)}
           </div>`
         : ""}
-      <details>
-        <summary>${uebersetzer(this.sprache)("als_tabelle")}</summary>
-        <div class="tabelle">
-          <table>
-            <thead>
-              <tr>
-                <th>${k.kopf}</th>
-                ${k.reihen.map((r) => html`<th class="r">${r.name} (${k.einheit})</th>`)}
-              </tr>
-            </thead>
-            <tbody>
-              ${k.punkte.map(
-                (p) => html`<tr>
-                  <td>${p.text}</td>
-                  ${p.werte.map((w) => html`<td class="r">${dezimal(w, k.stellen, k.stellen, this.sprache)}</td>`)}
-                </tr>`,
-              )}
-            </tbody>
-          </table>
-        </div>
-      </details>`;
+      ${this._tabelle ? this._tabellenDialog() : ""}`;
   }
 }
 

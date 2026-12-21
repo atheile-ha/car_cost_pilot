@@ -2,6 +2,7 @@
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
 import { LitElement, css, html, keyed, nothing } from "../vendor/lit/lit-all.min.js";
 import { formularstile, grundstile, knoepfe } from "../stile.js";
+import { symbol } from "../symbole.js";
 import { texte } from "../texte.js";
 import { betrag, heute } from "../format.js";
 import { betragZuCent, kilometer } from "../eingabe.js";
@@ -585,7 +586,7 @@ export class KostenFormular extends LitElement {
       ${TEXTFELDER.filter((k) => k !== "durchgefuehrt_von").filter(draussen).map(textFeld)}
       ${draussen("tags") ? tagsFeld() : nothing}
       <details ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
-        <summary>${t.bereich_kosten}</summary>
+        <summary>${symbol("winkel")}${t.bereich_kosten}</summary>
         <div class="positionen-titel">${t.positionen}</div>
         ${w.pos.map(
           (p, i) => html`<div class="position">
