@@ -72,6 +72,29 @@ async def test_lesender_befehl_auf_migriertem_bestand(altbestand, befehl):
     await altbestand.ok(befehl, **eingabe)
 
 
+@pytest.mark.parametrize(
+    "befehl",
+    [
+        "eigene_einstellung_speichern",
+        "fahrzeugbild_speichern",
+        "fahrzeugbild_loeschen",
+    ],
+)
+async def test_schreibbefehl_ap07c_auf_migriertem_bestand(altbestand, befehl):
+    eingabe = await altbestand.eingabe(befehl, "admin")
+    await altbestand.ok(befehl, **eingabe)
+
+    # Die Wirkung ist über den zugehörigen lesenden Befehl sichtbar.
+    a = altbestand.ids["a"]
+    if befehl == "eigene_einstellung_speichern":
+        assert await altbestand.ok("eigene_einstellungen") == {"darstellung": "dunkel"}
+    elif befehl == "fahrzeugbild_speichern":
+        bild = await altbestand.ok("fahrzeugbild", fahrzeug_id=a)
+        assert bild["gross"].endswith(eingabe["gross"])
+    else:
+        await altbestand.erwarte("not_found", "fahrzeugbild", fahrzeug_id=a)
+
+
 # ------------------------------------------------------------ Fehlerprotokoll
 def _werfen(ausnahme: Exception):
     def funktion(*args, **kwargs):
