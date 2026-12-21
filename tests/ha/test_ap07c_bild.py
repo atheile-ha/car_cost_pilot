@@ -24,6 +24,7 @@ from .hilfen_ws import (
     FEHLENDE_ID,
     PROFILE,
     Umgebung,
+    benutzer_anlegen,
     darf,
     umgebung_fixture,  # noqa: F401  (Fixture `umgebung`)
 )
@@ -123,8 +124,9 @@ _KAPUTT = {
 
 @pytest.mark.parametrize("fall", list(_KAPUTT))
 def test_p26_parser_lehnt_kaputte_struktur_ab(fall):
-    with pytest.raises(UngueltigeDaten, match="kein_jpeg"):
+    with pytest.raises(UngueltigeDaten, match="kein_jpeg") as fehler:
         bildparser.pruefen(b64(_KAPUTT[fall]), "gross")
+    assert fehler.value.grund == "kein_jpeg"
 
 
 def test_p26_parser_lehnt_text_ohne_zeichenkette_ab():
@@ -173,7 +175,7 @@ def _faelle() -> dict:
 async def test_p26_beschaedigte_datei_wird_abgelehnt(umgebung, fall):
     teil, wert, grund = _faelle()[fall]
     nachricht = await _grund(umgebung, **{teil: wert})
-    assert grund in nachricht, (grund, nachricht)
+    assert nachricht == f"Ungültige Angabe: {grund}."
     assert not wert or wert[:20] not in nachricht
 
 
@@ -199,10 +201,11 @@ async def test_p26_zu_viele_bytes(umgebung):
     zu_gross = bytearray(jpeg(640, 480))
     zu_gross[-2:-2] = b"\x00" * 410_000
     nachricht = await _grund(umgebung, gross=b64(bytes(zu_gross)))
-    assert "zu_gross" in nachricht
+    assert nachricht == "Ungültige Angabe: zu_gross."
     zu_gross_klein = bytearray(jpeg(160, 120))
     zu_gross_klein[-2:-2] = b"\x00" * 62_000
-    assert "zu_gross" in await _grund(umgebung, klein=b64(bytes(zu_gross_klein)))
+    nachricht = await _grund(umgebung, klein=b64(bytes(zu_gross_klein)))
+    assert nachricht == "Ungültige Angabe: zu_gross."
 
 
 @pytest.mark.parametrize(
@@ -217,12 +220,12 @@ async def test_p26_zu_viele_bytes(umgebung):
 )
 async def test_p26_masse_ausserhalb_des_bereichs(umgebung, teil, breite, hoehe):
     nachricht = await _grund(umgebung, **{teil: jpeg_base64(breite, hoehe)})
-    assert "masse" in nachricht
+    assert nachricht == "Ungültige Angabe: masse."
 
 
 async def test_p26_unterschiedliches_seitenverhaeltnis(umgebung):
     nachricht = await _grund(umgebung, klein=jpeg_base64(100, 100))
-    assert "masse" in nachricht
+    assert nachricht == "Ungültige Angabe: masse."
 
 
 async def test_p26_seitenverhaeltnis_innerhalb_der_toleranz(umgebung):
@@ -440,6 +443,23 @@ async def test_p27_admin_sperrt_sich_nicht_aus(umgebung):
     ):
         fehler = await umgebung.fehler(befehl, benutzer_id=admin, **daten)
         assert fehler["code"] in ("ungueltige_daten", "invalid_format"), fehler
+    assert await umgebung.dump() == vorher
+
+
+@pytest.mark.parametrize(
+    ("befehl", "daten"),
+    [
+        ("berechtigung_speichern", {"erfassen": True, "finanzdetails": True}),
+        ("berechtigung_speichern", {"erfassen": False, "finanzdetails": False}),
+        ("berechtigung_entfernen", {}),
+    ],
+)
+async def test_p27_eintraege_fuer_andere_admins_abgelehnt(umgebung, befehl, daten):
+    zweiter = await benutzer_anlegen(umgebung.hass, "Test zweiter Admin", admin=True)
+    vorher = await umgebung.dump()
+    fehler = await umgebung.fehler(befehl, benutzer_id=zweiter.id, **daten)
+    assert fehler["code"] == "ungueltige_daten", fehler
+    assert fehler["message"]
     assert await umgebung.dump() == vorher
 
 

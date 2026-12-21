@@ -259,3 +259,12 @@ describe("Maskierung in der Kachel", () => {
     }
   });
 });
+
+describe("Fehler beim Laden der Fotos", () => {
+  it("test_p07_kacheln_erscheinen_auch_ohne_fotos", async () => {
+    const { el } = await kachel({ antworten: { fahrzeugbilder_klein: () => wirfFehler("unknown_error", "x") } });
+    await ruhe(8);
+    expect(text(el)).toContain("Testwagen 1");
+    expect(suche(el, "img")).toHaveLength(0);
+  });
+});

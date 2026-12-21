@@ -133,3 +133,70 @@ describe("Diagramme der Detailansicht", () => {
     }
   });
 });
+
+describe("Näherungen aus dem Füllstand im Diagramm", () => {
+  const punkt = (datum, wert, marke = false) => ({
+    datum,
+    text: datum,
+    werte: [wert],
+    marke,
+    quelle: marke ? "aus Füllstand berechnet" : "Volltankung",
+  });
+  async function diagramm(punkte) {
+    const d = document.createElement("ccp-diagramm");
+    d.sprache = "de";
+    d.konfig = {
+      art: "linien",
+      titel: "Verbrauch",
+      kopf: "Datum",
+      einheit: "L/100 km",
+      stellen: 2,
+      punkte,
+      reihen: [{ name: "Berechnet", farbe: "--ccp-akzent" }, { name: "Anzeige", farbe: "--ccp-leise" }].slice(0, punkte[0].werte.length),
+      quelle: "Quelle",
+    };
+    document.body.appendChild(d);
+    await ruhe(3);
+    return d;
+  }
+  const grafik = (d) => suche(d, "svg")[0];
+
+  it("test_p04_naeherung_traegt_zeichen_legende_und_quelle", async () => {
+    const d = await diagramm([punkt("2026-01-10", 6.5), punkt("2026-03-10", 7.25, true)]);
+    expect(suche(d, "path.punkt-naeherung").length).toBeGreaterThan(0);
+    expect(text(d)).toContain("◇ ≈ aus Füllstand");
+    expect(grafik(d).getAttribute("aria-label")).toContain("≈ 7,25 L/100 km");
+    expect(grafik(d).getAttribute("aria-label")).toContain("aus Füllstand berechnet");
+    grafik(d).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    grafik(d).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await ruhe(3);
+    const tipp = suche(d, "[role=tooltip]")[0];
+    expect(tipp.textContent).toContain("≈ 7,25");
+    expect(tipp.textContent).toContain("aus Füllstand berechnet");
+    suche(d, "button").find((b) => b.textContent.trim() === "Als Tabelle").click();
+    await ruhe(3);
+    const zellen = suche(d, "td").map((z) => z.textContent.trim());
+    expect(zellen).toContain("≈ 7,25");
+    expect(zellen).toContain("6,50");
+  });
+
+  it("test_p04_ohne_naeherung_keine_kennzeichnung_und_fehlende_werte_als_strich", async () => {
+    const d = await diagramm([
+      { ...punkt("2026-01-10", 6.5), werte: [6.5, null] },
+      { ...punkt("2026-03-10", 7), werte: [7, 7.5] },
+    ]);
+    expect(suche(d, "path.punkt-naeherung")).toHaveLength(0);
+    expect(text(d)).not.toContain("≈");
+    suche(d, "button").find((b) => b.textContent.trim() === "Als Tabelle").click();
+    await ruhe(3);
+    expect(suche(d, "td").map((z) => z.textContent.trim())).toContain("–");
+  });
+
+  it("test_p04_einzelner_messpunkt_steht_mittig", async () => {
+    const d = await diagramm([punkt("2026-01-10", 6.5, true)]);
+    const marke = suche(d, "path.punkt-naeherung")[0];
+    const x = Number(marke.getAttribute("d").match(/-?[\d.]+/)[0]);
+    const breite = Number(grafik(d).getAttribute("viewBox").split(" ")[2]);
+    expect(Math.abs(x - breite / 2)).toBeLessThan(40);
+  });
+});

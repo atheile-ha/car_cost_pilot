@@ -632,3 +632,33 @@ describe("Positionen mit Vorzeichen beim Bearbeiten (D2)", () => {
     expect(dialoge(r.el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(false);
   });
 });
+
+describe("Bearbeiten: weitere Angaben, gespeicherter Zeitraum und Vorschläge", () => {
+  const felder = (el) => suche(el, "ccp-auswahlfeld");
+  const bereiche = (el) => suche(el, "details").filter((d) => d.textContent.includes("Kommentar"));
+
+  it("test_p09_beim_bearbeiten_mit_weiteren_angaben_ist_der_bereich_offen", async () => {
+    const mit = await bearbeiten(posten(1, { bemerkung: "Halle 3" }));
+    expect(bereiche(mit.el)[0].open).toBe(true);
+    aufraeumen();
+    const ohne = await bearbeiten(posten(1, { bemerkung: null, durchgefuehrt_von: null, material: null, positionen: [] }));
+    expect(bereiche(ohne.el)[0].open).toBe(false);
+  });
+
+
+  it("test_p08_freie_eingabe_mit_vorschlaegen_wird_gespeichert", async () => {
+    const r = await bearbeiten(posten(1, { durchgefuehrt_von: "Werkstatt Nord" }), {
+      antworten: { kostenposten_vorschlaege: { werte: ["Werkstatt Nord", "Werkstatt Süd"] } },
+    });
+    const feld = felder(r.el).find((f) => f.art === "frei");
+    const eingabe = feld.shadowRoot.querySelector('[role="combobox"]');
+    eingabe.value = "Werkstatt West";
+    eingabe.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await ruhe(4);
+    eingabe.dispatchEvent(new Event("blur"));
+    await ruhe(4);
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    expect(Object.values(aufruf.werte)).toContain("Werkstatt West");
+  });
+});

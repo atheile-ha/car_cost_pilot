@@ -261,3 +261,70 @@ describe("P8 Maskierung", () => {
     expect(window.__ccpAngriff).toBeUndefined();
   });
 });
+
+describe("P8 Verlassen, Tastatur und Rollen", () => {
+  const fehlerZeigt = (el) => sichtbarerText(el).includes("Bitte aus der Liste wählen");
+  const viele = () => Array.from({ length: 30 }, (_, i) => ({ schluessel: `s${i}`, text: `Eintrag ${String(i).padStart(2, "0")}` }));
+  const zeilen = () => {
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 44 });
+  };
+  afterEach(() => delete HTMLElement.prototype.offsetHeight);
+
+  it("P8 freie Eingabe bleibt beim Verlassen stehen", async () => {
+    const el = await feld({ art: "frei", eintraege: LAENDER });
+    const werte = lauscher(el);
+    await tippe(el, "Andorra");
+    await verlasse(el);
+    expect(werte).toEqual(["Andorra"]);
+  });
+
+  it("P8 bei Mehrfachauswahl wird angefangener Text beim Verlassen verworfen", async () => {
+    const el = await feld({ art: "mehrfach", eintraege: LAENDER, wert: [] });
+    const werte = lauscher(el);
+    await tippe(el, "Deutschl");
+    await verlasse(el);
+    expect(werte).toEqual([]);
+    expect(eingabe(el).value).toBe("");
+  });
+
+  it("P8 Auswahl: ein genau passender Text wählt den Eintrag, sonst erscheint ein Hinweis", async () => {
+    const el = await feld({ art: "auswahl", eintraege: LAENDER });
+    const werte = lauscher(el);
+    await tippe(el, "osterreich");
+    await verlasse(el);
+    expect(werte).toEqual(["AT"]);
+    expect(fehlerZeigt(el)).toBe(false);
+    await tippe(el, "Nirgendwo");
+    expect(sichtbarerText(el)).toContain("Keine Treffer");
+    await verlasse(el);
+    expect(werte).toEqual(["AT"]);
+    expect(fehlerZeigt(el)).toBe(true);
+    expect(eingabe(el).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("P8 die Liste folgt dem Rollen, die Pfeiltaste nach oben holt die aktive Zeile wieder ins Bild", async () => {
+    zeilen();
+    const el = await feld({ art: "auswahl", eintraege: viele() });
+    await tippe(el, "Eintrag");
+    await taste(el, "ArrowDown");
+    liste(el).scrollTop = 440;
+    liste(el).dispatchEvent(new Event("scroll"));
+    await el.updateComplete;
+    expect(mitText(el, "Eintrag 10")).toBe(true);
+    expect(mitText(el, "Eintrag 00")).toBe(false);
+    await taste(el, "ArrowUp");
+    expect(mitText(el, "Eintrag 00")).toBe(true);
+    liste(el).scrollTop = 100000;
+    liste(el).dispatchEvent(new Event("scroll"));
+    await el.updateComplete;
+    expect(mitText(el, "Eintrag 29")).toBe(true);
+  });
+
+  it("P8 das Drücken auf eine Zeile nimmt dem Eingabefeld den Fokus nicht", async () => {
+    const el = await feld({ art: "auswahl", eintraege: LAENDER });
+    await tippe(el, "sch");
+    const ereignis = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    optionen(el)[0].dispatchEvent(ereignis);
+    expect(ereignis.defaultPrevented).toBe(true);
+  });
+});

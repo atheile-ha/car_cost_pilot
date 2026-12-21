@@ -832,3 +832,95 @@ describe("Maskierung in der Detailansicht", () => {
     expect(bilder(el).length).toBeGreaterThan(0);
   });
 });
+
+describe("Foto, Verbrauch aus dem Füllstand und Wertverlauf", () => {
+  const seite = async (opts) => {
+    const r = await detail(opts);
+    await ruhe(10);
+    return r;
+  };
+  const grafiken = (el, titel) => suche(el, "svg").filter((s) => (s.getAttribute("aria-label") ?? "").startsWith(`${titel}:`));
+  const BILD = "data:image/jpeg;base64,AAAA";
+  const verlaufOeffnen = async (el) => {
+    suche(el, "button").filter((b) => b.textContent.trim() === "Details").at(-1).click();
+    await ruhe(8);
+  };
+
+  it("test_p07_foto_wird_nur_geholt_wenn_es_eines_gibt", async () => {
+    const mit = await seite({ antworten: { fahrzeugbilder_klein: { bilder: { f1: BILD } }, fahrzeugbild: { gross: BILD } } });
+    expect(suche(mit.el, "img").map((i) => [i.getAttribute("alt"), i.getAttribute("src")])).toContainEqual(["Testwagen 1", BILD]);
+    aufraeumen();
+    const ohne = await seite({ antworten: { fahrzeugbilder_klein: { bilder: {} } } });
+    expect(suche(ohne.el, "img")).toHaveLength(0);
+    expect(aufrufeVon(ohne.aufrufe, "fahrzeugbild")).toHaveLength(0);
+  });
+
+  it("test_p07_fehler_beim_foto_laesst_die_ansicht_vollstaendig", async () => {
+    const { el } = await seite({ antworten: { fahrzeugbilder_klein: () => wirfFehler("unknown_error", "x") } });
+    expect(suche(el, "img")).toHaveLength(0);
+    expect(text(el)).toContain("Aktueller Wert");
+  });
+
+  it("test_p04_naeherungswerte_stehen_im_verbrauchsdiagramm", async () => {
+    const k = kennzahlen("f1");
+    k.verbrauch.zwischenstuecke = [{ ende_id: "t2", l_100km: 7.25, aus_fuellstand: true }];
+    const tankungen = { eintraege: [{ id: "t2", zeitpunkt: "2026-03-10T09:00:00+01:00", km: 2000, menge_ml: 40000, betrag_cent: 6000 }] };
+    const { el } = await seite({ k, antworten: { tankungen } });
+    const [grafik] = grafiken(el, "Verbrauch");
+    expect(grafik.getAttribute("aria-label")).toContain("≈ 7,25 L/100 km");
+    expect(grafik.getAttribute("aria-label")).toContain("10.03.2026");
+  });
+
+  it("test_p10_wertverlauf_eines_verkauften_fahrzeugs_endet_beim_verkauf", async () => {
+    const verkauft = benziner(1, {}, { beginn: "2025-01-01", kaufpreis_cent: 2500000, ende: "2026-10-01", verkaufspreis_cent: 1500000 });
+    const { el } = await seite({ fahrzeuge: [verkauft] });
+    await verlaufOeffnen(el);
+    const [grafik] = grafiken(el, "Wertverlauf");
+    expect(grafik.getAttribute("aria-label")).toContain("15.000 €");
+    expect(grafik.getAttribute("aria-label")).toContain("01.10.2026");
+  });
+
+  it("test_p10_ohne_zweiten_wert_kein_wertdiagramm", async () => {
+    const k = kennzahlen("f1");
+    k.kosten.wertverlust.restwert_cent = null;
+    const { el } = await seite({ k, fahrzeuge: [benziner(1, {}, { kaufpreis_cent: 2500000 })] });
+    await verlaufOeffnen(el);
+    expect(suche(el, "ccp-dialog")).toHaveLength(1);
+    expect(grafiken(el, "Wertverlauf")).toHaveLength(0);
+  });
+
+  it.each([
+    ["mit", RECHTE.admin, true],
+    ["ohne", RECHTE.nurErfassen ?? { ...RECHTE.admin, verwalten: false }, false],
+  ])("test_p10_wertverlauf_dialog_%s_recht_zum_eintragen", async (_, rechte, vorhanden) => {
+    const { el } = await seite({ rechte: { ...rechte, verwalten: vorhanden } });
+    await verlaufOeffnen(el);
+    const dialoge = suche(el, "ccp-dialog");
+    expect(dialoge).toHaveLength(1);
+    expect(dialoge[0].titel).toBe("Wertverlauf");
+    const knoepfe = suche(el, "button").filter((b) => b.textContent.trim() === "Wert eintragen");
+    expect(knoepfe.length).toBe(vorhanden ? 2 : 0);
+  });
+});
+
+describe("Kostenband: Zeile und Balkenstück werden gemeinsam hervorgehoben", () => {
+  it("test_p10_zeiger_fokus_und_antippen_heben_hervor", async () => {
+    const { el } = await detail();
+    await ruhe(10);
+    const stueck = suche(el, "i").find((i) => i.getAttribute("title"));
+    const name = stueck.getAttribute("title").split(":")[0];
+    const zeile = suche(el, "li").find((li) => li.textContent.includes(name));
+    const aktiv = async (ziel, ereignis) => {
+      ziel.dispatchEvent(new Event(ereignis, { bubbles: true, composed: true }));
+      await ruhe(2);
+      return [zeile.classList.contains("aktiv"), stueck.classList.contains("aktiv")];
+    };
+    expect(await aktiv(zeile, "pointerenter")).toEqual([true, true]);
+    expect(await aktiv(zeile, "pointerleave")).toEqual([false, false]);
+    expect(await aktiv(zeile, "focusin")).toEqual([true, true]);
+    expect(await aktiv(zeile, "focusout")).toEqual([false, false]);
+    expect(await aktiv(stueck, "pointerenter")).toEqual([true, true]);
+    expect(await aktiv(stueck, "pointerleave")).toEqual([false, false]);
+    expect(await aktiv(stueck, "click")).toEqual([true, true]);
+  });
+});

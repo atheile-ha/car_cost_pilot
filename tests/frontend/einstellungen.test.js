@@ -463,3 +463,29 @@ describe("Maskierung und Sprache", () => {
     expect(text(el)).not.toContain("Kategorien");
   });
 });
+
+describe("Darstellung: Fehler beim Speichern der Standardwerte", () => {
+  it("test_p21_geaenderte_waehrung_wird_mit_dem_land_gesendet", async () => {
+    const { el, aufrufe } = await oeffnen();
+    suche(el, "nav button").find((b) => b.textContent.trim() === "Darstellung").click();
+    await ruhe(10);
+    const waehrung = suche(el, "ccp-auswahlfeld").find((f) => f.beschriftung === "Standardwährung");
+    waehrung.dispatchEvent(new CustomEvent("ccp-geaendert", { detail: { wert: "CHF" } }));
+    await ruhe(4);
+    suche(el, "button").find((b) => b.textContent.trim() === "Speichern").click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "einstellungen_speichern")[0].standard_waehrung).toBe("CHF");
+    expect(text(el)).toContain("Gespeichert");
+  });
+
+  it("test_p21_fehler_beim_speichern_wird_gemeldet_und_die_wahl_bleibt", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { einstellungen_speichern: () => wirfFehler("nicht_berechtigt", "x") } });
+    suche(el, "nav button").find((b) => b.textContent.trim() === "Darstellung").click();
+    await ruhe(10);
+    suche(el, "button").find((b) => b.textContent.trim() === "Speichern").click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "einstellungen_speichern")).toHaveLength(1);
+    expect(suche(el, "[role=alert]").map((m) => m.textContent.trim()).join(" ")).not.toBe("");
+    expect(text(el)).not.toContain("Gespeichert");
+  });
+});

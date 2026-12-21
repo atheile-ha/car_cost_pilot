@@ -533,3 +533,470 @@ describe("Eine Hauptschaltfläche", () => {
     expect(suche(dialoge[0], "[class~=haupt]")).toHaveLength(1);
   });
 });
+
+/** Alle Eingaben, deren Beschriftung mit `name` beginnt. */
+const alle = (el, name) => suche(el, "input").filter((i) => [...(i.labels ?? [])].some((l) => l.textContent.trim().startsWith(name)));
+const werteVon = (el) => suche(el, "input").map((i) => i.value);
+const offeneDialoge = (el) => suche(el, "ccp-dialog").length;
+
+describe("Schließen, Nachfragen und Serverfehler", () => {
+  const bearbeiten = async (antworten = {}) => {
+    const r = await verwaltung("fahrzeuge", { antworten });
+    await oeffneZeile(r.el, "Testwagen 1");
+    return r;
+  };
+  const schliessen = async (el) => {
+    sende(suche(el, "ccp-dialog")[0], "ccp-schliessen");
+    await ruhe(8);
+  };
+
+  it("test_p28 ungeänderte Maske schließt sofort", async () => {
+    const { el } = await bearbeiten();
+    await druecke(el, "Abbrechen");
+    expect(offeneDialoge(el)).toBe(0);
+  });
+
+  it("test_p28 geänderte Maske fragt vor dem Verwerfen", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    setze(el, "Notiz", "Probe");
+    await druecke(el, "Abbrechen");
+    expect(text(el)).toContain("Änderungen verwerfen?");
+    await druecke(el, "Weiter bearbeiten");
+    expect(feld(el, "Notiz").value).toBe("Probe");
+    await druecke(el, "Abbrechen");
+    await druecke(el, "Verwerfen");
+    expect(offeneDialoge(el)).toBe(0);
+    expect(aufrufeVon(aufrufe, "fahrzeug_speichern")).toHaveLength(0);
+  });
+
+  it("test_p28 Schließen während der Löschfrage nimmt nur die Frage zurück", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    await druecke(el, "Fahrzeug löschen");
+    await schliessen(el);
+    expect(text(el)).not.toContain("in den Papierkorb legen?");
+    expect(offeneDialoge(el)).toBe(1);
+    await druecke(el, "Fahrzeug löschen");
+    await druecke(el, "Abbrechen");
+    expect(text(el)).not.toContain("in den Papierkorb legen?");
+    expect(offeneDialoge(el)).toBe(1);
+    expect(aufrufeVon(aufrufe, "fahrzeug_loeschen")).toHaveLength(0);
+  });
+
+  it("test_p28 ein abgelehnter Wert steht am betroffenen Feld", async () => {
+    const { el } = await bearbeiten({ fahrzeug_speichern: wirfFehler("ungueltige_daten", "Ungültige Angabe: name.") });
+    setze(el, "Notiz", "Probe");
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, "Name"))).toContain("nicht zulässig");
+  });
+
+  it("test_p28 ein Fehler ohne Feldbezug steht im Dialog, der offen bleibt", async () => {
+    const { el } = await bearbeiten({ fahrzeug_speichern: wirfFehler("intern", "unbrauchbar") });
+    await druecke(el, "Speichern");
+    expect(offeneDialoge(el)).toBe(1);
+    expect(text(el)).toContain("Interner Fehler");
+    expect(text(el)).not.toContain("unbrauchbar");
+  });
+
+  it("test_p28 ein inzwischen gelöschter Eintrag schließt den Dialog und lädt neu", async () => {
+    const { el, aufrufe } = await bearbeiten({ fahrzeug_speichern: wirfFehler("not_found", "weg") });
+    const vorher = aufrufeVon(aufrufe, "fahrzeuge").length;
+    await druecke(el, "Speichern");
+    expect(offeneDialoge(el)).toBe(0);
+    expect(aufrufeVon(aufrufe, "fahrzeuge").length).toBeGreaterThan(vorher);
+  });
+});
+
+describe("Fahrzeugmaske: Bearbeiten", () => {
+  const WAGEN = {
+    ...benziner(1),
+    tankvolumen_ml: 52500,
+    kennzeichen: "XX-YY 12",
+    besitz: { id: "b1", art: "kauf", bezugsweg: "markt", beginn: "2024-02-01", km_beginn: 10, ende: "2026-06-30", kaufpreis_cent: 2000050, verkaufspreis_cent: 900000 },
+  };
+  const bearbeiten = async (wagen = WAGEN, optionen = {}) => {
+    const r = await verwaltung("fahrzeuge", { fahrzeuge: [wagen], antworten: { fahrzeug_speichern: { id: "f1" } }, ...optionen });
+    await oeffneZeile(r.el, "Testwagen 1");
+    return r;
+  };
+  const gesendet = (aufrufe) => aufrufeVon(aufrufe, "fahrzeug_speichern");
+
+  it("test_p28 zeigt die Werte mit Komma und den Besitz; geleerte Angaben gehen als leer mit", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    expect(feld(el, "Tankvolumen").value).toBe("52,5");
+    for (const teil of ["20.000,50", "9.000,00", "30.6.2026"]) expect(text(el).replaceAll("30.06.2026", "30.6.2026")).toContain(teil);
+    setze(el, "Kennzeichen", "");
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)[0]).toMatchObject({ eintrag_id: "f1" });
+    expect(gesendet(aufrufe)[0].werte.kennzeichen).toBeNull();
+    expect(gesendet(aufrufe)[0].werte.tankvolumen_ml).toBe(52500);
+    expect(gesendet(aufrufe)[0].werte).not.toHaveProperty("pflichtfelder");
+  });
+
+  it("test_p28 auf Englisch steht der Dezimalpunkt", async () => {
+    const r = await verwaltung("fahrzeuge", { fahrzeuge: [WAGEN], hass: { language: "en" } });
+    await oeffneZeile(r.el, "Testwagen 1");
+    expect(werteVon(r.el)).toContain("52.5");
+  });
+
+  it("test_p28 eine unlesbare Zahl wird am Feld gemeldet", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    setze(el, "Tankvolumen", "viel");
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, "Tankvolumen"))).toContain("Zahl größer als null");
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it("test_p28 Elektro ohne Akkukapazität wird nicht gespeichert", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    await nimm(el, "Antrieb", "Elektro");
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, "Akkukapazität"))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it("test_p28 geänderte Pflichtfelder werden mitgesendet", async () => {
+    const { el, aufrufe } = await bearbeiten();
+    const haken = () => schalter(el, "Verbrauchsanzeige");
+    umschalten(haken());
+    await ruhe(4);
+    umschalten(haken());
+    await ruhe(4);
+    umschalten(haken());
+    await ruhe(4);
+    await druecke(el, "Speichern");
+    expect(JSON.stringify(gesendet(aufrufe)[0].werte.pflichtfelder)).toContain("anzeige_verbrauch");
+  });
+
+  it("test_p28 der Besitz öffnet sich nicht über ungespeicherten Änderungen", async () => {
+    const { el } = await bearbeiten();
+    setze(el, "Notiz", "Probe");
+    await druecke(el, "Besitz bearbeiten");
+    expect(text(el)).toContain("Änderungen verwerfen?");
+    expect(feld(el, "Kilometerstand bei Beginn")).toBeFalsy();
+  });
+});
+
+describe("Foto: vorhandenes und entferntes Bild", () => {
+  const bearbeiten = async (bilder) => {
+    const r = await verwaltung("fahrzeuge", {
+      antworten: { fahrzeugbilder_klein: { bilder }, fahrzeug_speichern: { id: "f1" }, fahrzeugbild_loeschen: {}, fahrzeugbild_speichern: {} },
+    });
+    await oeffneZeile(r.el, "Testwagen 1");
+    return r;
+  };
+  const bildbefehle = (aufrufe) => aufrufe.filter((a) => /fahrzeugbild_(speichern|loeschen)$/.test(a.type));
+  const waehle_ = async (el, datei) => {
+    const eingabe = suche(el, "input[type=file]")[0];
+    Object.defineProperty(eingabe, "files", { configurable: true, value: datei ? [datei] : [] });
+    sende(eingabe, "change");
+    await ruhe(20);
+  };
+
+  it("test_p28 „Foto wählen“ öffnet die Dateiauswahl; ohne Datei ändert sich nichts", async () => {
+    const klick = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    const { el, aufrufe } = await bearbeiten({});
+    await druecke(el, "Foto wählen");
+    expect(klick).toHaveBeenCalled();
+    await waehle_(el, null);
+    await druecke(el, "Speichern");
+    expect(aufrufeVon(aufrufe, "fahrzeug_speichern")).toHaveLength(1);
+    expect(bildbefehle(aufrufe)).toHaveLength(0);
+  });
+
+  it("test_p28 ein vorhandenes Foto wird erst beim Speichern entfernt", async () => {
+    const { el, aufrufe } = await bearbeiten({ f1: BILD });
+    await druecke(el, "Foto entfernen");
+    expect(bildbefehle(aufrufe)).toHaveLength(0);
+    await druecke(el, "Speichern");
+    expect(bildbefehle(aufrufe)).toEqual([expect.objectContaining({ fahrzeug_id: "f1" })]);
+    expect(bildbefehle(aufrufe)[0].type).toContain("loeschen");
+  });
+
+  it("test_p28 ein gerade gewähltes Foto lässt sich wieder verwerfen", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 1600, height: 900, close() {} })));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, drawImage() {}, set fillStyle(_w) {} });
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((fertig, typ) => fertig(new Blob(["x"], { type: typ })));
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(BILD);
+    const { el, aufrufe } = await bearbeiten({});
+    await waehle_(el, new File(["x"], "bild", { type: "image/jpeg" }));
+    await druecke(el, "Foto entfernen");
+    expect(knopf(el, "Foto entfernen")).toBeFalsy();
+    await druecke(el, "Speichern");
+    expect(bildbefehle(aufrufe)).toHaveLength(0);
+  });
+
+  it.each([
+    ["größer als 20 MB", { type: "image/jpeg", size: 21 * 1024 * 1024 }, "höchstens 20 MB"],
+    ["nicht lesbar", { type: "image/png", size: 10 }, "Format geht nicht"],
+  ])("test_p28 Quelle %s wird am Feld gemeldet", async (_n, { type, size }, meldung) => {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => Promise.reject(new Error("kaputt"))));
+    const { el, aufrufe } = await bearbeiten({});
+    const datei = new File(["x"], "bild", { type });
+    Object.defineProperty(datei, "size", { value: size });
+    await waehle_(el, datei);
+    expect(text(el)).toContain(meldung);
+    expect(bildbefehle(aufrufe)).toHaveLength(0);
+  });
+});
+
+describe("Besitzmaske: Prüfungen und Befehle", () => {
+  const dialog = async (besitzAlt = null, antworten = {}) => {
+    const r = await verwaltung("fahrzeuge", {
+      fahrzeuge: [{ ...benziner(1), besitz: besitzAlt }],
+      antworten: { besitz_speichern: { id: "b1" }, besitz_loeschen: {}, ...antworten },
+    });
+    await oeffneZeile(r.el, "Testwagen 1");
+    await druecke(r.el, besitzAlt ? "Besitz bearbeiten" : "Besitz erfassen");
+    return r;
+  };
+  const gesendet = (aufrufe) => aufrufeVon(aufrufe, "besitz_speichern");
+  const grunddaten = async (el, art) => {
+    await nimm(el, "Art", art);
+    await nimm(el, "Bezugsweg", "freier Markt");
+    setze(el, "Beginn", "2026-01-01");
+    setze(el, "Kilometerstand", "10");
+  };
+
+  it("test_p28 eine leere Maske meldet die Pflichtfelder", async () => {
+    const { el, aufrufe } = await dialog();
+    await druecke(el, "Speichern");
+    for (const name of ["Art", "Beginn", "Kilometerstand"]) expect(fehlertext(feld(el, name)), name).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it.each([
+    ["Kauf", "Kaufpreis"],
+    ["Leasing/Miete", "Rate"],
+  ])("test_p28 %s ohne %s wird nicht gespeichert", async (art, name) => {
+    const { el, aufrufe } = await dialog();
+    await grunddaten(el, art);
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, name))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it.each([
+    ["Vereinbarte Laufleistung", "15000", "Bezug der Laufleistung", null],
+    ["Vereinbarte Laufleistung", "", "Vereinbarte Laufleistung", "je Jahr"],
+    ["Zinssatz", "abc", "Zinssatz", null],
+  ])("test_p28 Leasing: %s = „%s“ meldet den Fehler bei %s", async (name, wert, fehlerBei, bezug) => {
+    const { el, aufrufe } = await dialog();
+    await grunddaten(el, "Leasing/Miete");
+    setze(el, "Rate", "250");
+    setze(el, name, wert);
+    if (bezug) await nimm(el, "Bezug der Laufleistung", bezug);
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, fehlerBei))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it("test_p28 Leasing mit Satz sendet Raten und Sätze, keinen Kaufpreis", async () => {
+    const { el, aufrufe } = await dialog();
+    await grunddaten(el, "Leasing/Miete");
+    setze(el, "Rate", "250,50");
+    setze(el, "Vereinbarte Laufleistung", "15000");
+    await nimm(el, "Bezug der Laufleistung", "je Jahr");
+    expect(feld(el, "Satz Mehrkilometer")).toBeFalsy();
+    setzeSteuer(feld(el, "Kilometermodell"), "satz");
+    await ruhe(6);
+    setze(el, "Satz Mehrkilometer", "0,15");
+    setze(el, "Satz Minderkilometer", "0,05");
+    await druecke(el, "Speichern");
+    const werte = gesendet(aufrufe)[0].werte;
+    expect(werte).toMatchObject({ art: "leasing_miete", rate_cent: 25050, vereinbarte_laufleistung_km: 15000, km_modell: "satz" });
+    expect([Number(werte.satz_mehr_eur_km), Number(werte.satz_minder_eur_km)]).toEqual([0.15, 0.05]);
+    expect(werte.kaufpreis_cent ?? null).toBeNull();
+  });
+
+  const ALT = { id: "b1", art: "kauf", bezugsweg: "markt", finanzierung: "netto", beginn: "2024-02-01", km_beginn: 10, ende: null, kaufpreis_cent: 2000050, zinssatz: 3.5 };
+
+  it("test_p28 ein bestehender Besitz wird vorbelegt; beim Artwechsel entfällt der Kaufpreis", async () => {
+    const { el, aufrufe } = await dialog(ALT);
+    expect(feld(el, "Kaufpreis").value).toBe("20000,50");
+    expect(feld(el, "Zinssatz").value).toBe("3,5");
+    await nimm(el, "Art", "Dienstwagen");
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)[0]).toMatchObject({ eintrag_id: "b1" });
+    expect(gesendet(aufrufe)[0].werte.kaufpreis_cent).toBeNull();
+  });
+
+  it("test_p28 Besitz löschen erst nach der Nachfrage", async () => {
+    const { el, aufrufe } = await dialog(ALT);
+    await druecke(el, "Besitz löschen");
+    expect(aufrufeVon(aufrufe, "besitz_loeschen")).toHaveLength(0);
+    await druecke(el, "Ja, löschen");
+    expect(aufrufeVon(aufrufe, "besitz_loeschen")[0].eintrag_id).toBe("b1");
+  });
+});
+
+describe("Regeln: Anzeige und Stufen", () => {
+  const liste = (regel, optionen = {}) =>
+    verwaltung("regeln", { antworten: { regeln: { eintraege: [regel] }, regel_speichern: { id: "r1" } }, ...optionen });
+
+  it("test_p28 ein freier Rhythmus und eine erst künftige Stufe werden angezeigt", async () => {
+    const { el } = await liste({ ...REGEL, intervall_monate: 5, betraege: [{ ab: "2099-01-01", betrag_cent: 4321 }] });
+    expect(text(el)).toContain("alle 5 Monate");
+    expect(text(el)).toContain("43,21");
+  });
+
+  it("test_p28 auf Englisch steht der Dezimalpunkt im Betrag", async () => {
+    const { el } = await liste(REGEL, { hass: { language: "en" } });
+    await oeffneZeile(el, "Beitrag Muster");
+    expect(werteVon(el)).toContain("40.00");
+  });
+
+  it("test_p28 eine ergänzte Stufe und der abgeschaltete Zeitraum werden gesendet", async () => {
+    const { el, aufrufe } = await liste(REGEL);
+    await oeffneZeile(el, "Beitrag Muster");
+    await druecke(el, "Betrag ergänzen");
+    const datum = alle(el, "ab Datum").at(-1);
+    const betragFeld = alle(el, "Betrag").at(-1);
+    for (const [ziel, wert] of [[datum, "2026-09-01"], [betragFeld, "45,50"]]) {
+      ziel.value = wert;
+      sende(ziel, "input");
+      sende(ziel, "change");
+    }
+    umschalten(schalter(el, "Als Leistungszeitraum verteilen"));
+    await ruhe(6);
+    await druecke(el, "Speichern");
+    const werte = aufrufeVon(aufrufe, "regel_speichern")[0].werte;
+    expect(werte.betraege).toEqual([...REGEL.betraege, { ab: "2026-09-01", betrag_cent: 4550 }]);
+    expect(werte.leistungszeitraum).toBe(0);
+  });
+});
+
+describe("Papierkorb: Wiederherstellen, Filter, Datum", () => {
+  const POSTEN = { tabelle: "kostenposten", id: "p1", geloescht_am: "2026-12-05T17:30:00+00:00", bezeichnung: "Ölwechsel Muster", fahrzeug: "Testwagen 1" };
+  const TANKUNG = { tabelle: "tankung", id: "t1", geloescht_am: "2026-12-05T17:30:00+00:00", bezeichnung: "2026-11-03T08:15:00+00:00", fahrzeug: "Testwagen 1" };
+  const korb = (antworten = {}, eintraege = [POSTEN, TANKUNG]) =>
+    verwaltung("papierkorb", { antworten: { papierkorb: { eintraege }, ...antworten } });
+
+  it("test_p28 ein Zeitpunkt als Bezeichnung erscheint als Datum", async () => {
+    const { el } = await korb();
+    expect(text(el)).not.toContain("2026-11-03T");
+    expect(text(el)).toMatch(/0?3\.11\.2026/);
+  });
+
+  it("test_p28 der Filter zeigt nur die gewählte Tabelle", async () => {
+    const { el } = await korb();
+    setzeSteuer(feld(el, "Tabelle"), "tankung");
+    await ruhe(6);
+    expect(text(el)).not.toContain("Ölwechsel Muster");
+    expect(text(el)).toMatch(/3\.11\.2026/);
+  });
+
+  it("test_p28 Wiederherstellen sendet einmal und bestätigt", async () => {
+    const { el, aufrufe } = await korb({ papierkorb_wiederherstellen: {} }, [POSTEN]);
+    const b = knopf(el, "Wiederherstellen");
+    b.click();
+    b.click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "papierkorb_wiederherstellen")).toEqual([expect.objectContaining({ tabelle: "kostenposten", eintrag_id: "p1" })]);
+    expect(text(el)).toContain("Wiederhergestellt.");
+  });
+
+  it("test_p28 liegt das Fahrzeug im Papierkorb, wird zuerst darauf verwiesen", async () => {
+    const wagen = { tabelle: "fahrzeug", id: "f1", geloescht_am: "2026-12-05T17:30:00+00:00", bezeichnung: "Testwagen 1", fahrzeug: "Testwagen 1" };
+    const { el } = await korb({ papierkorb_wiederherstellen: wirfFehler("ungueltige_daten", "nein") }, [POSTEN, wagen]);
+    await druecke(el, "Wiederherstellen");
+    expect(text(el)).toContain("Bitte das Fahrzeug zuerst wiederherstellen.");
+  });
+
+  it("test_p28 Abbrechen lässt den Eintrag liegen", async () => {
+    const { el, aufrufe } = await korb({}, [POSTEN]);
+    await druecke(el, "Endgültig löschen");
+    await druecke(el, "Abbrechen");
+    expect(offeneDialoge(el)).toBe(0);
+    expect(aufrufeVon(aufrufe, "papierkorb_endgueltig_loeschen")).toHaveLength(0);
+  });
+});
+
+describe("Berechtigungen: Speichern", () => {
+  const liste = (antworten, eintraege = []) =>
+    verwaltung("berechtigungen", {
+      antworten: {
+        berechtigungen: { eintraege, benutzer: [{ id: "u2", name: "Testperson Zwei", admin: false, aktiv: false }] },
+        ...antworten,
+      },
+    });
+
+  it("test_p28 ein gesetzter Schalter wird einmal gespeichert", async () => {
+    const { el, aufrufe } = await liste({ berechtigung_speichern: {} });
+    umschalten(schalter(el, "Finanzdetails"));
+    await ruhe(4);
+    const b = knopf(el, "Speichern");
+    b.click();
+    b.click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "berechtigung_speichern")).toEqual([
+      expect.objectContaining({ benutzer_id: "u2", erfassen: false, finanzdetails: true }),
+    ]);
+    expect(text(el)).toContain("Gespeichert");
+  });
+
+  it("test_p28 ohne Eintrag und ohne Schalter wird nichts gesendet", async () => {
+    const { el, aufrufe } = await liste({});
+    await druecke(el, "Speichern");
+    expect(aufrufe.filter((a) => /berechtigung_/.test(a.type))).toHaveLength(0);
+  });
+
+  it("test_p28 ein Fehler beim Speichern wird gemeldet", async () => {
+    const { el } = await liste({ berechtigung_speichern: wirfFehler("intern", "roh") });
+    umschalten(schalter(el, "Erfassen"));
+    await ruhe(4);
+    await druecke(el, "Speichern");
+    expect(text(el)).toContain("Interner Fehler");
+    expect(text(el)).not.toContain("Gespeichert");
+  });
+});
+
+describe("Protokoll: Werte und Blättern", () => {
+  const zeile = (nr, extra = {}) => ({
+    id: nr,
+    zeitpunkt: "2026-12-01T10:00:00+00:00",
+    benutzer: "u2",
+    aktion: "aendern",
+    tabelle: "kostenposten",
+    eintrag_id: `abcdefgh-ijkl-${nr}`,
+    vorher: null,
+    nachher: null,
+    ...extra,
+  });
+  const protokoll = (eintraege, gesamt = eintraege.length) =>
+    verwaltung("protokoll", { antworten: { protokoll: { eintraege, gesamt }, berechtigungen: { eintraege: [], benutzer: [] } } });
+  const zeigen = async (extra) => {
+    const r = await protokoll([zeile(1, extra)]);
+    await oeffneZeile(r.el, "Muster");
+    return r;
+  };
+
+  it("test_p28 ohne Benutzer und Namen: Strich, unbekannt und gekürzte Kennung", async () => {
+    const { el } = await protokoll([zeile(1, { benutzer: null }), zeile(2, { benutzer: "u9" })]);
+    expect(text(el)).toContain("–");
+    expect(text(el)).toContain("Unbekannter Benutzer");
+    expect(text(el)).toContain("abcdefgh");
+    expect(text(el)).not.toContain("abcdefgh-ijkl");
+  });
+
+  it.each([
+    ["nur nachher", { aktion: "anlegen", nachher: { bezeichnung: "Muster", betrag_cent: 123456, notiz: null, details: { a: 1 } } }],
+    ["nur vorher", { aktion: "loeschen", vorher: { bezeichnung: "Muster", betrag_cent: 123456, notiz: null, details: { a: 1 } } }],
+  ])("test_p28 %s: Beträge, leere und zusammengesetzte Werte", async (_n, extra) => {
+    const { el } = await zeigen(extra);
+    for (const teil of ["1.234,56", "–", '{"a":1}']) expect(text(el)).toContain(teil);
+  });
+
+  it("test_p28 ohne Inhalt bei anderen Aktionen nur ein Strich", async () => {
+    const { el } = await protokoll([zeile(1, { aktion: "sync" })]);
+    await oeffneZeile(el, "Abgleich");
+    expect(text(el)).not.toContain("Inhalt nach endgültigem Löschen entfernt");
+  });
+
+  it("test_p28 „Zurück“ führt zur vorigen Seite", async () => {
+    const { el, aufrufe } = await protokoll([zeile(1)], 120);
+    expect(knopf(el, "Zurück").disabled).toBe(true);
+    await druecke(el, "Weiter");
+    await druecke(el, "Zurück");
+    expect(aufrufeVon(aufrufe, "protokoll").at(-1).seite).toBe(1);
+  });
+});

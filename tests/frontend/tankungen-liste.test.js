@@ -669,3 +669,31 @@ describe("Maskierung fremder Texte", () => {
     expect(text(el)).toContain(BOESE);
   });
 });
+
+describe("Verbrauch aus dem Füllstand und ausgeschlossene Zwischenstücke", () => {
+  const zeile = (extra) =>
+    ruecklauf({ tankung_id: "t3", nummer: 3, gefahren: 300, cent_je_liter: "146.0", l_100km: null, abweichung: null, ...extra });
+  const eintrag = (extra = {}) => tankung(3, { zeitpunkt: "2026-11-20T09:15:00+01:00", km: 12345, fuellstand_prozent: 60, ...extra });
+  const mitTank = [benziner(1, { tankvolumen_ml: 50000 })];
+
+  it("test_p04_naeherung_in_der_liste_mit_zeichen_titel_und_text_fuer_screenreader", async () => {
+    const { el } = await liste([eintrag()], { zeilen: [zeile({ l_100km: "6.40", aus_fuellstand: true })], fahrzeuge: mitTank });
+    expect(text(el)).toContain("≈ 6,40 L/100 km");
+    const erklaert = suche(el, "span").filter((s) => s.getAttribute("title") === "aus Füllstand berechnet");
+    expect(erklaert.length).toBeGreaterThan(0);
+    expect(erklaert[0].textContent).toContain("aus Füllstand berechnet");
+  });
+
+  it.each([
+    ["km_nicht_positiv", "Kilometerstand unplausibel"],
+    ["fuellstand_nicht_plausibel", "Füllstand unplausibel"],
+  ])("test_p04_ausgeschlossen_%s_steht_in_worten", async (grund, wort) => {
+    const { el } = await liste([eintrag()], { zeilen: [zeile({ ausgeschlossen: grund })], fahrzeuge: mitTank });
+    expect(text(el)).toContain(wort);
+  });
+
+  it("test_p04_fuellstand_ohne_tankvolumen_nennt_den_grund", async () => {
+    const { el } = await liste([eintrag()], { zeilen: [zeile({})], fahrzeuge: [benziner(1, { tankvolumen_ml: null })] });
+    expect(text(el)).toContain("Tankvolumen fehlt");
+  });
+});

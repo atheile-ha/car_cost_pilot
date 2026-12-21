@@ -18,3 +18,13 @@ describe("Befehlsschicht", () => {
     expect(aufrufe[0]).toEqual({ type: "car_cost_pilot/fahrzeuge", eintrag_id: "a1" });
   });
 });
+
+describe("Kleine Fahrzeugbilder", () => {
+  it("test_p07_ohne_auswahl_ohne_feld_mit_auswahl_mit_den_nummern", async () => {
+    const { hass, aufrufe } = erzeugeHass({ antworten: { fahrzeugbilder_klein: { bilder: {} } } });
+    const api = erzeugeApi(() => hass);
+    await api.fahrzeugbilderKlein();
+    await api.fahrzeugbilderKlein(["f1"]);
+    expect(aufrufe.map((a) => a.fahrzeug_ids)).toEqual([undefined, ["f1"]]);
+  });
+});
