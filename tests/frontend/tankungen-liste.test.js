@@ -635,20 +635,21 @@ describe("Wiederanzeige der Ansicht", () => {
   };
 
   it("behält das gewählte Fahrzeug, wenn es weiter vorhanden ist", async () => {
-    const { el, aufrufe } = await liste([], { antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(1)]) } });
+    const { el, aufrufe } = await liste([], { rechte: RECHTE.finanz, antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(1)]) } });
     await wiederEinhaengen(el);
     expect(aufrufeVon(aufrufe, "fahrzeuge")).toHaveLength(2);
     expect(text(el)).toContain("Testwagen 1");
   });
 
   it("wählt das erste aktive Fahrzeug, wenn das gewählte nicht mehr vorhanden ist", async () => {
-    const { el, aufrufe } = await liste([], { antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(2)]) } });
+    const { el, aufrufe } = await liste([], { rechte: RECHTE.finanz, antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(2)]) } });
     await wiederEinhaengen(el);
     expect(aufrufeVon(aufrufe, "tankungen").map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
   });
 
   it("wählt nichts, wenn das gewählte Fahrzeug fehlt und nur inaktive vorhanden sind", async () => {
     const { el, aufrufe } = await liste([], {
+      rechte: RECHTE.finanz,
       antworten: { fahrzeuge: fahrzeugeBeimZweitenMal([benziner(2, {}, { ende: "2025-01-01" })]) },
     });
     await wiederEinhaengen(el);

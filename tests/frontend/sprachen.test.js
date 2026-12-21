@@ -53,7 +53,7 @@ describe("P25 Sprachdateien", () => {
     expect(vergleiche({ de, en })).toEqual([]);
   });
 
-  it("P25 ein künstlich fehlender englischer Text wird gemeldet", () => {
+  it("P25 ein absichtlich entfernter englischer Text wird gemeldet", () => {
     const schluessel = Object.keys(en)[0];
     const kaputt = { ...en };
     delete kaputt[schluessel];

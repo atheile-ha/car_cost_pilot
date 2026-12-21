@@ -13,6 +13,7 @@ import {
   kennzahlen,
   ohneKosten,
   restwert,
+  tabellenDialoge,
   tankungMit,
   tankungenAntwort,
   verlaufspunkte,
@@ -263,9 +264,10 @@ describe("Diagramme", () => {
       },
     });
     const { el } = await detail({ k, antworten: { tankungen: tankungenAntwort(tankungen) } });
-    const t = text(el);
+    const t = (await tabellenDialoge(el)).map((d) => d.inhalt).join(" ");
     for (const w of ["8,88", "8,10", "9,99", "9,20"]) expect(t, w).toContain(w);
     expect(t).not.toContain("5,71");
+    expect(text(el)).not.toContain("5,71");
   });
 
   describe("Verbrauch: Bordcomputer-Linie nur, wenn jedes Segment einen Anzeigewert hat", () => {
@@ -277,7 +279,7 @@ describe("Diagramme", () => {
 
     it("ohne Anzeigewerte zeigt das Diagramm nur die berechneten Werte", async () => {
       const { el } = await detail(mit([segment("t1", "t2", 8.88, null), segment("t2", "t3", 9.99, null)]));
-      const t = text(el);
+      const t = (await tabellenDialoge(el)).map((d) => d.inhalt).join(" ");
       expect(t).toContain("8,88");
       expect(t).toContain("9,99");
       expect(t).not.toMatch(/NaN|undefined|\bnull\b/);
@@ -285,7 +287,7 @@ describe("Diagramme", () => {
 
     it("fehlt der Anzeigewert nur bei einem Segment, bleibt der Bordcomputer ganz weg", async () => {
       const { el } = await detail(mit([segment("t1", "t2", 8.88, 8.1), segment("t2", "t3", 9.99, null)]));
-      const t = text(el);
+      const t = (await tabellenDialoge(el)).map((d) => d.inhalt).join(" ");
       expect(t).toContain("8,88");
       expect(t).toContain("9,99");
       expect(t).not.toContain("8,10");

@@ -20,6 +20,8 @@ const INTERN = "Interner Fehler. Details im Protokoll von Home Assistant.";
 const BOESE = '<img src=x onerror="window.__x=1">';
 const tasten = (el, name) => suche(el, "button").filter((b) => b.textContent.replace(/\s+/g, " ").trim() === name);
 const dialoge = (el) => suche(el, "ccp-dialog");
+// Abrufe der Liste; die Abfrage mit status offen gehört zum Hinweis in der Navigation.
+const listenAbrufe = (aufrufe) => aufrufeVon(aufrufe, "kostenposten").filter((n) => n.status !== "offen");
 
 async function kosten({ zeilen = [], rechte = RECHTE.admin, antworten = {}, narrow = false, fahrzeuge = [benziner(1)] } = {}) {
   const r = await rahmen({
@@ -51,7 +53,7 @@ async function sichern(r) {
 describe("Abruf und Fahrzeugwechsel", () => {
   it("ruft nur Fahrzeug und Typ ab, ohne Statusfilter", async () => {
     const { aufrufe } = await kosten({ zeilen: [posten(1)] });
-    expect(aufrufeVon(aufrufe, "kostenposten")).toEqual([{ type: "car_cost_pilot/kostenposten", fahrzeug_id: "f1" }]);
+    expect(listenAbrufe(aufrufe)).toEqual([{ type: "car_cost_pilot/kostenposten", fahrzeug_id: "f1" }]);
   });
 
   it("eine späte Antwort nach dem Fahrzeugwechsel wird verworfen", async () => {
@@ -65,10 +67,10 @@ describe("Abruf und Fahrzeugwechsel", () => {
     });
     await klick(knopf(el, "Testwagen 2"));
     await warte(el, (t) => t.includes("Zwei"));
-    spaet.aufloesen({ eintraege: [posten(1, { bezeichnung: "Eins" })] });
+    spaet.aufloesen({ eintraege: [posten(1, { bezeichnung: "Alpha" })] });
     await ruhe(8);
     expect(text(el)).toContain("Zwei");
-    expect(text(el)).not.toContain("Eins");
+    expect(text(el)).not.toContain("Alpha");
   });
 
   it("ohne Fahrzeuge erscheint ein Hinweis statt der Liste", async () => {
@@ -147,7 +149,7 @@ describe("Liste", () => {
     await ruhe(8);
     expect(text(el)).toContain("Reifen Y");
     expect(text(el)).not.toContain("Wäsche X");
-    expect(aufrufeVon(aufrufe, "kostenposten")).toHaveLength(1);
+    expect(listenAbrufe(aufrufe)).toHaveLength(1);
   });
 
   it("schmal: weitere Angaben stehen ohne Symbole in der Karte", async () => {
@@ -486,7 +488,7 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     await sichern(r);
     expect(suche(r.el, '[role="alert"]').length).toBeGreaterThan(0);
     expect(dialoge(r.el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(false);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("ein anderer Fehler lässt den Dialog mit den Eingaben offen", async () => {
@@ -524,7 +526,7 @@ describe("Löschen", () => {
     const r = await loeschen();
     await klick(knopf(r.el, "Ja, löschen"));
     expect(aufrufeVon(r.aufrufe, "kostenposten_loeschen")).toEqual([{ type: "car_cost_pilot/kostenposten_loeschen", eintrag_id: "k1" }]);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("Doppeltippen sendet nur einen Befehl", async () => {
@@ -540,14 +542,14 @@ describe("Löschen", () => {
     const r = await loeschen({ antworten: { kostenposten_loeschen: wirfFehler(code) } });
     await klick(knopf(r.el, "Ja, löschen"));
     expect(suche(r.el, '[role="alert"]').length).toBeGreaterThan(0);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("ein Fehler ohne Servertext zeigt den internen Fehler und lädt nicht neu", async () => {
     const r = await loeschen({ antworten: { kostenposten_loeschen: { __fehler: { code: "ungueltige_daten" } } } });
     await klick(knopf(r.el, "Ja, löschen"));
     expect(text(r.el)).toContain(INTERN);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(1);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(1);
   });
 });
 
@@ -568,21 +570,21 @@ describe("Wiederanzeige der Ansicht", () => {
   };
 
   it("behält das gewählte Fahrzeug, wenn es weiter vorhanden ist", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(1)]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(1)]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1"]);
   });
 
   it("wählt das erste aktive Fahrzeug, wenn das gewählte nicht mehr vorhanden ist", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(2)]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(2)]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
   });
 
   it("wählt nichts, wenn das gewählte fehlt und nur beendete vorhanden sind", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(2, {}, { ende: "2025-01-01" })]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(2, {}, { ende: "2025-01-01" })]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1"]);
   });
 });
 

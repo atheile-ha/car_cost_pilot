@@ -61,11 +61,17 @@ describe("Zugang", () => {
     ["nur Erfassen", RECHTE.erfassen],
     ["nur Finanzdetails", RECHTE.finanz],
     ["beides", RECHTE.beides],
-    ["ohne Recht", RECHTE.ohne],
-  ])("%s: die Ansicht ist nicht erreichbar und es wird nichts geladen", async (_n, rechte) => {
+  ])("test_p21 %s: erreichbar, ohne Verwaltungsbereiche und ohne Abruf der Einstellungen", async (_n, rechte) => {
     const { el, aufrufe } = await oeffnen({ rechte });
+    expect(suche(el, "nav a").some((a) => a.textContent.includes("Einstellungen"))).toBe(true);
+    for (const teil of ["Aufbewahrung", "Papierkorb", "Protokoll"]) expect(text(el)).not.toContain(teil);
+    expect(sendungen(aufrufe, "einstellungen")).toEqual([]);
+  });
+
+  it("ohne Recht ist die Ansicht nicht erreichbar und es wird nichts geladen", async () => {
+    const { el, aufrufe } = await oeffnen({ rechte: RECHTE.ohne });
     expect(text(el)).not.toContain("Aufbewahrung");
-    expect(suche(el, "nav a").some((a) => a.textContent.includes("Einstellungen"))).toBe(false);
+    expect(suche(el, "nav a")).toEqual([]);
     expect(sendungen(aufrufe, "einstellungen")).toEqual([]);
   });
 

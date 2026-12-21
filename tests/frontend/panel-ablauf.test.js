@@ -72,11 +72,10 @@ describe("Navigation", () => {
   });
 
   it("nicht erlaubte Ansicht: erste erlaubte, nicht in der Navigation, nicht abgerufen", async () => {
-    const { el, aufrufe } = await rahmen({ rechte: RECHTE.erfassen, route: adr("verwaltung") });
-    expect(link(el, "Einstellungen")).toBeUndefined();
-    expect(link(el, "Mehr")).toBeUndefined();
-    expect(text(el)).not.toContain("Papierkorb");
-    expect(aufruftypen(aufrufe)).not.toContain("einstellungen");
+    const { el, aufrufe } = await rahmen({ rechte: RECHTE.erfassen, route: adr("offen") });
+    expect(link(el, "Offene Posten")).toBeUndefined();
+    expect(link(el, "Fahrzeuge").getAttribute("aria-current")).toBe("page");
+    expect(aufruftypen(aufrufe)).not.toContain("kostenposten");
   });
 
   it("Klick auf einen Eintrag hängt die Adresse an und meldet location-changed", async () => {

@@ -130,7 +130,7 @@ describe("Zustände", () => {
   it("inaktive Fahrzeuge erscheinen nur mit dem Schalter, mit Marke und „Besitzdauer“", async () => {
     const inaktiv = benziner(2, {}, { ende: "2026-03-01" });
     const k = [kennzahlen("f1"), kennzahlen("f2", { beendet: true })];
-    const { el, aufrufe } = await kachel({ fahrzeuge: [benziner(1), inaktiv], vergleichAntwort: vergleich(k) });
+    const { el, aufrufe } = await kachel({ rechte: RECHTE.finanz, fahrzeuge: [benziner(1), inaktiv], vergleichAntwort: vergleich(k) });
     expect(text(el)).not.toContain("Testwagen 2");
     expect(aufrufeVon(aufrufe, "fahrzeuge")[0].mit_beendeten).toBe(false);
     schalter(el, "Inaktive Fahrzeuge anzeigen").click();

@@ -778,13 +778,14 @@ describe("Ohne aktives Fahrzeug und Datumsfehler (D2, D3)", () => {
   it("ein beendetes Fahrzeug nimmt den Posten auf, ohne eine Liste zu laden", async () => {
     const beendet = benziner(1, {}, { ende: "2025-01-01" });
     const r = await formularOeffnen({ fahrzeuge: [beendet] });
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+    const listen = () => aufrufeVon(r.aufrufe, "kostenposten").filter((n) => n.status !== "offen");
+    expect(listen()).toHaveLength(0);
     await kostenFuellen(r.el);
     await kostenSpeichern(r.el);
     const a = aufrufeVon(r.aufrufe, SPEICHERN);
     expect(a).toHaveLength(1);
     expect(a[0].werte.fahrzeug_id).toBe("f1");
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+    expect(listen()).toHaveLength(0);
   });
 
   it("ein leeres Datum wird als Pflichtfehler gemeldet, nichts wird gesendet", async () => {

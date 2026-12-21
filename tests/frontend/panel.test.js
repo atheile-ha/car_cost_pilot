@@ -50,6 +50,8 @@ describe("Rechte-Matrix", () => {
   it("maßgeblich ist nur die Antwort des Servers: Rechte ohne Admin-Kennzeichen", async () => {
     const { hass } = erzeugeHass({ rechte: RECHTE.verwalten, user: { id: "u1", is_admin: false } });
     const el = await oeffne(hass);
+    await warte(el, (t) => !t.includes("Kein Zugriff") && t.includes("Einstellungen"));
+    setzeRoute(el, adr("verwaltung"));
     await warte(el, (t) => t.includes("Papierkorb"));
   });
 
@@ -206,6 +208,7 @@ describe("Fehler", () => {
   it("späte Antwort nach Filterwechsel wird verworfen", async () => {
     const erste = aufschiebbar();
     const { hass, aufrufe } = erzeugeHass({
+      rechte: RECHTE.finanz,
       antworten: {
         fahrzeuge: (n) =>
           n.mit_beendeten
