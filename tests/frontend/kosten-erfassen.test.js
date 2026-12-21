@@ -808,6 +808,25 @@ describe("Ohne aktives Fahrzeug und Datumsfehler (D2, D3)", () => {
     expect(listen()).toHaveLength(0);
   });
 
+  it("mehrere beendete Fahrzeuge: keines ist vorbelegt, das Fahrzeug ist Pflicht am Feld", async () => {
+    const beendete = [1, 2].map((n) => benziner(n, {}, { ende: "2025-01-01" }));
+    const r = await formularOeffnen({ fahrzeuge: beendete });
+    await kostenFuellen(r.el);
+    await kostenSpeichern(r.el);
+    expect(aufrufeVon(r.aufrufe, SPEICHERN)).toHaveLength(0);
+    // Die Ansicht hat eine eigene Fahrzeugwahl, die des Formulars folgt darauf.
+    const wahl = () => suche(r.el, '[role="group"][aria-label="Fahrzeug"]').at(-1);
+    expect(wahl().getAttribute("aria-invalid")).toBe("true");
+    expect(text(r.el)).toContain("Bitte ein Fahrzeug wählen.");
+
+    tasten(wahl(), beendete[1].name)[0].click();
+    await ruhe(3);
+    await kostenSpeichern(r.el);
+    const a = aufrufeVon(r.aufrufe, SPEICHERN);
+    expect(a).toHaveLength(1);
+    expect(a[0].werte.fahrzeug_id).toBe("f2");
+  });
+
   it("ein leeres Datum wird als Pflichtfehler gemeldet, nichts wird gesendet", async () => {
     const r = await formularOeffnen();
     await kostenFuellen(r.el, { bezeichnung: "" });

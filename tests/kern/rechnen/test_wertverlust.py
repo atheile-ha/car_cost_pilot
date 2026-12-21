@@ -238,6 +238,12 @@ def test_verkauf_ueber_kaufpreis():
     assert (w.wertverlust_cent, w.schaetzung) == (-50_000, False)
 
 
+def test_p24_verkauf_am_kauftag_zaehlt_der_verkaufspreis():
+    b = kauf(kaufpreis_cent=3_000_000, ende="2030-01-01", verkaufspreis_cent=2_800_000)
+    w = wv([b]).kosten.wertverlust
+    assert (w.restwert_cent, w.wertverlust_cent) == (2_800_000, 200_000)
+
+
 def test_verkauf_messpunkt_nach_ende_uebergangen():
     b = kauf(kaufpreis_cent=3_000_000, ende="2031-06-30", verkaufspreis_cent=2_200_000)
     nach = restwert("2031-12-01", 1_000_000)

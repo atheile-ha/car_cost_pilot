@@ -235,3 +235,56 @@ def test_p24_summe_der_liter_ist_start_minus_ende_plus_mengen(seed):
     assert echt == erwartet
     for z in k.verbrauch.zwischenstuecke:
         assert (z.ausgeschlossen is not None) == (z.liter_ml <= 0 or z.km <= 0)
+
+
+# ------------------------------------------------------- Grenzwerte und Liste
+def test_p24_teilbetankung_mit_fuellstand_vor_der_referenz_beginnt_kein_stueck():
+    vorweg = tankung("2030-01-15", 900, 10_000, 1800, voll=False, fuellstand=40, id="v")
+    assert _stuecke([vorweg, _a(), _c()]) == [("a", "c", 600, 25_000, False, None)]
+
+
+def _grenze(menge_b, km_b=1400):
+    """Stück a → b: 10 000 - 20 000 + menge_b Milliliter."""
+    erste = tankung("2030-01-15", 900, 40_000, 7000, id="f")
+    a = tankung("2030-02-01", 1000, 5_000, 900, voll=False, fuellstand=20, id="a")
+    b = tankung("2030-03-01", km_b, menge_b, 1800, voll=False, fuellstand=40, id="b")
+    return _lauf([erste, a, b]).verbrauch.zwischenstuecke[1]
+
+
+@pytest.mark.parametrize(
+    ("menge_b", "km_b", "liter", "grund"),
+    [
+        (10_000, 1400, 0, "liter_nicht_positiv"),
+        (10_001, 1400, 1, None),
+        (20_000, 1001, 10_000, None),
+    ],
+)
+def test_p24_grenzwerte_der_ausschluesse(menge_b, km_b, liter, grund):
+    z = _grenze(menge_b, km_b)
+    assert (z.liter_ml, z.ausgeschlossen) == (liter, grund)
+    assert (z.l_100km is None) == (grund is not None)
+
+
+def _zeilen(liste):
+    fz = fahrzeug(tankvolumen_ml=TANK)
+    fall = daten([besitz(beginn="2030-01-01", km_beginn=0)], liste, fz=fz)
+    return [
+        (z.tankung_id, z.l_100km, z.aus_fuellstand, z.ausgeschlossen)
+        for z in kz.tankungsliste(fall, HEUTE)
+    ]
+
+
+def test_p24_tankungsliste_kennzeichnet_werte_aus_fuellstand():
+    zeilen = _zeilen([_a(), _b(fuellstand=60), _c()])
+    # Zeile c zeigt den Wert Volltank zu Volltank: 45 000 ml auf 600 km
+    assert zeilen == [
+        ("a", None, False, None),
+        ("b", Decimal("13.333333"), True, None),
+        ("c", Decimal("7.500000"), False, None),
+    ]
+    assert [type(z[2]) for z in zeilen] == [bool, bool, bool]
+
+
+def test_p24_tankungsliste_nennt_den_grund_des_ausschlusses():
+    b = tankung("2030-03-01", 1000, 20_000, 3500, voll=False, fuellstand=60, id="b")
+    assert _zeilen([_a(), b])[1] == ("b", None, True, "km_nicht_positiv")

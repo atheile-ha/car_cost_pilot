@@ -241,6 +241,15 @@ def test_tankung():
 
 
 @pytest.mark.parametrize(
+    ("nachher", "vorher"), [(60, None), (None, 20), (60, 20), (None, None)]
+)
+def test_p24_fuellstaende_werden_aus_der_zeile_uebernommen(nachher, vorher):
+    zeile = tankung_zeile(fuellstand_prozent=nachher, fuellstand_vorher_prozent=vorher)
+    (t,) = umwandeln(tankungen=[zeile]).tankungen
+    assert (t.fuellstand_prozent, t.fuellstand_vorher_prozent) == (nachher, vorher)
+
+
+@pytest.mark.parametrize(
     ("zone", "datum"),
     [(MEZ, date(2030, 4, 1)), (UTC, date(2030, 3, 31)), (NY, date(2030, 3, 31))],
 )
