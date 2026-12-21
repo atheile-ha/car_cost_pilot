@@ -62,6 +62,22 @@ describe("P8 Filter", () => {
     expect(t.findIndex((x) => x.includes("Chile"))).toBeLessThan(t.findIndex((x) => x.includes("Tschechien")));
   });
 
+  it("P8 die Pfeiltaste führt über die sichtbaren Zeilen hinaus und zeigt die aktive Zeile", async () => {
+    const el = await feld({ art: "auswahl", eintraege: LAENDER });
+    for (let i = 0; i < 11; i += 1) await taste(el, "ArrowDown");
+    const id = eingabe(el).getAttribute("aria-activedescendant");
+    expect(id).toBeTruthy();
+    expect(optionen(el).map((o) => o.id)).toContain(id);
+    expect(optionen(el).length).toBeLessThanOrEqual(8);
+  });
+
+  it("P8 ohne Treffer steht bei art frei kein „Keine Treffer“", async () => {
+    const el = await feld({ art: "frei", eintraege: [{ schluessel: "Nord", text: "Nord" }] });
+    await tippe(el, "zzzz");
+    expect(optionen(el)).toHaveLength(0);
+    expect(sichtbarerText(el)).not.toContain("Keine Treffer");
+  });
+
   it("P8 höchstens 8 Zeilen sind sichtbar", async () => {
     const el = await feld({ art: "auswahl", eintraege: LAENDER });
     await taste(el, "ArrowDown");

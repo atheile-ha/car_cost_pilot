@@ -1,6 +1,6 @@
 // AP7b Teil B3 und AP7c B5 (Pflichtprüfungen 19 und 20): Navigation, schmal, dunkel, Adressen, Fahrzeuge mit Tank, Fahrzeugwahl.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, beobachter, groesse, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
+import { aufraeumen, aufschiebbar, beobachter,groesse, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
 import { benziner, knopf, schalter, istAn, umschalten } from "./hilfen-erfassung.js";
 import { adr, ansicht, ELEKTRO, fahrzeugKnoepfe, gedrueckt, navTexte, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { offen } from "./hilfen-kosten.js";
@@ -124,6 +124,46 @@ describe("schmal und dunkel", () => {
     const hass = dunkelWert === undefined ? {} : { themes: { darkMode: dunkelWert } };
     const { el } = await rahmen({ hass });
     expect(el.hasAttribute("dunkel") || el.dunkel === true).toBe(erwartet);
+  });
+
+  // Eigene Farben nur bei Abweichung vom Thema von Home Assistant.
+  it.each([
+    ["hell", true, false, "hell"],
+    ["dunkel", false, true, "dunkel"],
+    ["dunkel", true, true, null],
+  ])("test_p21 Einstellung %s bei darkMode=%s: dunkel=%s", async (darstellung, darkMode, dunkel, eigen) => {
+    const { el } = await rahmen({ hass: { themes: { darkMode } }, antworten: { eigene_einstellungen: { darstellung } } });
+    expect(Boolean(el.dunkel)).toBe(dunkel);
+    expect(el.getAttribute("eigen")).toBe(eigen);
+  });
+
+  it("test_p21 eine späte Darstellung des vorigen Benutzers wird verworfen", async () => {
+    const spaet = aufschiebbar();
+    let abrufe = 0;
+    const eigene = () => (abrufe++ === 0 ? spaet.versprechen : { darstellung: "auto" });
+    const { el, hass } = await rahmen({ antworten: { eigene_einstellungen: eigene } });
+    el.hass = { ...hass, user: { id: "u2", is_admin: false } };
+    await ruhe(8);
+    spaet.aufloesen({ darstellung: "dunkel" });
+    await ruhe(8);
+    expect(abrufe).toBe(2);
+    expect(Boolean(el.dunkel)).toBe(false);
+  });
+
+  it("test_p19 eine späte Zählung des vorigen Benutzers setzt keinen Hinweis", async () => {
+    const spaet = aufschiebbar();
+    let zaehlungen = 0;
+    const kostenposten = (n) => {
+      if (n.status !== "offen") return { eintraege: [] };
+      return zaehlungen++ === 0 ? spaet.versprechen : { eintraege: [] };
+    };
+    const { el, hass } = await rahmen({ rechte: RECHTE.beides, antworten: { kostenposten } });
+    el.hass = { ...hass, user: { id: "u2", is_admin: false } };
+    await ruhe(8);
+    spaet.aufloesen({ eintraege: [offen(1)] });
+    await ruhe(8);
+    expect(zaehlungen).toBe(2);
+    expect(text(el)).not.toContain("Offene Posten vorhanden");
   });
 });
 

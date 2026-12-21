@@ -696,4 +696,18 @@ describe("Verbrauch aus dem Füllstand und ausgeschlossene Zwischenstücke", () 
     const { el } = await liste([eintrag()], { zeilen: [zeile({})], fahrzeuge: [benziner(1, { tankvolumen_ml: null })] });
     expect(text(el)).toContain("Tankvolumen fehlt");
   });
+
+  it("test_p04_nur_fuellstand_vorher_ohne_tankvolumen_nennt_den_grund", async () => {
+    const nurVorher = eintrag({ voll: 0, fuellstand_prozent: null, fuellstand_vorher_prozent: 20 });
+    const { el } = await liste([nurVorher], { zeilen: [zeile({})], fahrzeuge: [benziner(1, { tankvolumen_ml: null })] });
+    expect(text(el)).toContain("Tankvolumen fehlt");
+  });
+
+  it("test_p04_naeherung_ist_auch_in_den_details_benannt", async () => {
+    const { el } = await liste([eintrag()], { zeilen: [zeile({ l_100km: "6.40", aus_fuellstand: true })], fahrzeuge: mitTank });
+    await klick(tasten(el, "Details")[0]);
+    const [dialog] = suche(el, "ccp-dialog");
+    expect(text(dialog)).toContain("≈ 6,40 L/100 km");
+    expect(text(dialog)).toContain("aus Füllstand berechnet");
+  });
 });

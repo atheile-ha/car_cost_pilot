@@ -31,7 +31,24 @@ const ANSICHTEN = {
   Tankung: async () => (await rahmen({ route: adr("tanken"), rechte: RECHTE.erfassen, warteAuf: "Kilometerstand" })).el,
   Kosten: async () => (await kostenDialog()).el,
   Einstellungen: async () => (await rahmen({ route: adr("verwaltung"), rechte: RECHTE.admin })).el,
+  Fahrzeugmaske: async () => maske("Neues Fahrzeug"),
+  Besitzmaske: async () => maske("Testwagen 1", "Besitz erfassen"),
 };
+
+/** Öffnet in der Fahrzeugverwaltung nacheinander die genannten Schaltflächen. */
+async function maske(...folge) {
+  const { el } = await rahmen({
+    route: adr("verwaltung/fahrzeuge"),
+    rechte: RECHTE.admin,
+    fahrzeuge: [{ ...benziner(1), besitz: null }],
+  });
+  await ruhe(8);
+  for (const name of folge) {
+    knopf(el, name).click();
+    await ruhe(8);
+  }
+  return el;
+}
 
 describe("Aufklappzeichen", () => {
   it.each(Object.keys(ANSICHTEN))("test_p09 %s: jede Zusammenfassung trägt das Zeichen und ist per Tastatur erreichbar", async (name) => {
@@ -40,7 +57,7 @@ describe("Aufklappzeichen", () => {
     const zusammen = suche(el, "summary");
     if (name !== "Einstellungen") expect(zusammen.length).toBeGreaterThan(0);
     for (const s of zusammen) {
-      expect(s.querySelector('[aria-hidden="true"]'), norm(s.textContent)).toBeTruthy();
+      expect(s.firstElementChild?.getAttribute("aria-hidden"), norm(s.textContent)).toBe("true");
       expect(s.getAttribute("tabindex")).not.toBe("-1");
     }
     if (zusammen.length) expect(stile(el)).toMatch(/\[open\][^{}]*\{[^}]*rotate/);

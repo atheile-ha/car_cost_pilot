@@ -861,6 +861,25 @@ describe("Foto, Verbrauch aus dem Füllstand und Wertverlauf", () => {
     expect(text(el)).toContain("Aktueller Wert");
   });
 
+  it("test_p07_ein_spaetes_foto_des_vorigen_fahrzeugs_wird_verworfen", async () => {
+    const ERSTES = "data:image/jpeg;base64,AAAA";
+    const ZWEITES = "data:image/jpeg;base64,BBBB";
+    const spaet = aufschiebbar();
+    const { el } = await seite({
+      fahrzeuge: [benziner(1), benziner(2)],
+      antworten: {
+        kennzahlen: (n) => kennzahlen(n.fahrzeug_id),
+        fahrzeugbilder_klein: { bilder: { f1: ERSTES, f2: ZWEITES } },
+        fahrzeugbild: (n) => (n.fahrzeug_id === "f1" ? spaet.versprechen : { gross: ZWEITES }),
+      },
+    });
+    setzeRoute(el, adr("fahrzeuge/f2"));
+    await ruhe(12);
+    spaet.aufloesen({ gross: ERSTES });
+    await ruhe(8);
+    expect(suche(el, "img").map((i) => i.getAttribute("src"))).toEqual([ZWEITES]);
+  });
+
   it("test_p04_naeherungswerte_stehen_im_verbrauchsdiagramm", async () => {
     const k = kennzahlen("f1");
     k.verbrauch.zwischenstuecke = [{ ende_id: "t2", l_100km: 7.25, aus_fuellstand: true }];
@@ -922,5 +941,41 @@ describe("Kostenband: Zeile und Balkenstück werden gemeinsam hervorgehoben", ()
     expect(await aktiv(stueck, "pointerenter")).toEqual([true, true]);
     expect(await aktiv(stueck, "pointerleave")).toEqual([false, false]);
     expect(await aktiv(stueck, "click")).toEqual([true, true]);
+  });
+
+  it("test_p10_antippen_der_zeile_hebt_das_balkenstueck_hervor", async () => {
+    const { el } = await detail();
+    await ruhe(10);
+    const stueck = suche(el, "i").find((i) => i.getAttribute("title"));
+    const name = stueck.getAttribute("title").split(":")[0];
+    const zeile = suche(el, "li").find((li) => li.textContent.includes(name));
+    zeile.dispatchEvent(new Event("click", { bubbles: true, composed: true }));
+    await ruhe(2);
+    expect([zeile.classList.contains("aktiv"), stueck.classList.contains("aktiv")]).toEqual([true, true]);
+  });
+});
+
+describe("Kostenband: Zeilen außerhalb des Balkens", () => {
+  it("test_p10_eine_negative_zeile_hat_kein_balkenstueck_und_keinen_unsinnigen_anteil", async () => {
+    const k = kennzahlen("f1");
+    k.kosten.kategorien.wartung = { gezahlt_cent: -5000, angerechnet_cent: -5000 };
+    const { el } = await detail({ k });
+    await ruhe(10);
+    const zeile = suche(el, "li").find((li) => li.textContent.includes("Wartung"));
+    expect(zeile.textContent).toContain("-0,25");
+    expect(zeile.textContent).not.toMatch(/NaN|Infinity/);
+    const titel = suche(el, "i").map((i) => i.getAttribute("title") ?? "");
+    expect(titel.some((x) => x.startsWith("Wartung"))).toBe(false);
+  });
+
+  it.each([
+    ["mit", true],
+    ["ohne", false],
+  ])("test_p10_%s_einnahmen_steht_die_ueberschrift_%s", async (_n, mit) => {
+    const k = kennzahlen("f1");
+    if (!mit) delete k.kosten.kategorien.einnahme;
+    const { el } = await detail({ k });
+    await ruhe(10);
+    expect(text(el).includes("Einnahmen (nicht im Balken)")).toBe(mit);
   });
 });

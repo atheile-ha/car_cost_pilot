@@ -48,6 +48,7 @@ import {
   rahmen,
   vorbereiten,
 } from "./hilfen-ap7b.js";
+import { eingabe as eingabeVon, optionTexte, taste, zugaenglicherName } from "./hilfen-ap7c-b.js";
 
 beforeEach(() => {
   vorbereiten();
@@ -104,6 +105,27 @@ describe("Fahrzeugwahl", () => {
     await kostenFuellen(el);
     await kostenSpeichern(el);
     expect(werteVon(aufrufe).fahrzeug_id).toBe("f1");
+  });
+});
+
+describe("Materialvorschläge beim Fahrzeugwechsel", () => {
+  it("test_p08_spaete_vorschlaege_des_vorigen_fahrzeugs_werden_verworfen", async () => {
+    const spaet = aufschiebbar();
+    const vorschlaege = (n) => {
+      if (n.fahrzeug_id === "f1") return spaet.versprechen;
+      return { werte: n.fahrzeug_id === "f2" ? ["Material Zwei"] : [] };
+    };
+    const { el } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)], antworten: { kostenposten_vorschlaege: vorschlaege } });
+    suche(el, "button")
+      .filter((b) => b.textContent.includes("Testwagen 2"))
+      .at(-1)
+      .click();
+    await ruhe(6);
+    spaet.aufloesen({ werte: ["Material Eins"] });
+    await ruhe(6);
+    const material = suche(el, "ccp-auswahlfeld").find((f) => zugaenglicherName(eingabeVon(f)).startsWith("Material"));
+    await taste(material, "ArrowDown");
+    expect(optionTexte(material)).toEqual(["Material Zwei"]);
   });
 });
 

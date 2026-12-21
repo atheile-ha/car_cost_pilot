@@ -8,7 +8,7 @@ import { datum, betrag } from "../../custom_components/car_cost_pilot/frontend/f
 import * as deModul from "../../custom_components/car_cost_pilot/frontend/sprachen/de.js";
 import * as enModul from "../../custom_components/car_cost_pilot/frontend/sprachen/en.js";
 import { ladeSprache } from "../../custom_components/car_cost_pilot/frontend/sprachen/index.js";
-import { setzeSprache, t } from "../../custom_components/car_cost_pilot/frontend/texte.js";
+import { setzeSprache, t, uebersetzer } from "../../custom_components/car_cost_pilot/frontend/texte.js";
 
 const FRONTEND = fileURLToPath(new URL("../../custom_components/car_cost_pilot/frontend/", import.meta.url));
 
@@ -99,6 +99,12 @@ describe("P25 Sprachwahl", () => {
     expect(wahl.code).toBe(soll);
     expect(Object.keys(wahl.tabelle).length).toBeGreaterThan(30);
   });
+
+  it.each(["de_DE", "../de"])("P25 die unbrauchbare Angabe %s ergibt Englisch", async (language) => {
+    const wahl = await ladeSprache(language);
+    expect(wahl.code).toBe("en");
+    expect(Object.keys(wahl.tabelle).length).toBeGreaterThan(30);
+  });
 });
 
 describe("P25 Texte und Mehrzahl", () => {
@@ -130,6 +136,16 @@ describe("P25 Texte und Mehrzahl", () => {
     expect(t(schluessel)).toBe(de[schluessel]);
     setzeSprache(await ladeSprache("en-GB"));
     expect(t(schluessel)).toBe(en[schluessel]);
+  });
+
+  it("P25 der Übersetzer für die gewählte Sprache liefert ihre Texte", async () => {
+    const schluessel = Object.keys(de).find((k) => !/[{.]/.test(k) && !/\{/.test(de[k]) && de[k] !== en[k]);
+    setzeSprache(await ladeSprache("en-GB"));
+    expect(uebersetzer("en")(schluessel)).toBe(en[schluessel]);
+    expect(uebersetzer("de")(schluessel)).toBe(de[schluessel]);
+    setzeSprache(await ladeSprache("de"));
+    expect(uebersetzer("de")(schluessel)).toBe(de[schluessel]);
+    expect(uebersetzer("en")(schluessel)).toBe(en[schluessel]);
   });
 });
 

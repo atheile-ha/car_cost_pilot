@@ -661,4 +661,33 @@ describe("Bearbeiten: weitere Angaben, gespeicherter Zeitraum und Vorschläge", 
     const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
     expect(Object.values(aufruf.werte)).toContain("Werkstatt West");
   });
+
+  it("test_p08_ein_gewaehlter_vorschlag_fuellt_das_feld_und_wird_gespeichert", async () => {
+    const r = await bearbeiten(posten(1, { durchgefuehrt_von: null }), {
+      antworten: { kostenposten_vorschlaege: { werte: ["Werkstatt Nord"] } },
+    });
+    const feld = felder(r.el).find((f) => f.art === "frei");
+    const eingabe = feld.shadowRoot.querySelector('[role="combobox"]');
+    for (const key of ["ArrowDown", "Enter"]) {
+      eingabe.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
+      await ruhe(4);
+    }
+    expect(eingabe.value).toBe("Werkstatt Nord");
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    expect(aufruf.werte.durchgefuehrt_von).toBe("Werkstatt Nord");
+  });
+
+  it("test_p09_ein_gespeicherter_zeitraum_bei_anderer_kategorie_bleibt_sichtbar_und_aenderbar", async () => {
+    const r = await bearbeiten(posten(1, { kategorie: "wartung", leistung_von: "2026-01-01", leistung_bis: "2026-06-30" }));
+    expect(feld(r.el, "von").value).toBe("2026-01-01");
+    expect(feld(r.el, "bis").value).toBe("2026-06-30");
+    setze(r.el, "bis", "2026-12-31");
+    setze(r.el, "Kilometerstand", "5000");
+    await ruhe(4);
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    // Nur Geändertes wird gesendet; der Beginn bleibt unberührt.
+    expect({ leistung_von: "2026-01-01", ...aufruf.werte }).toMatchObject({ leistung_von: "2026-01-01", leistung_bis: "2026-12-31" });
+  });
 });

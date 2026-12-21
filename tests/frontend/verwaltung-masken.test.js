@@ -1,6 +1,6 @@
 // Masken der Verwaltung (AP7c Teil E, Pflichtprüfung 28). Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, wirfFehler } from "./hilfen.js";
+import { AUSWAHL_LEER, aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, unterartenVoll, wirfFehler, wirfOhneCode } from "./hilfen.js";
 import { benziner, feld, fehlertext, knopf, schalter, setze, uhr, uhrZurueck, umschalten, waehle } from "./hilfen-erfassung.js";
 import { adr, rahmen, sende, setzeSteuer, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -525,7 +525,10 @@ describe("Name des Erfassers", () => {
 
 describe("Eine Hauptschaltfläche", () => {
   it.each(["Neues Fahrzeug", "Neue Regel"])("test_p22 Dialog zu „%s“ hat genau eine", async (name) => {
-    const { el } = await verwaltung(name === "Neue Regel" ? "regeln" : "fahrzeuge");
+    const { el } = await verwaltung(
+      name === "Neue Regel" ? "regeln" : "fahrzeuge",
+      name === "Neue Regel" ? { antworten: { regeln: { eintraege: [] } } } : {},
+    );
     expect(suche(el, "[class~=haupt]").length).toBeLessThanOrEqual(1);
     await druecke(el, name);
     const dialoge = suche(el, "ccp-dialog");
@@ -998,5 +1001,199 @@ describe("Protokoll: Werte und Blättern", () => {
     await druecke(el, "Weiter");
     await druecke(el, "Zurück");
     expect(aufrufeVon(aufrufe, "protokoll").at(-1).seite).toBe(1);
+  });
+
+  it("test_p28 ein Eintrag ohne Kennung des Datensatzes wird trotzdem angezeigt", async () => {
+    const { el } = await protokoll([zeile(1, { eintrag_id: null })]);
+    expect(text(el)).toContain("geändert");
+  });
+});
+
+describe("Regelmaske: Fahrzeug, Rhythmus und Unterart", () => {
+  const ZWEI = [benziner(1), benziner(2)];
+  const oeffnen = async (regel, extra = {}) => {
+    const r = await verwaltung("regeln", {
+      fahrzeuge: ZWEI,
+      antworten: {
+        regeln: { eintraege: regel ? [regel] : [] },
+        regel_speichern: { id: "r1" },
+        auswahllisten: { ...AUSWAHL_LEER, unterarten: unterartenVoll({ versicherung: ["Haftpflicht"] }) },
+      },
+      ...extra,
+    });
+    if (regel) await oeffneZeile(r.el, regel.bezeichnung);
+    else await druecke(r.el, "Neue Regel");
+    return r;
+  };
+  const gesendet = (aufrufe) => aufrufeVon(aufrufe, "regel_speichern");
+
+  it("test_p28 bei zwei Fahrzeugen ist keines vorbelegt; eine neue Regel sendet keine leeren Angaben", async () => {
+    const { el, aufrufe } = await oeffnen(null);
+    expect(feld(el, "Fahrzeug").value).toBe("");
+    await nimm(el, "Fahrzeug", "Testwagen 2");
+    await nimm(el, "Kategorie", "Versicherung");
+    await nimm(el, "Unterart", "Haftpflicht");
+    setze(el, "Bezeichnung", "Beitrag Muster");
+    setze(el, "Start", "2026-02-01");
+    for (const [name, wert] of [["ab Datum", "2026-02-01"], ["Betrag", "12,34"]]) {
+      const ziel = alle(el, name)[0];
+      ziel.value = wert;
+      sende(ziel, "input");
+      sende(ziel, "change");
+    }
+    await druecke(el, "Speichern");
+    const { werte, eintrag_id } = gesendet(aufrufe)[0];
+    expect(eintrag_id).toBeUndefined();
+    expect(werte).toMatchObject({ fahrzeug_id: "f2", unterart: "Haftpflicht", betraege: [{ ab: "2026-02-01", betrag_cent: 1234 }] });
+    expect(werte).not.toHaveProperty("ende");
+  });
+
+  it("test_p28 eine freie Monatszahl wird vorbelegt, geprüft und gesendet", async () => {
+    const { el, aufrufe } = await oeffnen({ ...REGEL, intervall_monate: 2, erzeugt_bis: null });
+    expect(feld(el, "Anzahl Monate").value).toBe("2");
+    setze(el, "Anzahl Monate", "0");
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, "Anzahl Monate"))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+    setze(el, "Anzahl Monate", "4");
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)[0].werte.intervall_monate).toBe(4);
+  });
+
+  it("test_p28 eine noch nie gebuchte Regel zeigt in der Liste einen Strich und keinen Rücksetzknopf", async () => {
+    const { el } = await oeffnen({ ...REGEL, erzeugt_bis: null });
+    expect(text(el)).toContain("–");
+    expect(knopf(el, "Gebucht-bis zurücksetzen")).toBeFalsy();
+  });
+
+  it("test_p28 ein Fehler ohne Fehlercode lässt den Dialog mit Meldung offen", async () => {
+    const { el } = await verwaltung("regeln", { antworten: { regeln: { eintraege: [REGEL] }, regel_speichern: wirfOhneCode() } });
+    await oeffneZeile(el, "Beitrag Muster");
+    await druecke(el, "Speichern");
+    expect(offeneDialoge(el)).toBe(1);
+    expect(text(el)).not.toContain("Netz weg");
+  });
+});
+
+describe("Besitzmaske: Schalter, Sprache und Serverfehler", () => {
+  const LEASING = {
+    id: "b1",
+    art: "leasing_miete",
+    bezugsweg: "markt",
+    beginn: "2024-02-01",
+    km_beginn: 10,
+    ende: "2027-01-31",
+    ende_geplant: 1,
+    rate_cent: 25050,
+    versicherung_inklusive: 1,
+    vereinbarte_laufleistung_km: 15000,
+    laufleistung_bezug: "jahr",
+    km_modell: "satz",
+    satz_mehr_eur_km: 0.15,
+    satz_minder_eur_km: 0.05,
+  };
+  const dialog = async (antworten = {}, optionen = {}) => {
+    const r = await verwaltung("fahrzeuge", {
+      fahrzeuge: [{ ...benziner(1), besitz: LEASING }],
+      antworten: { besitz_speichern: { id: "b1" }, ...antworten },
+      ...optionen,
+    });
+    await oeffneZeile(r.el, "Testwagen 1");
+    const b = suche(r.el, "button").find((x) => /Besitz|ownership/i.test(x.textContent) && !/löschen|delete/i.test(x.textContent));
+    b.click();
+    await ruhe(8);
+    return r;
+  };
+  const werte = (aufrufe) => aufrufeVon(aufrufe, "besitz_speichern")[0].werte;
+
+  it("test_p28 gesetzte Schalter bleiben gesetzt und lassen sich abschalten", async () => {
+    const { el, aufrufe } = await dialog();
+    await druecke(el, "Speichern");
+    expect(werte(aufrufe)).toMatchObject({ ende_geplant: 1, versicherung_inklusive: 1 });
+  });
+
+  it("test_p28 abgeschaltete Schalter gehen als aus mit", async () => {
+    const { el, aufrufe } = await dialog();
+    umschalten(schalter(el, "Ende geplant"));
+    umschalten(schalter(el, "Versicherung inklusive"));
+    await ruhe(4);
+    await druecke(el, "Speichern");
+    expect(werte(aufrufe)).toMatchObject({ ende_geplant: 0, versicherung_inklusive: 0 });
+  });
+
+  it("test_p28 auf Englisch stehen Raten und Sätze mit Dezimalpunkt", async () => {
+    const { el } = await dialog({}, { hass: { language: "en" } });
+    expect(werteVon(el)).toEqual(expect.arrayContaining(["250.50", "0.15", "0.05"]));
+  });
+
+  it("test_p28 eine Ablehnung des Kilometermodells erscheint in der Maske", async () => {
+    const { el } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", "Ungültige Angabe: km_modell.") });
+    await druecke(el, "Speichern");
+    expect(offeneDialoge(el)).toBeGreaterThan(0);
+    expect(text(el)).toContain("nicht zulässig");
+  });
+});
+
+describe("Fahrzeugmaske: Vorgabewerte und Pflichtfeld-Profil", () => {
+  const bearbeiten = async (extra) => {
+    const r = await verwaltung("fahrzeuge", {
+      fahrzeuge: [{ ...benziner(1), tankvolumen_ml: 50000, ...extra }],
+      antworten: { fahrzeug_speichern: { id: "f1" } },
+    });
+    await oeffneZeile(r.el, "Testwagen 1");
+    return r;
+  };
+  const gesendet = (aufrufe) => aufrufeVon(aufrufe, "fahrzeug_speichern")[0].werte;
+
+  it("test_p28 gesetzte Mindeststrecken werden gesendet", async () => {
+    const { el, aufrufe } = await bearbeiten({ min_strecke_extremwerte_km: 150, mindest_km_verlauf: 500 });
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)).toMatchObject({ min_strecke_extremwerte_km: 150, mindest_km_verlauf: 500 });
+  });
+
+  it("test_p28 leere Mindeststrecken werden nicht als leer gesendet", async () => {
+    const { el, aufrufe } = await bearbeiten({ min_strecke_extremwerte_km: null, mindest_km_verlauf: null });
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)).not.toHaveProperty("min_strecke_extremwerte_km");
+    expect(gesendet(aufrufe)).not.toHaveProperty("mindest_km_verlauf");
+  });
+
+  it("test_p28 in jeder Gruppe des Profils lässt sich ein Feld umschalten", async () => {
+    const { el, aufrufe } = await bearbeiten({ pflichtfelder: {} });
+    const profil = suche(el, "details").find((d) => d.querySelector("summary")?.textContent.includes("Pflichtfelder"));
+    const gruppen = [...profil.querySelectorAll("fieldset")];
+    expect(gruppen).toHaveLength(3);
+    for (const g of gruppen) {
+      umschalten(suche(g, "input[type=checkbox], [role=switch]")[0]);
+      await ruhe(4);
+    }
+    await druecke(el, "Speichern");
+    expect(Object.keys(gesendet(aufrufe).pflichtfelder).sort()).toEqual(["kostenposten", "tankung", "wartung"]);
+  });
+});
+
+describe("Papierkorb: leer, ohne Bezeichnung und unbekannter Grund", () => {
+  const korb = (eintraege, antworten = {}) => verwaltung("papierkorb", { antworten: { papierkorb: { eintraege }, ...antworten } });
+  const POSTEN = { tabelle: "kostenposten", id: "p1", geloescht_am: "2026-12-05T17:30:00+00:00", bezeichnung: null, fahrzeug: "Testwagen 1" };
+
+  it("test_p28 ein leerer Papierkorb wird in Worten gemeldet", async () => {
+    const { el } = await korb([]);
+    expect(knopf(el, "Wiederherstellen")).toBeFalsy();
+    expect(text(el)).toMatch(/leer/i);
+  });
+
+  it("test_p28 ein Eintrag ohne Bezeichnung und eine unbekannte Ablehnung", async () => {
+    const { el } = await korb([POSTEN], { papierkorb_wiederherstellen: wirfFehler("intern", "roh") });
+    expect(text(el)).toContain("Testwagen 1");
+    await druecke(el, "Wiederherstellen");
+    expect(text(el)).toContain("Interner Fehler");
+    expect(text(el)).not.toContain("roh");
+  });
+});
+
+describe("Verwaltung: eigene Einstellungen nicht ladbar", () => {
+  it("test_p28 die Fahrzeugliste erscheint trotzdem", async () => {
+    const { el } = await verwaltung("fahrzeuge", { antworten: { eigene_einstellungen: wirfFehler("intern", "roh") } });
+    expect(text(el)).toContain("Testwagen 1");
   });
 });
