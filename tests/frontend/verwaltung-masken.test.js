@@ -238,6 +238,13 @@ describe("Besitz", () => {
     expect(feld(el, name)).toBeTruthy();
   });
 
+  it("test_p28 A8 die Fahrzeugmaske hat keine Einstellung „Bezug der Anzeige“", async () => {
+    const { el } = await verwaltung("fahrzeuge", { fahrzeuge: [{ ...benziner(1), besitz: null }] });
+    await oeffneZeile(el, "Testwagen 1");
+    expect(text(el)).toContain("Antrieb");
+    expect(text(el)).not.toContain("Bezug der Anzeige");
+  });
+
   it("test_p28 die Staffel ist sichtbar, aber nicht wählbar", async () => {
     const { el } = await dialog();
     await nimm(el, "Art", "Leasing/Miete");
@@ -251,7 +258,7 @@ describe("Besitz", () => {
     ["besitz_ueberlappt", /überlapp|überschneid/i],
     ["besitz_vorhanden", /bereits|schon/i],
   ])("test_p28 %s erscheint in Worten", async (grund, muster) => {
-    const { el, aufrufe } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", grund) });
+    const { el, aufrufe } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", `Ungültige Angabe: ${grund}.`) });
     await nimm(el, "Art", "Kauf");
     await nimm(el, "Bezugsweg", "freier Markt");
     setze(el, "Beginn", "2026-01-01");
@@ -463,10 +470,10 @@ describe("Name des Erfassers", () => {
 describe("Eine Hauptschaltfläche", () => {
   it.each(["Neues Fahrzeug", "Neue Regel"])("test_p22 Dialog zu „%s“ hat genau eine", async (name) => {
     const { el } = await verwaltung(name === "Neue Regel" ? "regeln" : "fahrzeuge");
-    expect(suche(el, ".haupt").length).toBeLessThanOrEqual(1);
+    expect(suche(el, "[class~=haupt]").length).toBeLessThanOrEqual(1);
     await druecke(el, name);
     const dialoge = suche(el, "ccp-dialog");
     expect(dialoge).toHaveLength(1);
-    expect(suche(dialoge[0], ".haupt")).toHaveLength(1);
+    expect(suche(dialoge[0], "[class~=haupt]")).toHaveLength(1);
   });
 });

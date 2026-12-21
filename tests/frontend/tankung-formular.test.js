@@ -92,15 +92,12 @@ describe("Anordnung (C2)", () => {
     expect(beschriftung(bord.labels[0])).not.toContain("(optional)");
   });
 
-  it("Land, Währung, Tags, Kommentar und die Merker liegen im aufklappbaren Bereich", async () => {
+  it("Land, Währung, Tags und Kommentar liegen im aufklappbaren Bereich", async () => {
     const { el } = await bereit();
     const zusammen = suche(el, "details").find((d) => d.textContent.includes("Land, Währung, Tags, Kommentar"));
     expect(zusammen).toBeTruthy();
     expect(zusammen.open).toBe(false);
     for (const n of ["Land", "Währung", "Kommentar"]) expect(enthaelt(zusammen, feld(el, n))).toBe(true);
-    for (const n of ["Angaben geschätzt"]) {
-      expect(zusammen.contains(schalter(el, n))).toBe(true);
-    }
   });
 
   it("Kilometerstand nennt die Kilometer seit der letzten Tankung", async () => {

@@ -266,20 +266,6 @@ describe("Gesendete Werte", () => {
     }
   });
 
-  it("Merker senden ihre Kennungen", async () => {
-    const { el, aufrufe } = await bereit();
-    for (const name of ["Anzeige geschätzt", "km geschätzt", "Tankinhalt geschätzt", "Bordcomputer zurückgesetzt"]) {
-      const s = schalter(el, name);
-      expect(s, name).toBeTruthy();
-      umschalten(s);
-    }
-    await ruhe(3);
-    await sende(el, aufrufe);
-    expect([...werteVon(aufrufe).merker].sort()).toEqual(
-      ["anzeige_geschaetzt", "km_geschaetzt", "reset", "tankinhalt_geschaetzt"].sort(),
-    );
-  });
-
   it("Tags aus der Liste lassen sich mehrfach wählen", async () => {
     const { el, aufrufe } = await bereit();
     for (const name of AUSWAHL.tags) await waehle(el, "Tags", name);
@@ -394,7 +380,7 @@ describe("Profil der Pflichtfelder", () => {
     expect(await sende(el, aufrufe)).toHaveLength(1);
   });
 
-  it("Land, Währung und Merker liegen im aufklappbaren Bereich", async () => {
+  it("Land und Währung liegen im aufklappbaren Bereich", async () => {
     const { el } = await bereit();
     const details = suche(el, "details");
     expect(details[0].querySelector("summary").textContent).toContain("Land, Währung, Tags, Kommentar");

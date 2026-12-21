@@ -76,29 +76,19 @@ def test_p24_bei_beiden_angaben_gilt_nachher():
     assert _stuecke([_a(), _b(fuellstand=60, fuellstand_vorher=10), _c()]) == gleich
 
 
-def test_p24_geschaetzte_betankung_mit_fuellstand_ist_messpunkt():
-    stuecke = _stuecke(
-        [
-            _a(),
-            _b(menge=15_000, fuellstand=80, merker=("tankinhalt_geschaetzt",)),
-            _c(menge=30_000),
-        ]
+def test_p24_a8_volltankung_mit_altem_merker_bleibt_messpunkt():
+    b = tankung(
+        "2030-03-01",
+        1300,
+        20_000,
+        3500,
+        merker=("tankinhalt_geschaetzt",),
+        id="b",
     )
-    assert stuecke == [
-        ("a", "b", 300, 25_000, True, None),
-        ("b", "c", 300, 20_000, True, None),
+    assert _stuecke([_a(), b, _c()]) == [
+        ("a", "b", 300, 20_000, False, None),
+        ("b", "c", 300, 25_000, False, None),
     ]
-
-
-def test_p24_geschaetzte_betankung_ohne_fuellstand_ist_kein_messpunkt():
-    stuecke = _stuecke(
-        [
-            _a(),
-            _b(menge=15_000, merker=("tankinhalt_geschaetzt",)),
-            _c(menge=30_000),
-        ]
-    )
-    assert stuecke == [("a", "c", 600, 45_000, False, None)]
 
 
 def test_p24_teilbetankung_ohne_fuellstand_zaehlt_zum_naechsten_messpunkt():
@@ -170,10 +160,14 @@ def test_p24_gesamtverbrauch_min_max_und_kosten_bleiben_r5():
     assert _r5(_lauf(mit)) == _r5(_lauf(ohne))
 
 
-@pytest.mark.parametrize("merker", ["anzeige_geschaetzt", "km_geschaetzt"])
-def test_p24_andere_merker_aendern_die_zwischenstuecke_nicht(merker):
-    ohne = [_a(), _b(fuellstand=60), _c()]
-    mit = [_a(), _b(fuellstand=60, merker=(merker,)), _c()]
+@pytest.mark.parametrize(
+    "merker",
+    ["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt", "reset"],
+)
+@pytest.mark.parametrize("weitere", [{"fuellstand": 60}, {"voll": True}])
+def test_p24_a8_merker_aendern_die_zwischenstuecke_nicht(merker, weitere):
+    ohne = [_a(), _b(**weitere), _c()]
+    mit = [_a(), _b(merker=(merker,), **weitere), _c()]
     assert _stuecke(mit) == _stuecke(ohne)
 
 

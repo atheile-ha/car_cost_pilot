@@ -261,7 +261,6 @@ def test_hinweis_codes_feste_liste():
         "fremdwaehrung_abweichung",
         "segment_km_ungueltig",
         "tankung_vor_referenz",
-        "anzeige_bezug_reset",
         "nachzahlung_nicht_berechnet",
         "stromverbrauch_nicht_berechnet",
         "tankvolumen_fehlt",

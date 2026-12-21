@@ -174,7 +174,7 @@ describe("Liste", () => {
     expect(ohne[spalte("bordcomputer")]).toBe("–");
   });
 
-  it("der Dialog zeigt alle Werte eines Eintrags, auch Kommentar, Merker, Land und Originalbetrag", async () => {
+  it("der Dialog zeigt alle Werte eines Eintrags, auch Kommentar, Land und Originalbetrag", async () => {
     const eintrag = tankung(3, {
       land: "CZ",
       waehrung: "CZK",
@@ -187,7 +187,7 @@ describe("Liste", () => {
     const { el } = await liste([eintrag]);
     await klick(tasten(el, "Details")[0]);
     const t = text(el);
-    for (const w of ["1.500,00", "CZK", "CZ", "Tag-Y", "Bordcomputer zurückgesetzt", "Kommentar-Z"]) expect(t, w).toContain(w);
+    for (const w of ["1.500,00", "CZK", "CZ", "Tag-Y", "Kommentar-Z"]) expect(t, w).toContain(w);
   });
 
   it.each([true, false])("ein Klick auf die Zeile bzw. den Eintrag öffnet die Details (schmal=%s)", async (narrow) => {
@@ -437,24 +437,16 @@ describe("Bearbeiten: Einträge mit fehlenden Angaben und nur Geändertes", () =
     expect(Object.keys(gesendet(aufrufe)[0])).toEqual(["zeitpunkt"]);
   });
 
-  it("Merker und Vollgetankt werden gesendet, wenn sie sich ändern", async () => {
-    const { el, aufrufe } = await aendern(tankung(1, { merker: [] }));
-    umschalten(schalter(el, "Angaben geschätzt"));
+  it("Vollgetankt wird gesendet, gespeicherte Merker bleiben unverändert", async () => {
+    const merker = ["reset", "km_geschaetzt"];
+    const { el, aufrufe } = await aendern(tankung(1, { merker }));
+    for (const fehlt of ["Angaben geschätzt", "Bordcomputer zurückgesetzt"]) expect(schalter(el, fehlt), fehlt).toBeFalsy();
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(3);
     await klick(speicherKnopf(el));
     const w = gesendet(aufrufe)[0];
-    expect([...w.merker].sort()).toEqual(["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt"]);
     expect(w.voll).toBe(0);
-  });
-
-  it("ein gesetzter Merker lässt sich wieder abwählen", async () => {
-    const { el, aufrufe } = await aendern(tankung(1, { merker: ["reset", "km_geschaetzt"] }));
-    expect(istAn(schalter(el, "Bordcomputer zurückgesetzt"))).toBe(true);
-    umschalten(schalter(el, "Bordcomputer zurückgesetzt"));
-    await ruhe(3);
-    await klick(speicherKnopf(el));
-    expect(gesendet(aufrufe)).toEqual([{ merker: ["km_geschaetzt"] }]);
+    expect(w.merker ?? merker).toEqual(merker);
   });
 
   it("Verwerfen schließt den Dialog ohne Befehl", async () => {

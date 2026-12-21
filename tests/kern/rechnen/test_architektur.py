@@ -361,9 +361,6 @@ def _alle_codes_ausloesen():
                 tankung("2030-02-05", 11_200, 1000, 100),
             ],
         ),
-        "anzeige_bezug_reset": daten(
-            [besitz()], tankungen_v(), fz=fahrzeug(anzeige_bezug="reset")
-        ),
         "nachzahlung_nicht_berechnet": daten([besitz(km_modell="staffel")]),
         "stromverbrauch_nicht_berechnet": daten(
             [besitz()], fz=fahrzeug(antrieb="elektro", kraftstoffart="strom")

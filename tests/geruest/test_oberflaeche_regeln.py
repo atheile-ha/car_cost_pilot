@@ -139,7 +139,64 @@ def test_importe_nur_relativ_und_lit_nur_aus_vendor(pfad):
         assert adresse.startswith(("./", "../")), adresse
         if "lit" in adresse.lower():
             assert adresse.endswith("vendor/lit/lit-all.min.js"), adresse
-    assert not re.search(r"\bimport\s*\(", code)
+    assert import_verstoesse(pfad.relative_to(FRONTEND).as_posix(), quelle) == []
+
+
+# import() ist allein im Sprachlader erlaubt: Kürzelprüfung davor, Pfad mit „./“.
+SPRACHLADER = "sprachen/index.js"
+SPRACHIMPORT = re.compile(
+    r"\bimport\s*\(\s*(?:/\*.*?\*/\s*)?new\s+URL\(\s*`\./\$\{(\w+)\}\.js`"
+    r"\s*,\s*import\.meta\.url\s*\)\.href\s*\)"
+)
+
+
+def _prueft_kuerzel(quelle: str, variable: str, davor: str) -> bool:
+    pruefung = re.search(rf"if \(!(\w+)\.test\({variable}\)\) return", davor)
+    muster = dict(re.findall(r"const (\w+) = /(.+)/;", quelle))
+    if not pruefung or pruefung[1] not in muster:
+        return False
+    kuerzel = re.compile(muster[pruefung[1]])
+    boese = ["", "../de", "a/b", "de.js", "//x", "de?x", "%2e%2e"]
+    return all(map(kuerzel.search, ["de", "en-gb"])) and not any(
+        map(kuerzel.search, boese)
+    )
+
+
+def import_verstoesse(name: str, quelle: str) -> list[str]:
+    code, _ = zerlegen(quelle)
+    anzahl = len(re.findall(r"\bimport\s*\(", code))
+    if not anzahl:
+        return []
+    if name != SPRACHLADER:
+        return ["import() nur im Sprachlader"]
+    treffer = list(SPRACHIMPORT.finditer(quelle))
+    if len(treffer) != anzahl:
+        return ["import() ohne relativen Pfad „./“"]
+    if not all(_prueft_kuerzel(quelle, t[1], quelle[: t.start()]) for t in treffer):
+        return ["Kürzelprüfung fehlt"]
+    return []
+
+
+LADER = """const CODE = /^[a-z]{2}(-[a-z]{2})?$/;
+if (!CODE.test(code)) return null;
+await import(new URL(`./${code}.js`, import.meta.url).href);
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "quelle", "erlaubt"),
+    [
+        (SPRACHLADER, LADER, True),
+        ("sprachen/de.js", LADER, False),
+        ("index.js", LADER, False),
+        (SPRACHLADER, LADER.replace("if (!CODE.test(code)) return null;", ""), False),
+        (SPRACHLADER, LADER.replace("/^", "/"), False),
+        (SPRACHLADER, LADER.replace("`./", "`../"), False),
+        (SPRACHLADER, LADER + "await import(adresse);", False),
+    ],
+)
+def test_selbsttest_import_ausnahme(name, quelle, erlaubt):
+    assert (import_verstoesse(name, quelle) == []) is erlaubt
 
 
 def test_eigene_elemente_mit_praefix_und_schutz_vor_doppelter_anmeldung():

@@ -1,7 +1,7 @@
 // AP7c Teil C: Formular Tankung (16), Sprung nach dem Speichern (17), Formular Kostenposten (18). Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aufraeumen, aufrufeVon, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
-import { AUSWAHL, benziner, feld, fehlertext, fuelle, istAn, knopf, schalter, setze, tankung, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
+import { AUSWAHL, benziner, feld, fehlertext, fuelle, knopf, schalter, setze, tankung, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
 import { adr, kostenDialog, posAnlegen, posBetraege, positionEntfernen, positionHinzufuegen, positionsBezeichnungen, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { kategorieWaehlen, kostenFuellen, kostenSpeichern } from "./hilfen-kosten.js";
 import { eingabe, tippe } from "./hilfen-ap7c-b.js";
@@ -126,7 +126,6 @@ describe("Formular Tankung: Füllstand", () => {
   });
 });
 
-const MERKER = ["anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt"];
 const auswahlfeld = (el, name) => suche(el, "ccp-auswahlfeld").find((f) => `${f.beschriftung}`.startsWith(name));
 
 describe("Formular Tankung: aufklappbarer Bereich", () => {
@@ -138,16 +137,36 @@ describe("Formular Tankung: aufklappbarer Bereich", () => {
     expect(suche(el, "summary").map((s) => s.textContent).join()).toContain("Land, Währung, Tags, Kommentar");
   });
 
-  it("test_p16 AB-11 ein Schalter „Angaben geschätzt“ setzt die drei Merker; keine Einzelschalter", async () => {
+  const ENTFALLEN = ["Angaben geschätzt", "Anzeige geschätzt", "km geschätzt", "Tankinhalt geschätzt", "Bordcomputer zurückgesetzt"];
+
+  it("test_p16 A8 kein Schalter für geschätzte Angaben, es werden keine Merker gesetzt", async () => {
     const { el, aufrufe } = await bereit();
-    for (const fehlt of ["Anzeige geschätzt", "km geschätzt", "Tankinhalt geschätzt", "Bordcomputer zurückgesetzt"]) {
-      expect(schalter(el, fehlt), fehlt).toBeUndefined();
-    }
+    for (const fehlt of ENTFALLEN) expect(schalter(el, fehlt), fehlt).toBeFalsy();
     await fuelle(el, GUELTIG);
-    umschalten(schalter(el, "Angaben geschätzt"));
-    await ruhe(3);
     await sichern(el);
-    expect([...gesendet(aufrufe).merker].sort()).toEqual(MERKER);
+    expect(gesendet(aufrufe).merker ?? []).toEqual([]);
+  });
+
+  const HINWEIS = "Nur einen sicher richtigen Wert eintragen, im Zweifel leer lassen. Nach jedem Volltanken den Zähler im Fahrzeug zurücksetzen.";
+  const offen = (knoten) => {
+    for (let k = knoten; k; k = k.parentNode ?? k.host) {
+      if (k.hidden || (k.localName === "details" && !k.open && knoten.localName !== "summary")) return false;
+    }
+    return true;
+  };
+  const hinweisZeigt = (el) => suche(el, "*").some((e) => e.textContent.replace(/\s+/g, " ").trim() === HINWEIS && offen(e));
+
+  it("test_p16 A8 am Anzeigewert steht ein ⓘ, per Tastatur und Antippen erreichbar", async () => {
+    const { el, aufrufe } = await bereit();
+    const info = suche(el, "button, summary, [tabindex]").find(
+      (e) => e.tabIndex >= 0 && /ⓘ|Hinweis|Info|Nur einen sicher/.test(`${e.textContent} ${e.getAttribute("aria-label") ?? ""}`),
+    );
+    expect(info, "ⓘ").toBeTruthy();
+    info.focus();
+    info.click();
+    await ruhe(4);
+    expect(hinweisZeigt(el)).toBe(true);
+    expect(gesendet(aufrufe)).toBeUndefined();
   });
 
   async function aendern(merker) {
@@ -166,21 +185,13 @@ describe("Formular Tankung: aufklappbarer Bereich", () => {
     return r;
   }
 
-  it("test_p16 AB-12 ein einzelner Merker bleibt, solange der Schalter unberührt ist", async () => {
+  it("test_p16 A8 beim Ändern bleiben gespeicherte Merker erhalten", async () => {
     const { el, aufrufe } = await aendern(["km_geschaetzt"]);
-    expect(istAn(schalter(el, "Angaben geschätzt"))).toBe(true);
+    expect(schalter(el, "Angaben geschätzt")).toBeFalsy();
     setze(el, "Kilometerstand", "1500");
     await ruhe(3);
     await sichern(el);
     expect(gesendet(aufrufe).merker ?? ["km_geschaetzt"]).toEqual(["km_geschaetzt"]);
-  });
-
-  it("test_p16 AB-12 Ausschalten löscht alle drei Merker", async () => {
-    const { el, aufrufe } = await aendern(["km_geschaetzt"]);
-    umschalten(schalter(el, "Angaben geschätzt"));
-    await ruhe(3);
-    await sichern(el);
-    expect(gesendet(aufrufe).merker).toEqual([]);
   });
 
   const alte = [

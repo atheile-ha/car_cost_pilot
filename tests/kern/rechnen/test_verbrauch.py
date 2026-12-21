@@ -2,7 +2,7 @@
 
 Referenzfall V (Stichtag 31.03.2030):
 T0 Teilbetankung vor der Referenz, T1 Referenz (voll), T2 Teilbetankung, T3 voll
-(Segment 1), T4 voll mit Merker (Segment 2), T5 voll ohne Anzeige (Segment 3),
+(Segment 1), T4 voll mit Merker „Anzeige geschätzt“ (Segment 2), T5 voll ohne Anzeige (Segment 3),
 T6 voll (Segment 4), T7 Teilbetankung nach der letzten Volltankung.
 """
 
@@ -119,17 +119,10 @@ def test_anzeige_vergleich():
     assert v.abweichung_prozent == Decimal("5.401460")  # 0,37 / 6,85 × 100
 
 
-def test_min_max_ohne_gemerkte_segmente():
+def test_min_max_ueber_alle_segmente_auch_gemerkte():
     v = k_v().verbrauch
-    # 6,4; das gemerkte Segment mit 6,0 zählt nicht
-    assert v.min_segment.ende_id == "T5"
+    assert v.min_segment.ende_id == "T4"  # 6,0 trotz Merker
     assert v.max_segment.ende_id == "T3"  # 7,083333
-
-
-def test_min_max_mit_merker_haette_anderes_minimum():
-    v = k_v(merker={"T9": ("reset",)}).verbrauch
-    assert v.min_segment.ende_id == "T4"
-    assert v.max_segment.ende_id == "T3"
 
 
 def test_min_max_gleichstand_frueheres_segment():
@@ -170,41 +163,49 @@ def test_teilbetankung_nach_letzter_volltankung_kein_segment():
 
 
 # ------------------------------------------------------------------ Merker (G4)
-def test_merker_aendern_keine_summen():
-    ohne = k_v(merker={"T9": ()})
-    mit = k_v(
-        merker={
-            "T2": ("km_geschaetzt",),
-            "T3": ("tankinhalt_geschaetzt",),
-            "T5": ("reset",),
-            "T6": ("anzeige_geschaetzt",),
-        }
-    )
+ALLE_MERKER = ("anzeige_geschaetzt", "km_geschaetzt", "tankinhalt_geschaetzt", "reset")
+OHNE = {"T9": ()}
+
+
+def test_merker_aendern_keine_summen_und_kein_min_max():
+    ohne = k_v(merker=OHNE)
+    mit = k_v(merker={f"T{n}": ALLE_MERKER for n in range(8)})
     assert mit.kosten == ohne.kosten
     assert mit.verbrauch.real_l_100km == ohne.verbrauch.real_l_100km
     assert mit.verbrauch.preis_je_liter_cent == ohne.verbrauch.preis_je_liter_cent
     assert [(s.km, s.menge_ml, s.betrag_cent) for s in mit.verbrauch.segmente] == [
         (s.km, s.menge_ml, s.betrag_cent) for s in ohne.verbrauch.segmente
     ]
+    assert mit.verbrauch.min_segment.ende_id == "T4"
+    assert mit.verbrauch.max_segment.ende_id == "T3"
+
+
+@pytest.mark.parametrize("merker", ["km_geschaetzt", "tankinhalt_geschaetzt", "reset"])
+def test_a8_uebrige_merker_ohne_wirkung_auf_den_vergleich(merker):
+    v = k_v(merker={f"T{n}": (merker,) for n in range(8)}).verbrauch
+    assert [s.gemerkt for s in v.segmente] == [False, False, False, False]
+    assert v.anzeige_l_100km == Decimal("6.813333")
+    assert v.abweichung_l_100km == Decimal("0.246667")
 
 
 def test_merker_an_teilbetankung_markiert_ihr_segment():
-    v = k_v(merker={"T2": ("km_geschaetzt",), "T4": ("anzeige_geschaetzt",)}).verbrauch
+    merker = {"T2": ("anzeige_geschaetzt",), "T4": ("anzeige_geschaetzt",)}
+    v = k_v(merker=merker).verbrauch
     assert [s.gemerkt for s in v.segmente] == [True, True, False, False]
     # Vergleich nur noch über Segment 4: Anzeige 6,8, real 6,5
     assert v.anzeige_l_100km == Decimal("6.800000")
     assert v.vergleich_real_l_100km == Decimal("6.500000")
     assert v.abweichung_l_100km == Decimal("0.300000")
     assert v.abweichung_prozent == Decimal("4.615385")  # 0,3 / 6,5 × 100
-    # Min/Max nur über die Segmente 3 (6,4) und 4 (6,5)
-    assert v.min_segment.ende_id == "T5"
-    assert v.max_segment.ende_id == "T6"
+    # Min/Max bleiben über alle Segmente
+    assert v.min_segment.ende_id == "T4"
+    assert v.max_segment.ende_id == "T3"
     assert v.real_l_100km == Decimal("6.525000")
 
 
 def test_vergleich_ueber_mehrere_segmente_ohne_merker():
     """Ohne Merker: Segmente 1, 2 und 4 haben Anzeigewerte (Segment 3 nicht)."""
-    v = k_v(merker={"T9": ()}).verbrauch
+    v = k_v(merker=OHNE).verbrauch
     # Anzeige (7,5 × 600 + 6,0 × 500 + 6,8 × 400) / 1.500 = 10.220 / 1.500
     assert v.anzeige_l_100km == Decimal("6.813333")
     # real 98.500 ml / (10 × 1.500 km)
@@ -215,41 +216,73 @@ def test_vergleich_ueber_mehrere_segmente_ohne_merker():
 
 def test_merker_an_volltankung_nur_fuer_abgeschlossenes_segment():
     """Merker an T3 markiert Segment 1 (T1→T3), nicht Segment 2 (T3→T4)."""
-    v = k_v(merker={"T3": ("tankinhalt_geschaetzt",)}).verbrauch
+    v = k_v(merker={"T3": ("anzeige_geschaetzt",)}).verbrauch
     assert [s.gemerkt for s in v.segmente] == [True, False, False, False]
 
 
-def test_merker_an_referenz_ohne_wirkung():
-    v = k_v(merker={"T1": ("reset",)}).verbrauch
-    assert [s.gemerkt for s in v.segmente] == [False, False, False, False]
-
-
-def test_merker_an_teilbetankung_vor_referenz_ohne_wirkung():
-    v = k_v(merker={"T0": ("km_geschaetzt",)}).verbrauch
-    assert [s.gemerkt for s in v.segmente] == [False, False, False, False]
-
-
-def test_merker_an_teilbetankung_nach_letzter_volltankung_ohne_wirkung():
-    v = k_v(merker={"T7": ("km_geschaetzt",)}).verbrauch
+@pytest.mark.parametrize("name", ["T0", "T1", "T7"])
+def test_merker_ausserhalb_der_segmente_ohne_wirkung(name):
+    """Referenz, Teilbetankung davor und nach der letzten Volltankung."""
+    v = k_v(merker={name: ("anzeige_geschaetzt",)}).verbrauch
     assert [s.gemerkt for s in v.segmente] == [False, False, False, False]
 
 
 def test_alle_segmente_gemerkt():
-    v = k_v(
-        merker={
-            "T3": ("reset",),
-            "T4": ("reset",),
-            "T5": ("reset",),
-            "T6": ("reset",),
-        }
-    ).verbrauch
+    v = k_v(merker={f"T{n}": ("anzeige_geschaetzt",) for n in (3, 4, 5, 6)}).verbrauch
     assert v.real_l_100km == Decimal("6.525000")
-    assert v.min_segment is None
-    assert v.max_segment is None
+    assert v.min_segment.ende_id == "T4"
+    assert v.max_segment.ende_id == "T3"
     assert v.anzeige_l_100km is None
     assert v.vergleich_real_l_100km is None
     assert v.abweichung_l_100km is None
     assert v.abweichung_prozent is None
+
+
+# -------------------------------------------------------------- Nachtrag A8
+def _verbrauch(tankungen):
+    return kz.kennzahlen(daten([besitz(km_beginn=0)], tankungen), HEUTE).verbrauch
+
+
+def test_a8_abweichung_nach_kilometern_gewichtet():
+    """100 km mit 2,0 und 900 km mit 0,2 Abweichung ergeben 0,38, nicht 1,1."""
+    v = _verbrauch(
+        [
+            tankung("2030-01-05", 1000, 40_000, 7000, id="A"),
+            tankung("2030-01-10", 1100, 5_000, 900, id="B", anzeige="7.0"),
+            tankung("2030-02-01", 2000, 54_000, 9000, id="C", anzeige="6.2"),
+        ]
+    )
+    assert v.anzeige_l_100km == Decimal("6.280000")
+    assert v.vergleich_real_l_100km == Decimal("5.900000")
+    assert v.abweichung_l_100km == Decimal("0.380000")
+    assert v.abweichung_prozent == Decimal("6.440678")
+
+
+def test_a8_segment_ohne_anzeige_wird_nicht_zusammengelegt():
+    v = _verbrauch(
+        [
+            tankung("2030-01-05", 1000, 40_000, 7000, id="A"),
+            tankung("2030-01-10", 1500, 45_000, 7900, id="B"),
+            tankung("2030-02-01", 2000, 30_000, 5000, id="C", anzeige="6.5"),
+        ]
+    )
+    assert v.vergleich_real_l_100km == Decimal("6.000000")
+    assert v.abweichung_l_100km == Decimal("0.500000")
+
+
+@pytest.mark.parametrize(("am_vollen", "erwartet"), [(None, None), ("6.5", "6.500000")])
+def test_a8_anzeige_an_teilbetankung_wird_ignoriert(am_vollen, erwartet):
+    v = _verbrauch(
+        [
+            tankung("2030-01-05", 1000, 40_000, 7000, id="A"),
+            tankung(
+                "2030-01-10", 1200, 10_000, 1800, id="B", voll=False, anzeige="9.9"
+            ),
+            tankung("2030-02-01", 1500, 20_000, 3500, id="C", anzeige=am_vollen),
+        ]
+    )
+    assert v.anzeige_l_100km == (None if erwartet is None else Decimal(erwartet))
+    assert v.real_l_100km == Decimal("6.000000")
 
 
 # ------------------------------------------------------- Ungültige Segmente
@@ -337,18 +370,10 @@ def test_sortierung_gleicher_zeitpunkt_und_km_nach_id():
     assert (segment.ende_id, segment.menge_ml) == ("C", 40_000)
 
 
-def test_anzeige_bezug_reset_ohne_vergleich():
-    k = k_v(fz=fahrzeug(anzeige_bezug="reset"))
-    assert "anzeige_bezug_reset" in codes(k.hinweise)
-    assert k.verbrauch.anzeige_l_100km is None
-    assert k.verbrauch.vergleich_real_l_100km is None
-    assert k.verbrauch.abweichung_l_100km is None
-    assert k.verbrauch.abweichung_prozent is None
-    assert k.verbrauch.real_l_100km == Decimal("6.525000")
-
-
-def test_anzeige_bezug_tankung_ohne_reset_hinweis():
-    assert "anzeige_bezug_reset" not in codes(k_v().hinweise)
+def test_a8_bezug_der_anzeige_wirkt_nicht_mehr():
+    mit = k_v(fz=fahrzeug(anzeige_bezug="reset"))
+    assert mit.verbrauch == k_v().verbrauch
+    assert "anzeige_bezug_reset" not in codes(mit.hinweise)
 
 
 @pytest.mark.parametrize(
