@@ -305,5 +305,10 @@ export default {
   "fehler_vorher_nachher": "Der Füllstand vorher muss kleiner als der Füllstand nachher sein.",
   "hinweis_fuellstand_menge": "Die Menge passt nicht zum Füllstand: Nach der Tankanzeige wären etwa {liter} L zu erwarten.",
   "angaben_geschaetzt": "Angaben geschätzt",
+  "aus_fuellstand": "aus Füllstand berechnet",
+  "volltankung": "Volltankung",
+  "grund_fuellstand": "Füllstand unplausibel",
+  "grund_km": "Kilometerstand unplausibel",
+  "grund_tankvolumen": "Tankvolumen fehlt",
   "zuletzt_verwendet": "Zuletzt verwendet am {datum}",
 };

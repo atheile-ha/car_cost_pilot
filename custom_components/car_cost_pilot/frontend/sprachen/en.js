@@ -305,5 +305,10 @@ export default {
   "fehler_vorher_nachher": "The level before must be lower than the level after.",
   "hinweis_fuellstand_menge": "The quantity does not match the level: the fuel gauge suggests about {liter} L.",
   "angaben_geschaetzt": "Values estimated",
+  "aus_fuellstand": "calculated from fill level",
+  "volltankung": "Full fill-up",
+  "grund_fuellstand": "Implausible fill level",
+  "grund_km": "Implausible mileage",
+  "grund_tankvolumen": "Tank volume missing",
   "zuletzt_verwendet": "Last used on {datum}",
 };

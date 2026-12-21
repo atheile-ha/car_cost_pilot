@@ -42,7 +42,6 @@ export class FahrzeugDetail extends DialogeBasis {
       :host([schmal]) .foto { order: -1; width: 100%; }
       :host([schmal]) .verweise { flex-basis: 100%; }
       .gross { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
-      .gross small { font-size: 14px; font-weight: 400; color: var(--ccp-leise); }
       .karte h2 { margin: 0 0 8px; font-size: 14px; }
       .karte .leise, .karte .hinweis { margin: 4px 0; }
       .bestaetigung { display: flex; gap: 8px; align-items: center; }
@@ -299,9 +298,15 @@ export class FahrzeugDetail extends DialogeBasis {
     const titel = f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch;
     return this._bereich(titel, "tankungen", (w) => {
       const tage = new Map(w.eintraege.map((x) => [x.id, String(x.zeitpunkt).slice(0, 10)]));
-      const segmente = (k?.verbrauch.segmente ?? []).filter((s) => s.l_100km !== null && tage.has(s.ende_id));
-      if (segmente.length < 1) return this._leer(titel, t.keine_daten_bereich);
-      const mitAnzeige = segmente.every((s) => s.anzeige !== null);
+      const alle = k?.verbrauch.segmente ?? [];
+      const segmente = alle.filter((s) => s.l_100km !== null && tage.has(s.ende_id));
+      // Zwischenstücke aus dem Füllstand (R5a), soweit dort kein Segment endet.
+      const enden = new Set(alle.map((s) => s.ende_id));
+      const stuecke = (k?.verbrauch.zwischenstuecke ?? []).filter(
+        (z) => z.aus_fuellstand && z.l_100km !== null && !enden.has(z.ende_id) && tage.has(z.ende_id),
+      );
+      if (segmente.length + stuecke.length < 1) return this._leer(titel, t.keine_daten_bereich);
+      const mitAnzeige = segmente.length > 0 && segmente.every((s) => s.anzeige !== null);
       const reihen = [{ name: t.berechnet, farbe: "--ccp-akzent" }, { name: t.anzeigeverbrauch, farbe: "--ccp-leise" }].slice(0, mitAnzeige ? 2 : 1);
       return html`<ccp-diagramm
         .sprache=${this.sprache}
@@ -312,11 +317,18 @@ export class FahrzeugDetail extends DialogeBasis {
           kopf: t.daten_x_achse,
           einheit: "L/100 km",
           stellen: 2,
-          punkte: segmente
+          punkte: [...segmente, ...stuecke]
             .map((s) => ({ ende: tage.get(s.ende_id), s }))
             .sort((a, b) => a.ende.localeCompare(b.ende))
-            .map(({ ende, s }) => ({ datum: ende, text: datum(ende, this.sprache), werte: [s.l_100km, s.anzeige].slice(0, reihen.length) })),
+            .map(({ ende, s }) => ({
+              datum: ende,
+              text: datum(ende, this.sprache),
+              werte: [s.l_100km, s.anzeige ?? null].slice(0, reihen.length),
+              marke: !!s.aus_fuellstand,
+              quelle: s.aus_fuellstand ? t.aus_fuellstand : t.volltankung,
+            })),
           reihen,
+          quelle: stuecke.length > 0 ? t.quelle : null,
         }}
       ></ccp-diagramm>`;
     });

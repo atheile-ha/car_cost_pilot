@@ -143,8 +143,6 @@ img.foto, .leerfoto { width: 128px; aspect-ratio: 16 / 10; object-fit: cover; bo
 .leerfoto { display: grid; place-items: center; background: var(--ccp-ton); color: var(--ccp-leise); }
 .jekm { margin: 16px 0 4px; display: flex; align-items: baseline; gap: 6px; }
 .jekm b { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
-.band { display: flex; gap: 2px; height: 8px; margin: 12px 0; }
-.band i { display: block; border-radius: 4px; min-width: 3px; }
 .werte { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ccp-rand); }
 .werte dt { color: var(--ccp-leise); font-size: 12px; }
 .werte dd { font-size: 16px; font-weight: 500; }
@@ -232,9 +230,6 @@ export const detail = css`
 .kennzahlen dd { font-size: 20px; font-weight: 600; }
 .kennzahlen dd small { font-size: 13px; font-weight: 400; color: var(--ccp-leise); }
 :host([schmal]) .kennzahlen { grid-template-columns: 1fr 1fr; }
-.anteile { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 32px; }
-.anteile div { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.anteile span:nth-child(2) { flex: 1; }
 .punkt { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .legende { display: flex; gap: 16px; font-size: 12px; color: var(--ccp-leise); }
 .legende span { display: inline-flex; align-items: center; gap: 6px; }

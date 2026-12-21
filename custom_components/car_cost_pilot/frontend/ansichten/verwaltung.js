@@ -388,12 +388,6 @@ export class Verwaltung extends AnsichtBasis {
     this.dispatchEvent(new CustomEvent("ccp-darstellung", { detail: { wert }, bubbles: true, composed: true }));
   }
 
-  /** „Speichern“ erscheint erst, wenn die Vorgaben vom gespeicherten Stand abweichen. */
-  _standardGeaendert() {
-    const { einst } = this._daten;
-    return this._land !== einst.standard_land || this._waehrung !== einst.standard_waehrung;
-  }
-
   async _speichereStandardwerte() {
     this._meldung = null;
     try {
@@ -441,9 +435,7 @@ export class Verwaltung extends AnsichtBasis {
           .eintraege=${waehrungsEintraege(this.sprache)}
           @ccp-geaendert=${(e) => (this._waehrung = e.detail.wert)}
         ></ccp-auswahlfeld>
-        ${this._standardGeaendert()
-          ? html`<div><button type="button" class="knopf haupt" @click=${this._speichereStandardwerte}>${t.speichern}</button></div>`
-          : nothing}
+        <div><button type="button" class="knopf haupt" @click=${this._speichereStandardwerte}>${t.speichern}</button></div>
       </div>
     </section>`;
   }

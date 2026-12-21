@@ -126,6 +126,17 @@ export class Tankungen extends DialogeBasis {
       e.original_betrag_cent !== null && e.original_betrag_cent !== undefined
         ? `${dezimal(e.original_betrag_cent / 100, 2, 2, s)} ${e.waehrung ?? ""}`.trim()
         : "";
+    // Verbrauch oder, bei ausgeschlossenem Zwischenstück (R5a), der Grund in Worten.
+    let verbrauch = "";
+    let naeherung = false;
+    if (z && z.l_100km !== null) {
+      naeherung = !!z.aus_fuellstand;
+      verbrauch = `${naeherung ? "≈ " : ""}${dezimal(z.l_100km, 2, 2, s)} L/100 km`;
+    } else if (z?.ausgeschlossen) {
+      verbrauch = z.ausgeschlossen === "km_nicht_positiv" ? t.grund_km : t.grund_fuellstand;
+    } else if (z && this._fuellstandOhneTankvolumen(e)) {
+      verbrauch = t.grund_tankvolumen;
+    }
     return {
       datum: zeitpunktAnzeige(e.zeitpunkt, this.zeitzone),
       km: e.km === null || e.km === undefined ? "" : `${zahl(e.km, s)} km`,
@@ -133,7 +144,8 @@ export class Tankungen extends DialogeBasis {
       menge: `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
       je_liter: z ? `${dezimal(Number(z.cent_je_liter) / 100, 2, 2, s)} €/L` : "",
       betrag: e.betrag_cent === null ? "" : betrag(e.betrag_cent, s),
-      verbrauch: z && z.l_100km !== null ? `${dezimal(z.l_100km, 2, 2, s)} L/100 km` : "",
+      verbrauch,
+      naeherung,
       anzeige: e.anzeige_verbrauch === null || e.anzeige_verbrauch === undefined ? "" : dezimal(e.anzeige_verbrauch, 1, 2, s),
       abweichung: z && z.abweichung !== null && z.abweichung !== undefined ? dezimal(z.abweichung, 2, 2, s) : "",
       teil: Number(e.voll) === 0 ? t.teilbetankung : "",
@@ -147,6 +159,18 @@ export class Tankungen extends DialogeBasis {
       merker: (e.merker ?? []).map((m) => t.merker[m] ?? "").filter(Boolean).join(", "),
       kommentar: e.kommentar ?? "",
     };
+  }
+
+  _fuellstandOhneTankvolumen(e) {
+    const fahrzeug = this._daten.fahrzeuge.find((f) => f.id === this._wahl);
+    return fahrzeug?.tankvolumen_ml == null && (e.fuellstand_prozent ?? e.fuellstand_vorher_prozent) != null;
+  }
+
+  /** Verbrauch in Liste und Tabelle; eine Näherung trägt ihre Erklärung als Titel und für Screenreader. */
+  _verbrauch(w) {
+    if (!w.naeherung) return w.verbrauch;
+    const text = this.t.aus_fuellstand;
+    return html`<span title=${text}>${w.verbrauch}<span class="nur-leser">${text}</span></span>`;
   }
 
   /** Marken: Teilbetankung, Tags, Fremdwährung. */
@@ -168,7 +192,7 @@ export class Tankungen extends DialogeBasis {
       [t.spalte_betrag, w.betrag],
       [t.spalte_fremd, w.fremd],
       [t.land, w.land],
-      [t.spalte_verbrauch, w.verbrauch],
+      [t.spalte_verbrauch, w.naeherung ? `${w.verbrauch} (${t.aus_fuellstand})` : w.verbrauch],
       [t.anzeigeverbrauch, w.anzeige],
       [t.spalte_abweichung, w.abweichung],
       [t.kraftstoffsorte, w.sorte],
@@ -262,7 +286,7 @@ export class Tankungen extends DialogeBasis {
               <td class="r">${w.menge}</td>
               <td class="r">${w.je_liter}</td>
               <td class="r"><b>${w.betrag}</b></td>
-              <td class="r">${w.verbrauch || "–"}</td>
+              <td class="r">${this._verbrauch(w) || "–"}</td>
               <td class="r breit">${w.anzeige || "–"}${w.abweichung ? html`<small>${w.abweichung}</small>` : nothing}</td>
               <td>${w.sorte} ${this._marken(e, w)}</td>
               <td class="aktionen">
@@ -289,7 +313,7 @@ export class Tankungen extends DialogeBasis {
           <b>${w.datum}</b>
           <b class="r zahl">${w.betrag}</b>
           <span class="leise zahl">${w.km}, ${w.menge}</span>
-          <span class="r zahl leise">${w.verbrauch}</span>
+          <span class="r zahl leise">${this._verbrauch(w)}</span>
           <span>${w.sorte} ${this._marken(e, w)}</span>
           ${this._detailsKnopf(e)}
         </div>`;

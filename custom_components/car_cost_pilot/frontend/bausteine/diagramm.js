@@ -1,4 +1,4 @@
-// Eigene SVG-Diagramme: Linien und gestapelte Säulen mit Kästchen, Tastatur und Tabelle; dazu das Band der Kostenanteile.
+// Eigene SVG-Diagramme: Linien und gestapelte Säulen mit Kästchen, Tastatur und Tabelle.
 import { LitElement, css, html, svg } from "../vendor/lit/lit-all.min.js";
 import { achsentext, dezimal } from "../format.js";
 import { detail, grundstile, knoepfe, tabellen } from "../stile.js";
@@ -130,7 +130,13 @@ function gemeinsam(k, breite, lo, hi, sprache, art) {
   return { y, gitter, innenB: breite - LINKS - RECHTS };
 }
 
-const alleWerte = (k) => k.punkte.flatMap((p) => p.werte);
+/** Alle vorhandenen Werte; `null` heißt: diese Reihe hat an dem Punkt keinen. */
+const alleWerte = (k) => k.punkte.flatMap((p) => p.werte).filter((w) => w !== null);
+
+/** Raute als Punktform für Näherungen (`p.marke`). */
+const raute = (x, y, farbe) =>
+  svg`<path class="punkt-naeherung" d="M${x} ${y - 5}L${x + 5} ${y}L${x} ${y + 5}L${x - 5} ${y}Z"
+    style="fill:var(--ccp-flaeche);stroke:var(${farbe});stroke-width:2"></path>`;
 
 const tagNr = (datum) => Date.parse(datum) / TAG_MS;
 
@@ -151,18 +157,23 @@ const ARTEN = {
     x: linienX,
     zeichne(k, breite, cursor, sprache) {
       const n = k.punkte.length;
+      // Jede Reihe hat mindestens einen Wert.
       const { y, gitter } = gemeinsam(k, breite, Math.min(...alleWerte(k)), Math.max(...alleWerte(k)), sprache, "linien");
       const x = (i) => linienX(k, i, breite);
       const modus = punktmodus(n);
       const reihen = k.reihen.map((r, j) => {
-        const pfad = k.punkte.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(p.werte[j])}`).join(" ");
-        const punkte =
-          modus === "punkte"
-            ? k.punkte.map((p, i) => svg`<circle class="punkt-marke" cx=${x(i)} cy=${y(p.werte[j])} r="2.5" style="fill:var(${r.farbe})"></circle>`)
-            : "";
-        const ende = k.punkte.at(-1);
+        const da = k.punkte.map((p, i) => ({ p, i, w: p.werte[j] })).filter((e) => e.w !== null);
+        const pfad = da.map((e, nr) => `${nr === 0 ? "M" : "L"}${x(e.i)} ${y(e.w)}`).join(" ");
+        const punkte = da.map((e) =>
+          e.p.marke
+            ? raute(x(e.i), y(e.w), r.farbe)
+            : modus === "punkte"
+              ? svg`<circle class="punkt-marke" cx=${x(e.i)} cy=${y(e.w)} r="2.5" style="fill:var(${r.farbe})"></circle>`
+              : "",
+        );
+        const ende = da.at(-1);
         return svg`<path class="linie" d=${pfad} style="stroke:var(${r.farbe})"></path>${punkte}
-          <circle class="ende" cx=${x(n - 1)} cy=${y(ende.werte[j])} r="4" style="fill:var(${r.farbe})"></circle>`;
+          ${ende.p.marke ? "" : svg`<circle class="ende" cx=${x(ende.i)} cy=${y(ende.w)} r="4" style="fill:var(${r.farbe})"></circle>`}`;
       });
       const marken = zeitachse(k.punkte[0].datum, k.punkte[n - 1].datum, breite, sprache).map((m) => {
         const mx = tagX(k, tagNr(m.datum), breite);
@@ -198,22 +209,6 @@ const ARTEN = {
 
 /** Name einer Kostenkategorie; der Kraftstoff hat einen eigenen Text. */
 export const kategorieName = (t, name) => (name === "tanken" ? t.kat_tanken : t.kat[name]);
-
-/** Anteile am Band: Kategorien ohne Einnahmen, dazu der Wertverlust; nur positive Beträge. */
-export function bandAnteile(kosten, t) {
-  const teile = Object.entries(kosten.kategorien)
-    .filter(([name]) => !name.startsWith("einnahme"))
-    .map(([name, k]) => ({ name: kategorieName(t, name), cent: k.angerechnet_cent, farbe: `--ccp-d-${name}` }));
-  teile.push({ name: t.kat_wertverlust, cent: kosten.wertverlust.wertverlust_cent, farbe: "--ccp-d-wertverlust" });
-  return teile.filter((a) => a.cent > 0);
-}
-
-/** Band der Kostenanteile; `anteile`: [{ name, cent, farbe }], nur positive Anteile, Einnahmen gehören nicht hinein. */
-export function band(anteile, beschriftung) {
-  return html`<div class="band" role="img" aria-label=${beschriftung}>
-    ${anteile.map((a) => html`<i style="flex:${a.cent};background:var(${a.farbe})" title=${a.name}></i>`)}
-  </div>`;
-}
 
 /**
  * Diagramm mit Kästchen (Maus, Tippen, Pfeiltasten, Escape) und Tabelle.
@@ -316,8 +311,16 @@ export class Diagramm extends LitElement {
   _beschriftung() {
     const k = this.konfig;
     const letzte = k.punkte.at(-1);
-    const werte = k.reihen.map((r, j) => `${r.name} ${this._wert(letzte.werte[j])}`).join(", ");
-    return `${k.titel}: ${werte} (${letzte.text})`;
+    const werte = this._reihenwerte(letzte).map(([name, w]) => `${name} ${w}`).join(", ");
+    return `${k.titel}: ${werte} (${letzte.text}${letzte.marke ? `, ${letzte.quelle}` : ""})`;
+  }
+
+  /** Vorhandene Werte eines Punktes als [Reihenname, Anzeige]; Näherungen tragen „≈“. */
+  _reihenwerte(p) {
+    return this.konfig.reihen
+      .map((r, j) => [r.name, p.werte[j]])
+      .filter(([, w]) => w !== null)
+      .map(([name, w]) => [name, `${p.marke ? "≈ " : ""}${this._wert(w)}`]);
   }
 
   _kaestchen() {
@@ -326,7 +329,8 @@ export class Diagramm extends LitElement {
     const prozent = (ARTEN[k.art].x(k, this._cursor, this._breite) / this._breite) * 100;
     return html`<div class="tipp" role="tooltip" style="left:clamp(0px, calc(${prozent}% - 70px), calc(100% - 160px)); top:0">
       <b>${p.text}</b>
-      ${k.reihen.map((r, j) => html`<div>${r.name}: ${this._wert(p.werte[j])}</div>`)}
+      ${this._reihenwerte(p).map(([name, w]) => html`<div>${name}: ${w}</div>`)}
+      ${p.marke ? html`<div>${p.quelle}</div>` : ""}
     </div>`;
   }
 
@@ -344,13 +348,17 @@ export class Diagramm extends LitElement {
           <tr>
             <th>${k.kopf}</th>
             ${k.reihen.map((r) => html`<th class="r">${r.name} (${k.einheit})</th>`)}
+            ${k.quelle ? html`<th>${k.quelle}</th>` : ""}
           </tr>
         </thead>
         <tbody>
           ${k.punkte.map(
             (p) => html`<tr>
               <td>${p.text}</td>
-              ${p.werte.map((w) => html`<td class="r">${dezimal(w, k.stellen, k.stellen, this.sprache)}</td>`)}
+              ${p.werte.map(
+                (w) => html`<td class="r">${w === null ? "–" : `${p.marke ? "≈ " : ""}${dezimal(w, k.stellen, k.stellen, this.sprache)}`}</td>`,
+              )}
+              ${k.quelle ? html`<td>${p.quelle}</td>` : ""}
             </tr>`,
           )}
         </tbody>
@@ -386,6 +394,7 @@ export class Diagramm extends LitElement {
         ${this._cursor >= 0 ? this._kaestchen() : ""}
       </div>
       ${k.punkte.length === 1 ? html`<p class="leise">${uebersetzer(this.sprache)("ein_messpunkt")}</p>` : ""}
+      ${k.punkte.some((p) => p.marke) ? html`<p class="leise">◇ ≈ ${uebersetzer(this.sprache)("aus_fuellstand")}</p>` : ""}
       ${k.reihen.length > 1
         ? html`<div class="legende">
             ${k.reihen.map((r) => html`<span><i class="punkt" style="background:var(${r.farbe})"></i>${r.name}</span>`)}
