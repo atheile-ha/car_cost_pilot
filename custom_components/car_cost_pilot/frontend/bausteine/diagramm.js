@@ -365,7 +365,9 @@ export class Diagramm extends LitElement {
         <h2>${k.titel}</h2>
         <div class="steuerung">
           <slot name="bedienung"></slot>
-          <button type="button" @click=${() => (this._tabelle = true)}>${uebersetzer(this.sprache)("als_tabelle")}</button>
+          ${k.ohneTabelle
+            ? ""
+            : html`<button type="button" @click=${() => (this._tabelle = true)}>${uebersetzer(this.sprache)("als_tabelle")}</button>`}
         </div>
       </div>
       <div class="diagramm">

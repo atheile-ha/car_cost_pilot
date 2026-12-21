@@ -1,13 +1,18 @@
-// Einstellungen (nur Admins): Kategorien, Auswahllisten, Aufbewahrung und Version.
+// Einstellungen: Darstellung für alle; Standardwerte, Auswahllisten, Aufbewahrung und Version nur für Admins.
 import { css, html, live, nothing } from "../vendor/lit/lit-all.min.js";
 import { eingabefeld } from "../formular.js";
-import { einstellungen, formular, grundstile, karten, knoepfe, rueckmeldung } from "../stile.js";
+import "../bausteine/auswahlfeld.js";
+import { umschaltgruppe } from "../bausteine/wahl.js";
+import { laenderEintraege, waehrungsEintraege } from "../laender.js";
+import { auswahl, einstellungen, formular, grundstile, karten, knoepfe, rueckmeldung } from "../stile.js";
 import { symbol } from "../symbole.js";
 import { AnsichtBasis } from "./basis.js";
 
 const ARTEN = ["benzin", "diesel", "lpg", "cng"];
 const MAX_NAME = 60;
+const DARSTELLUNGEN = ["auto", "hell", "dunkel"];
 const ABSCHNITTE = [
+  ["darstellung", "darstellung"],
   ["kategorien", "abschnitt_kategorien"],
   ["sorten", "abschnitt_sorten"],
   ["tags", "tags"],
@@ -24,6 +29,11 @@ function ganzeZahl(text, von, bis) {
 export class Verwaltung extends AnsichtBasis {
   static properties = {
     ...AnsichtBasis.properties,
+    rechte: { attribute: false },
+    unterpfad: {},
+    _darstellung: { state: true },
+    _land: { state: true },
+    _waehrung: { state: true },
     _auswahl: { state: true },
     _abschnitt: { state: true },
     _kat: { state: true },
@@ -44,12 +54,25 @@ export class Verwaltung extends AnsichtBasis {
     karten,
     einstellungen,
     rueckmeldung,
+    auswahl,
     css`
       [hidden] {
         display: none !important;
       }
       h1 {
         margin-bottom: 16px;
+      }
+      /* Bereichsleiste oben, bei Platzmangel waagerecht scrollbar */
+      .einstellungen {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .abschnitte {
+        display: flex;
+        overflow-x: auto;
+      }
+      .abschnitte button {
+        white-space: nowrap;
+        flex: none;
       }
       .zwei {
         display: grid;
@@ -172,7 +195,10 @@ export class Verwaltung extends AnsichtBasis {
   constructor() {
     super();
     this._auswahl = null;
-    this._abschnitt = "kategorien";
+    this._abschnitt = "darstellung";
+    this._darstellung = "auto";
+    this._land = "";
+    this._waehrung = "";
     this._kat = null;
     this._gesperrt = false;
     this._meldung = null;
@@ -185,14 +211,23 @@ export class Verwaltung extends AnsichtBasis {
   }
 
   async laden() {
+    const eigene = this.api.eigeneEinstellungen().catch(() => null);
+    if (!this.rechte?.verwalten) return { eigene: await eigene };
     const [einst, auswahl] = await Promise.all([this.api.einstellungen(), this.api.auswahllisten()]);
-    return { einst, auswahl };
+    return { eigene: await eigene, einst, auswahl };
   }
 
   willUpdate(geaendert) {
     super.willUpdate(geaendert);
+    if (geaendert.has("unterpfad")) {
+      this._abschnitt = ABSCHNITTE.find(([s]) => s === this.unterpfad)?.[0] ?? "darstellung";
+    }
     if (geaendert.has("_daten") && this._daten) {
-      const { einst, auswahl } = this._daten;
+      const { eigene, einst, auswahl } = this._daten;
+      this._darstellung = DARSTELLUNGEN.includes(eigene?.darstellung) ? eigene.darstellung : "auto";
+      if (!einst) return;
+      this._land = einst.standard_land;
+      this._waehrung = einst.standard_waehrung;
       this._auswahl = auswahl;
       this._tage = String(einst.papierkorb_tage);
       this._monate = String(einst.protokoll_monate);
@@ -333,6 +368,84 @@ export class Verwaltung extends AnsichtBasis {
     } catch (fehler) {
       this._fehlerMelden(fehler);
     }
+  }
+
+  /** Wirkt sofort; schlägt das Speichern fehl, gilt wieder der alte Wert. */
+  async _waehleDarstellung(wert) {
+    const alt = this._darstellung;
+    this._meldung = null;
+    this._setzeDarstellung(wert);
+    try {
+      await this.api.eigeneEinstellungSpeichern("darstellung", wert);
+    } catch (fehler) {
+      this._setzeDarstellung(alt);
+      this._fehlerMelden(fehler);
+    }
+  }
+
+  _setzeDarstellung(wert) {
+    this._darstellung = wert;
+    this.dispatchEvent(new CustomEvent("ccp-darstellung", { detail: { wert }, bubbles: true, composed: true }));
+  }
+
+  /** „Speichern“ erscheint erst, wenn die Vorgaben vom gespeicherten Stand abweichen. */
+  _standardGeaendert() {
+    const { einst } = this._daten;
+    return this._land !== einst.standard_land || this._waehrung !== einst.standard_waehrung;
+  }
+
+  async _speichereStandardwerte() {
+    this._meldung = null;
+    try {
+      await this.api.einstellungenSpeichern({ standard_land: this._land, standard_waehrung: this._waehrung });
+      Object.assign(this._daten.einst, { standard_land: this._land, standard_waehrung: this._waehrung });
+      this._meldung = { fehler: false, text: this.t.gespeichert };
+    } catch (fehler) {
+      this._fehlerMelden(fehler);
+    }
+  }
+
+  _darstellungAbschnitt() {
+    const t = this.t;
+    return html`<section class="karte">
+        <h3>${t.darstellung}</h3>
+        ${umschaltgruppe({
+          eintraege: DARSTELLUNGEN.map((wert) => ({ wert, text: t[`darstellung_${wert}`] })),
+          gewaehlt: this._darstellung,
+          bei: (wert) => this._waehleDarstellung(wert),
+          beschriftung: t.darstellung,
+        })}
+      </section>
+      ${this.rechte?.verwalten ? this._standardwerte() : nothing}`;
+  }
+
+  _standardwerte() {
+    const t = this.t;
+    return html`<section class="karte">
+      <h3>${t.standardwerte}</h3>
+      <p class="hinweis">${t.standardwerte_hinweis}</p>
+      <div class="aufbewahrung">
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.standardland}
+          .wert=${this._land}
+          .eintraege=${laenderEintraege(this.sprache)}
+          @ccp-geaendert=${(e) => (this._land = e.detail.wert)}
+        ></ccp-auswahlfeld>
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.standardwaehrung}
+          .wert=${this._waehrung}
+          .eintraege=${waehrungsEintraege(this.sprache)}
+          @ccp-geaendert=${(e) => (this._waehrung = e.detail.wert)}
+        ></ccp-auswahlfeld>
+        ${this._standardGeaendert()
+          ? html`<div><button type="button" class="knopf haupt" @click=${this._speichereStandardwerte}>${t.speichern}</button></div>`
+          : nothing}
+      </div>
+    </section>`;
   }
 
   // ------------------------------------------------------------------ Darstellung
@@ -514,22 +627,31 @@ export class Verwaltung extends AnsichtBasis {
     </section>`;
   }
 
+  _oeffneBereich(schluessel) {
+    this._abschnitt = schluessel;
+    const adresse = `/car_cost_pilot/verwaltung/${schluessel}`;
+    this.dispatchEvent(new CustomEvent("ccp-navigieren", { detail: { adresse }, bubbles: true, composed: true }));
+  }
+
   inhalt() {
     const t = this.t;
     const m = this._meldung;
+    const meldung = m ? html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>` : nothing;
+    if (!this.rechte?.verwalten) return html`${meldung}${this._darstellungAbschnitt()}`;
     const bereiche = {
+      darstellung: this._darstellungAbschnitt(),
       kategorien: this._kategorien(),
       sorten: this._sorten(),
       tags: this._tags(),
       aufbewahrung: this._aufbewahrung(),
       ueber: this._ueber(),
     };
-    return html`${m ? html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>` : nothing}
+    return html`${meldung}
       <div class="einstellungen">
         <nav class="abschnitte">
           ${ABSCHNITTE.map(
             ([schluessel, text]) =>
-              html`<button type="button" aria-pressed=${String(this._abschnitt === schluessel)} @click=${() => (this._abschnitt = schluessel)}>
+              html`<button type="button" aria-pressed=${String(this._abschnitt === schluessel)} @click=${() => this._oeffneBereich(schluessel)}>
                 ${t[text]}
               </button>`,
           )}

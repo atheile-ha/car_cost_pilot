@@ -1,7 +1,7 @@
 // Ansicht „Kosten“: Kostenposten je Fahrzeug mit Einzelansicht, Neu, Bearbeiten und Löschen in Dialogen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, datum, zahl, zustand } from "../format.js";
-import { schluesselfeld } from "../formular.js";
+import "../bausteine/auswahlfeld.js";
 import { symbol } from "../symbole.js";
 import { DialogeBasis } from "./dialoge-basis.js";
 import { fahrzeugwahl, waehlbareFahrzeuge } from "../bausteine/wahl.js";
@@ -15,6 +15,8 @@ export class Kosten extends DialogeBasis {
     ...DialogeBasis.properties,
     inaktivAnzeigen: { type: Boolean },
     fahrzeugwahl: {},
+    unterpfad: {},
+    offen: { type: Number },
     _wahl: { state: true },
     _liste: { state: true },
     _anzahl: { state: true },
@@ -24,6 +26,16 @@ export class Kosten extends DialogeBasis {
   static styles = [
     DialogeBasis.styles,
     css`
+      .werkzeuge {
+        align-items: flex-end;
+        margin-bottom: 24px;
+      }
+      .werkzeuge ccp-auswahlfeld {
+        min-width: 220px;
+      }
+      :host([schmal]) .werkzeuge ccp-auswahlfeld {
+        width: 100%;
+      }
       .tabelle {
         container-type: inline-size;
       }
@@ -75,7 +87,7 @@ export class Kosten extends DialogeBasis {
     const eintraege = fahrzeuge.eintraege;
     if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
     if (this._wahl === null) {
-      const gemerkt = eintraege.find((f) => f.id === this.fahrzeugwahl);
+      const gemerkt = eintraege.find((f) => f.id === this.unterpfad) ?? eintraege.find((f) => f.id === this.fahrzeugwahl);
       const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }
@@ -347,9 +359,23 @@ export class Kosten extends DialogeBasis {
     }
     return html`<div class="werkzeuge">
         ${fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.kategorie}
+          .wert=${this._filter}
+          .eintraege=${[{ schluessel: "", text: t.alle_kategorien }, ...KATEGORIEN.map((k) => ({ schluessel: k, text: this._katName(k) }))]}
+          @ccp-geaendert=${(ev) => {
+            this._filter = ev.detail.wert;
+            this._anzahl = SEITE;
+          }}
+        ></ccp-auswahlfeld>
         <span class="luft"></span>
         ${r.erfassen && r.finanzdetails
-          ? html`<a class="knopf" href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}>${t.ansicht_offen}</a>`
+          ? html`<a class="knopf" href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}
+              >${this.offen > 0 ? `${t.ansicht_offen} (${this.offen})` : t.ansicht_offen}${this.offen > 0
+                ? html`<i class="warnpunkt" aria-hidden="true"></i><span class="nur-leser">${t.offene_posten_vorhanden}</span>`
+                : nothing}</a>`
           : nothing}
         ${r.erfassen || r.verwalten
           ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("neu")}>
@@ -358,18 +384,6 @@ export class Kosten extends DialogeBasis {
           : nothing}
       </div>
       ${!r.finanzdetails ? html`<p class="hinweis">${t.nur_eigene}</p>` : nothing}
-      ${this._dialog
-        ? nothing
-        : schluesselfeld({
-            id: "filter-kategorie",
-            label: t.kategorie,
-            wert: this._filter,
-            optionen: KATEGORIEN.map((k) => ({ wert: k, text: this._katName(k) })),
-            bei: (v) => {
-              this._filter = v;
-              this._anzahl = SEITE;
-            },
-          })}
       ${this.meldungHtml()} ${liste} ${this.dialogHtml()}`;
   }
 }

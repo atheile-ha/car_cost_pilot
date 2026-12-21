@@ -244,12 +244,17 @@ class CarCostPilotPanel extends LitElement {
     this._el.benutzer = this._benutzer;
     this._el.zeitzone = this._hass.config.time_zone;
     this._el.unterpfad = unterpfad;
+    this._el.offen = this._offen;
     this._el.inaktivAnzeigen = this._inaktivZeigen;
     // Erfassen bekommt keine Vorauswahl.
     this._el.fahrzeugwahl = aktiv.kennung === "tanken" ? null : this._fahrzeug;
     return html`<div
       @ccp-unauthorized=${() => this._unberechtigt()}
       @ccp-navigieren=${(e) => navigiere(e.detail.adresse, false)}
+      @ccp-darstellung=${(e) => {
+        this._wahl = e.detail.wert;
+        this._farbe();
+      }}
       @ccp-fahrzeug-gewaehlt=${(e) => {
         this._fahrzeug = e.detail.id;
       }}

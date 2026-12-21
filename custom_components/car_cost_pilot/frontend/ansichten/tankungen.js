@@ -13,6 +13,7 @@ export class Tankungen extends DialogeBasis {
     ...DialogeBasis.properties,
     inaktivAnzeigen: { type: Boolean },
     fahrzeugwahl: {},
+    unterpfad: {},
     _wahl: { state: true },
     _liste: { state: true },
     _zeilen: { state: true },
@@ -57,7 +58,7 @@ export class Tankungen extends DialogeBasis {
     const eintraege = fahrzeuge.eintraege.filter((f) => f.typ === "real" && f.kraftstoffart !== "strom");
     if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
     if (this._wahl === null) {
-      const gemerkt = eintraege.find((f) => f.id === this.fahrzeugwahl);
+      const gemerkt = eintraege.find((f) => f.id === this.unterpfad) ?? eintraege.find((f) => f.id === this.fahrzeugwahl);
       const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }

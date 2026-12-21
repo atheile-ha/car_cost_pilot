@@ -14,7 +14,7 @@ export const ANSICHTEN = [
     titel: "ansicht_fahrzeuge",
     symbol: "auto",
     element: "ccp-fahrzeuge",
-    recht: (rechte) => rechte.erfassen || rechte.finanzdetails || rechte.verwalten,
+    recht: (rechte) => rechte.erfassen || rechte.finanzdetails,
   },
   {
     kennung: "tanken",
@@ -28,14 +28,14 @@ export const ANSICHTEN = [
     titel: "ansicht_tankungen",
     symbol: "energie",
     element: "ccp-tankungen",
-    recht: (rechte) => rechte.erfassen || rechte.finanzdetails || rechte.verwalten,
+    recht: (rechte) => rechte.erfassen || rechte.finanzdetails,
   },
   {
     kennung: "kosten",
     titel: "ansicht_kosten",
     symbol: "euro",
     element: "ccp-kosten",
-    recht: (rechte) => rechte.erfassen || rechte.finanzdetails || rechte.verwalten,
+    recht: (rechte) => rechte.erfassen || rechte.finanzdetails,
   },
   {
     kennung: "offen",

@@ -3,7 +3,6 @@ import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { besitzdauer, datum, dezimal, zahl, zustand } from "../format.js";
 import { schalterfeld } from "../formular.js";
 import { karten, formular } from "../stile.js";
-import { band, bandAnteile } from "../bausteine/diagramm.js";
 import { istInaktiv } from "../bausteine/wahl.js";
 import { AnsichtBasis } from "./basis.js";
 import "./fahrzeug-detail.js";
@@ -35,17 +34,34 @@ export class Fahrzeuge extends AnsichtBasis {
       .kopfzeile {
         margin-bottom: 12px;
       }
+      .foto {
+        display: block;
+        width: calc(100% + 40px);
+        margin: -20px -20px 12px;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        border-radius: 12px 12px 0 0;
+      }
+      h2.gruppe {
+        margin: 24px 0 8px;
+        font-size: 14px;
+      }
     `,
   ];
 
   laden() {
     // Unter einer Fahrzeugkennung lädt die Detailansicht selbst.
-    if (this.unterpfad) return Promise.resolve({ fahrzeuge: [], vergleich: null });
+    if (this.unterpfad) return Promise.resolve({ fahrzeuge: [], vergleich: null, bilder: {} });
     // Fällt nur vergleich aus, bleiben die Kacheln ohne Werte stehen.
     return Promise.all([
       this.api.fahrzeuge(Boolean(this.inaktivAnzeigen)),
       this.api.vergleich().catch(() => null),
-    ]).then(([f, v]) => ({ fahrzeuge: f.eintraege, vergleich: v && new Map(v.eintraege.map((k) => [k.fahrzeug_id, k])) }));
+      this.api.fahrzeugbilderKlein().catch(() => null),
+    ]).then(([f, v, b]) => ({
+      fahrzeuge: f.eintraege,
+      vergleich: v && new Map(v.eintraege.map((k) => [k.fahrzeug_id, k])),
+      bilder: b?.bilder ?? {},
+    }));
   }
 
   updated(geaendert) {
@@ -82,21 +98,25 @@ export class Fahrzeuge extends AnsichtBasis {
   }
 
   inhalt() {
-    const { fahrzeuge, vergleich } = this._daten;
+    const { fahrzeuge, vergleich, bilder } = this._daten;
+    const karten = (liste) => html`<div class="karten">${liste.map((f) => this._karte(f, vergleich?.get(f.id), bilder[f.id]))}</div>`;
+    const inaktiv = fahrzeuge.filter(istInaktiv);
     const t = this.t;
     return html`${vergleich === null && fahrzeuge.length > 0
         ? html`<p class="meldung fehler" role="alert">${t.vergleich_fehler}</p>`
         : nothing}
       ${fahrzeuge.length === 0
         ? html`<p>${t.keine_fahrzeuge}</p>`
-        : html`<div class="karten">${fahrzeuge.map((f) => this._karte(f, vergleich?.get(f.id)))}</div>`}`;
+        : html`${karten(fahrzeuge.filter((f) => !istInaktiv(f)))}
+          ${inaktiv.length ? html`<h2 class="gruppe">${t.inaktive_fahrzeuge}</h2>${karten(inaktiv)}` : nothing}`}`;
   }
 
-  _karte(f, k) {
+  _karte(f, k, bild) {
     const t = this.t;
     const zst = zustand(f.besitz, this.heute);
     const technik = [[f.hersteller, f.modell].filter(Boolean).join(" "), t.antrieb[f.antrieb]].filter(Boolean).join(", ");
     return html`<a class="karte" href=${`/car_cost_pilot/fahrzeuge/${f.id}`}>
+      ${bild ? html`<img class="foto" src=${bild} alt=${f.name} loading="lazy" />` : nothing}
       <div class="titelzeile">
         <b>${f.name}</b>
         ${istInaktiv(f) ? html`<small>${t.inaktiv}</small>` : nothing}
@@ -132,8 +152,7 @@ export class Fahrzeuge extends AnsichtBasis {
     }
     const je = k.kosten.je_km.gesamt;
     if (je === null) return html`<div class="jekm">${t.keine_kosten_je_km}</div>`;
-    return html`<div class="jekm"><b>${dezimal(je, 1, 1, this.sprache)}</b> ${t.cent_je_km}</div>
-      ${band(bandAnteile(k.kosten, t), t.zusammensetzung)}`;
+    return html`<div class="jekm"><b>${dezimal(je, 1, 1, this.sprache)}</b> ${t.cent_je_km}</div>`;
   }
 
   _hinweise(k) {

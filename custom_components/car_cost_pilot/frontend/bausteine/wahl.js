@@ -6,9 +6,10 @@ export const istInaktiv = (fahrzeug) => Boolean(fahrzeug.besitz?.ende);
 
 /** Fahrzeuge für die Auswahl: ohne Elektroantrieb, wenn `tank`; inaktive nur angezeigt oder gewählt. */
 export function waehlbareFahrzeuge(fahrzeuge, { tank = false, inaktivAnzeigen = false, gewaehlt = null } = {}) {
-  return fahrzeuge.filter(
-    (f) => (!tank || f.antrieb !== "elektro") && (inaktivAnzeigen || f.id === gewaehlt || !istInaktiv(f)),
-  );
+  // Inaktive stehen am Ende
+  return fahrzeuge
+    .filter((f) => (!tank || f.antrieb !== "elektro") && (inaktivAnzeigen || f.id === gewaehlt || !istInaktiv(f)))
+    .sort((a, b) => istInaktiv(a) - istInaktiv(b));
 }
 
 /** Umschaltgruppe: `eintraege` sind { wert, text }, `bei(wert)` meldet die Wahl. */
