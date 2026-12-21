@@ -33,6 +33,7 @@ class CcpAuswahlfeld extends LitElement {
     wert: { attribute: false },
     sprache: { type: String },
     fehlertext: { attribute: false },
+    pflicht: { attribute: false },
     _text: { state: true },
     _offen: { state: true },
     _aktiv: { state: true },
@@ -234,6 +235,7 @@ class CcpAuswahlfeld extends LitElement {
           autocomplete="off"
           aria-autocomplete="list"
           aria-labelledby="${this._kennung}-label"
+          aria-required=${this.pflicht ? "true" : nothing}
           aria-expanded=${hatListe ? "true" : "false"}
           aria-controls="${this._kennung}-liste"
           aria-activedescendant=${hatListe && this._aktiv >= 0 ? `${this._kennung}-o${this._aktiv}` : nothing}

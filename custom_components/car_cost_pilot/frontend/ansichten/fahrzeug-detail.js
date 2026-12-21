@@ -287,7 +287,7 @@ export class FahrzeugDetail extends DialogeBasis {
     return this._bereich(t.kraftstoffpreis, "tankungen", (w) => {
       const p = this._sortiert(w)
         .filter((x) => x.menge_ml > 0 && x.betrag_cent != null)
-        .map((x) => ({ tag: String(x.zeitpunkt).slice(0, 10), wert: (x.betrag_cent * 10) / x.menge_ml / 100 }));
+        .map((x) => ({ tag: String(x.zeitpunkt).slice(0, 10), wert: (x.betrag_cent * 10) / x.menge_ml }));
       return this._linie(t.kraftstoffpreis, p, "€/L", 3);
     });
   }
