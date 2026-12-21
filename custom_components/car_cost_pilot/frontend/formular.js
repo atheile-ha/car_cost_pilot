@@ -72,7 +72,7 @@ export function eingabefeld(f) {
       aria-required=${a.pflicht}
       aria-invalid=${a.ungueltig}
       aria-describedby=${a.beschrieben}
-      @input=${(e) => f.bei(e.target.value)}
+      @input=${f.bei && ((e) => f.bei(e.target.value))}
     />`,
   );
 }

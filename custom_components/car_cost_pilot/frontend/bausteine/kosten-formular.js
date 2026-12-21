@@ -535,7 +535,7 @@ export class KostenFormular extends LitElement {
         bei: (v) => this._setze("km", v),
       });
     const gespeichert = this.eintrag && (this.eintrag.leistung_von || this.eintrag.leistung_bis);
-    const mitSchalter = ZEITRAUM.includes(w.kategorie) || (!!gespeichert && w.kategorie === (this.eintrag.kategorie ?? ""));
+    const mitSchalter = ZEITRAUM.includes(w.kategorie) || (!!gespeichert && w.kategorie === this.eintrag.kategorie);
     const zeitraum = () => html`<div class="zeile">${eingabefeld({
         id: "leistung_von",
         label: t.von,

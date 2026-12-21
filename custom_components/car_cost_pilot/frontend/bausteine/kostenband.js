@@ -156,7 +156,7 @@ export class Kostenband extends LitElement {
       <ul>
         <li class="summe"><span></span><span>${t.gesamt}</span><span class="zahl">${gesamt}</span><span></span></li>
       </ul>
-      ${(this.hinweise ?? []).map((h) => html`<p class="hinweis">${h}</p>`)}
+      ${this.hinweise.map((h) => html`<p class="hinweis">${h}</p>`)}
       ${this._tabelle ? this._tabellenDialog(t, [...ausgaben, ...einnahmen], anteil, einheit, gesamt) : nothing}`;
   }
 

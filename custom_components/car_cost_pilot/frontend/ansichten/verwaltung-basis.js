@@ -95,7 +95,7 @@ export class VerwaltungBasis extends DialogeBasis {
     return eingabefeld({
       id: k,
       label,
-      wert: this._w[k] ?? "",
+      wert: this._w[k],
       fehler: this._f[k],
       optional: o.pflicht ? undefined : this.t.optional,
       ...o,
@@ -110,7 +110,7 @@ export class VerwaltungBasis extends DialogeBasis {
         art=${o.frei ? "frei" : "auswahl"}
         .sprache=${this.sprache}
         .beschriftung=${label}
-        .wert=${this._w[k] ?? ""}
+        .wert=${this._w[k]}
         .eintraege=${paare.map(([schluessel, text]) => ({ schluessel, text }))}
         .fehlertext=${this._f[k]}
         .pflicht=${!!o.pflicht}
@@ -131,7 +131,7 @@ export class VerwaltungBasis extends DialogeBasis {
   /** Server-Antwort am passenden Feld oder als Meldung im Dialog. */
   async fehlerZeigen(err) {
     const grund = GRUENDE.find((g) => err?.text?.includes(g));
-    const spalte = /Ungültige (?:Angabe|Eingabe): (\w+)/.exec(err?.text ?? "")?.[1];
+    const spalte = /Ungültige (?:Angabe|Eingabe): (\w+)/.exec(err?.text)?.[1];
     const text = this.grundText(err) ?? (spalte ? this.t.vw.fehler_wert : null);
     const feld = GRUND_FELD[grund] ?? spalte;
     if (text && feld in this._w) return this.zeigeFehlerfelder({ [feld]: text });

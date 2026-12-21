@@ -127,7 +127,7 @@ export class VerwaltungProtokoll extends VerwaltungBasis {
               <td><button type="button" class="zeilenknopf">${zeitpunktAnzeige(e.zeitpunkt, this.zeitzone)}</button></td>
               <td>${this._name(e)}</td>
               <td>${t.vw.aktionen[e.aktion.replace(/^import$/, "einfuhr")]}</td>
-              <td>${t.vw.tabellen[e.tabelle] ?? e.tabelle}</td>
+              <td>${t.vw.tabellen[e.tabelle]}</td>
               <td>${this._eintragsname(e)}</td>
             </tr>`,
           )}

@@ -196,7 +196,7 @@ class CcpAuswahlfeld extends LitElement {
 
   _liste(t, treffer) {
     if (treffer.length === 0) {
-      return this.art === "auswahl" ? html`<div class="leer">${t("keine_treffer")}</div>` : nothing;
+      return html`<div class="leer">${t("keine_treffer")}</div>`;
     }
     const sichtbar = treffer.slice(this._start, this._start + SICHTBAR);
     const oben = this._start;

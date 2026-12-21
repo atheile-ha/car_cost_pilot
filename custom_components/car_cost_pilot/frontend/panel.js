@@ -278,7 +278,6 @@ class CarCostPilotPanel extends LitElement {
       ansicht_tanken: () => t("ansicht_tanken"),
       ansicht_tankungen: () => t("ansicht_tankungen"),
       ansicht_kosten: () => t("ansicht_kosten"),
-      ansicht_offen: () => t("ansicht_offen"),
       ansicht_verwaltung: () => t("ansicht_verwaltung"),
     };
     return titel_map[titel]();

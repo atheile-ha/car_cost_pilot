@@ -459,7 +459,6 @@ export class FahrzeugDetail extends DialogeBasis {
   /** Der Wert-Dialog hat seine Schaltflächen im Formular. */
   formularFuss(art, eintrag) {
     if (art === "restwert") return nothing;
-    if (art !== "wertverlauf") return super.formularFuss(art, eintrag);
     return this.rechte?.verwalten
       ? html`<div slot="fuss" class="dialogfuss-inhalt">
           <button type="button" class="knopf haupt" @click=${() => this._wertOeffnen(null)}>${this.t.wert_eintragen}</button>

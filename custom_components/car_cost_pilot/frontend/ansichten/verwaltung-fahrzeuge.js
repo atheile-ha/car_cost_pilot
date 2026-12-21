@@ -233,7 +233,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
         ${this.textFeld("modell", t.modell, { pflicht: true })}
         ${this.wahlFeld("antrieb", t.antrieb_name, ANTRIEBE.map((a) => [a, t.vw.antrieb[a]]), { pflicht: true })}
         ${elektro
-          ? eingabefeld({ id: "kraftstoffart", label: t.vw.kraftstoffart, wert: t.kraftstoff.strom, nurLesen: true, bei() {} })
+          ? eingabefeld({ id: "kraftstoffart", label: t.vw.kraftstoffart, wert: t.kraftstoff.strom, nurLesen: true })
           : this.wahlFeld("kraftstoffart", t.vw.kraftstoffart, KRAFTSTOFFE.map((k) => [k, t.kraftstoff[k]]), {
               pflicht: true,
             })}
@@ -255,7 +255,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
           ${this.textFeld("mindest_km_verlauf", t.vw.min_verlauf, { modus: "numeric", einheit: "km" })}
           ${elektro
             ? nothing
-            : eingabefeld({ id: "quelle_kraftstoff", label: t.vw.quelle_kraftstoff, wert: t.vw.von_hand, nurLesen: true, bei() {} })}
+            : eingabefeld({ id: "quelle_kraftstoff", label: t.vw.quelle_kraftstoff, wert: t.vw.von_hand, nurLesen: true })}
           ${elektrisch
             ? html`<div class="feld">
                 <label for="quelle_strom">${t.vw.quelle_strom}</label>
