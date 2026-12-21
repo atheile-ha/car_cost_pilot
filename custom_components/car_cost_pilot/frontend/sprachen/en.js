@@ -253,7 +253,7 @@ export default {
   "standardland": "Default country",
   "standardwaehrung": "Default currency",
   "standardwerte_hinweis": "Prefilled for new fill-ups. Amounts in other currencies are converted using the rate in euros per unit.",
-  "cent_km_kurz": "cents/km",
+  "cent_km_kurz": "ct/km",
   "bereich_fehler": "This section could not be loaded.",
   "wert_dialog": "Value",
   "wert_loeschen": "Delete",

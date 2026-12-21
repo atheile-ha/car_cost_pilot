@@ -3,8 +3,8 @@ import { html, nothing } from "../vendor/lit/lit-all.min.js";
 import { heute as heutigerTag, zustand } from "../format.js";
 
 /** Inaktiv ist ein Fahrzeug, dessen Besitz bereits beendet ist; ein Ende in der Zukunft zählt als aktiv. */
-export const istInaktiv = (fahrzeug, heute = heutigerTag()) =>
-  fahrzeug.besitz != null && zustand(fahrzeug.besitz, heute) === "zustand_beendet";
+export const istInaktiv = (fahrzeug, heute) =>
+  fahrzeug.besitz != null && zustand(fahrzeug.besitz, typeof heute === "string" ? heute : heutigerTag()) === "zustand_beendet";
 
 /** Fahrzeuge für die Auswahl: ohne Elektroantrieb, wenn `tank`; inaktive nur angezeigt oder gewählt. */
 export function waehlbareFahrzeuge(fahrzeuge, { tank = false, inaktivAnzeigen = false, gewaehlt = null, heute } = {}) {

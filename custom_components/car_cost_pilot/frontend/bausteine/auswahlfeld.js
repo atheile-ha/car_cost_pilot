@@ -101,7 +101,8 @@ class CcpAuswahlfeld extends LitElement {
     const liste = this.renderRoot.querySelector('[role="listbox"]');
     if (!liste) return;
     const r = this.renderRoot.querySelector(".box").getBoundingClientRect();
-    liste.style.top = `${r.bottom + 4}px`;
+    liste.style.position = "fixed";
+    liste.style.top =`${r.bottom + 4}px`;
     liste.style.left = `${r.left}px`;
     liste.style.width = `${r.width}px`;
   };

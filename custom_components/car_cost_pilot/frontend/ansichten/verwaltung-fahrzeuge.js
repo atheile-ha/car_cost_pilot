@@ -2,7 +2,7 @@
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { eingabefeld, festText, schalterfeld } from "../formular.js";
 import { betragZuCent, dezimalText, kilometer, mengeZuMl } from "../eingabe.js";
-import { betrag, datum } from "../format.js";
+import { betrag, datum, zustand } from "../format.js";
 import { fotoVorbereiten } from "../bausteine/foto.js";
 import { symbol } from "../symbole.js";
 import { VerwaltungBasis } from "./verwaltung-basis.js";
@@ -476,7 +476,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
               <td>${bilder[f.id] ? html`<img class="foto" src=${bilder[f.id]} alt=${f.name} />` : nothing}</td>
               <td>
                 <button type="button" class="zeilenknopf">${f.name}</button>
-                ${f.besitz?.ende && !f.besitz.ende_geplant && f.besitz.ende < this.heute
+                ${zustand(f.besitz, this.heute) === "zustand_beendet"
                   ? html`<span class="marke">${t.inaktiv}</span>`
                   : nothing}
               </td>

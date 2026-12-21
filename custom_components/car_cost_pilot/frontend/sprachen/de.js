@@ -253,7 +253,7 @@ export default {
   "standardland": "Standardland",
   "standardwaehrung": "Standardwährung",
   "standardwerte_hinweis": "Vorbelegung für neue Tankungen. Beträge in anderen Währungen rechnet die Erfassung mit dem Kurs in Euro je Einheit um.",
-  "cent_km_kurz": "Cent/km",
+  "cent_km_kurz": "ct/km",
   "bereich_fehler": "Dieser Bereich konnte nicht geladen werden.",
   "wert_dialog": "Wert",
   "wert_loeschen": "Löschen",

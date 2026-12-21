@@ -457,7 +457,7 @@ export class FahrzeugDetail extends DialogeBasis {
     const sub = n === 0 ? t.kein_wert : (n === 1 ? t.geschaetzt_aus_1 : t.geschaetzt_aus_n.replace("{n}", n)).replace("{datum}", datum(eintraege[0].datum, this.sprache));
     return html`<p class="leise">${sub}</p>
       ${this._wertDiagramm(b, eintraege)}
-      <div class="wertverlauf">
+      <div class="wertverlauf" style="max-height: calc(var(--ccp-hoehe) * 6 + 4px); overflow-y: auto">
         <table>
           <tbody>
             ${eintraege.map(
@@ -472,17 +472,12 @@ export class FahrzeugDetail extends DialogeBasis {
                 </td>
               </tr>`,
             )}
-            ${b.kaufpreis_cent != null
-              ? html`<tr>
-                  <td>${datum(b.beginn, this.sprache)}</td>
-                  <td>${t.kaufpreis}</td>
-                  <td class="r">${betrag(b.kaufpreis_cent, this.sprache)}</td>
-                  <td></td>
-                </tr>`
-              : nothing}
           </tbody>
         </table>
-      </div>`;
+      </div>
+      ${b.kaufpreis_cent != null
+        ? html`<p class="leise">${t.kaufpreis}: ${betrag(b.kaufpreis_cent, this.sprache)} (${datum(b.beginn, this.sprache)})</p>`
+        : nothing}`;
   }
 
   // ---- Fahrzeugdaten ----

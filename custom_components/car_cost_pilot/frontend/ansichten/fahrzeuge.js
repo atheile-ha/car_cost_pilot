@@ -101,7 +101,7 @@ export class Fahrzeuge extends AnsichtBasis {
     const { fahrzeuge, vergleich, bilder } = this._daten;
     const karten = (liste) => html`<div class="karten">${liste.map((f) => this._karte(f, vergleich?.get(f.id), bilder[f.id]))}</div>`;
     const istAus = (f) => istInaktiv(f, this.heute);
-    const inaktiv = fahrzeuge.filter(istAus);
+    const inaktiv = this.inaktivAnzeigen ? fahrzeuge.filter(istAus) : [];
     const t = this.t;
     return html`${vergleich === null && fahrzeuge.length > 0
         ? html`<p class="meldung fehler" role="alert">${t.vergleich_fehler}</p>`

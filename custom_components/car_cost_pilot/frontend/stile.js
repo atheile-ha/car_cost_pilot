@@ -34,9 +34,11 @@ export const variablen = css`
 :host([schmal]) { --ccp-hoehe: 44px; }
 /* Eigene Farben nur, wenn die Wahl vom Thema abweicht. */
 :host([eigen="hell"]) {
+  color-scheme: light; min-height: 100%;
   --ccp-text: #141414; --ccp-leise: #5e5e5e; --ccp-rand: rgba(0, 0, 0, 0.12); --ccp-flaeche: #fff; --ccp-grund: #fafafa;
 }
 :host([eigen="dunkel"]) {
+  color-scheme: dark; min-height: 100%;
   --ccp-text: #e6e6e6; --ccp-leise: #a8a8a8; --ccp-rand: rgba(255, 255, 255, 0.16); --ccp-flaeche: #1e1e1e; --ccp-grund: #121212;
 }
 `;

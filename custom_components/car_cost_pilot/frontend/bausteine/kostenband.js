@@ -94,7 +94,7 @@ export class Kostenband extends LitElement {
       @click=${() => this._markiere(s)}
     >
       <i class="punkt" style="background:var(--ccp-d-${s})"></i><span>${z.name}</span>
-      <span class="zahl">${this._wert(z.cent)}</span>
+      <span class="zahl">${this._wert(z.cent)} ${this._jeKm ? texte(this.sprache).cent_km_kurz : "€"}</span>
       <span class="zahl">${anteil}</span>
     </li>`;
   }

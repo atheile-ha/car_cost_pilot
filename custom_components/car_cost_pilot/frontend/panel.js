@@ -98,6 +98,7 @@ class CarCostPilotPanel extends LitElement {
     const thema = this._hass.themes?.darkMode === true;
     this.dunkel = this._wahl === "auto" ? thema : this._wahl === "dunkel";
     this.eigen = this.dunkel === thema ? null : this.dunkel ? "dunkel" : "hell";
+    this.setAttribute("data-darstellung", this.dunkel ? "dunkel" : "hell");
   }
 
   /** Eigene Darstellung laden; ein Fehler gilt als „auto“, bis dahin gilt das Thema. */
