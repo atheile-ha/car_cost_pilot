@@ -21,12 +21,11 @@ const ABSCHNITTE = [
   ["kategorien", "abschnitt_kategorien"],
   ["sorten", "abschnitt_sorten"],
   ["tags", "tags"],
-  ["aufbewahrung", "abschnitt_aufbewahrung"],
-  ["ueber", "abschnitt_ueber"],
   ["fahrzeuge", "bereich_fahrzeuge"],
   ["regeln", "bereich_regeln"],
   ["papierkorb", "bereich_papierkorb"],
   ["berechtigungen", "bereich_berechtigungen"],
+  ["ueber", "abschnitt_ueber"],
   ["protokoll", "bereich_protokoll"],
 ];
 /** Bereiche mit eigener Ansicht; sie werden nur bei Auswahl erzeugt. */
@@ -658,7 +657,6 @@ export class Verwaltung extends AnsichtBasis {
       kategorien: this._kategorien(),
       sorten: this._sorten(),
       tags: this._tags(),
-      aufbewahrung: this._aufbewahrung(),
       ueber: this._ueber(),
     };
     return html`${meldung}
@@ -673,7 +671,7 @@ export class Verwaltung extends AnsichtBasis {
         </nav>
         <div>
           ${EIGENE.includes(this._abschnitt)
-            ? this._eigenerBereich(this._abschnitt)
+            ? html`${this._eigenerBereich(this._abschnitt)}${this._abschnitt === "papierkorb" ? this._aufbewahrung() : nothing}`
             : Object.entries(bereiche).map(([s, inhalt]) => html`<div ?hidden=${this._abschnitt !== s}>${inhalt}</div>`)}
         </div>
       </div>`;

@@ -1,6 +1,6 @@
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, besitzdauer, datum, dezimal, zahl } from "../format.js";
-import { betragZuCent, kilometer } from "../eingabe.js";
+import { betragZuCent } from "../eingabe.js";
 import { eingabefeld, festText, schluesselfeld } from "../formular.js";
 import { aktuellerWert, formular, karten } from "../stile.js";
 import { symbol } from "../symbole.js";
@@ -22,6 +22,7 @@ export class FahrzeugDetail extends DialogeBasis {
     _b: { state: true },
     _foto: { state: true },
     _w: { state: true },
+    _posten: { state: true },
     _fe: { state: true },
     _laeuft: { state: true },
     _loeschFrage: { state: true },
@@ -97,14 +98,70 @@ export class FahrzeugDetail extends DialogeBasis {
     return { fahrzeug: f, k };
   }
 
-  /** Das große Foto wird nur geholt, wenn es eines gibt; ohne Foto bleibt der Kopf ohne Platzhalter. */
-  /** Verweis in eine andere Ansicht ohne Neuladen der Seite. */
-  _verweis(ev) {
-    ev.preventDefault();
-    const adresse = ev.currentTarget.getAttribute("href");
-    this.dispatchEvent(new CustomEvent("ccp-navigieren", { detail: { adresse }, bubbles: true, composed: true }));
+  /** Kostenposten des Fahrzeugs für das Popup; bis zur Antwort bleibt die Liste leer. */
+  async _postenOeffnen(f) {
+    this._posten = null;
+    this.oeffne("kosten");
+    const nr = this._nr;
+    try {
+      const antwort = await this.api.kostenposten(f.id);
+      this._posten = Array.isArray(antwort?.eintraege) ? antwort.eintraege : false;
+    } catch {
+      this._posten = false;
+    }
+    if (nr !== this._nr) this._posten = null;
   }
 
+  /** Kompakte Tabelle für die Popups Kosten und Tankungen. */
+  _postenTabelle(zeilen, kopf) {
+    const t = this.t;
+    if (zeilen === false) return html`<p class="meldung fehler" role="alert">${t.bereich_fehler}</p>`;
+    if (zeilen === null) return html`<p class="leise">${t.laedt}</p>`;
+    if (zeilen.length === 0) return html`<p class="leise">${t.keine_daten_bereich}</p>`;
+    return html`<div class="wertverlauf">
+      <table>
+        <thead><tr>${kopf.map((k) => html`<th>${k}</th>`)}</tr></thead>
+        <tbody>
+          ${zeilen.map((z) => html`<tr>${z.map((c, i) => html`<td class=${i === z.length - 1 ? "r" : ""}>${c}</td>`)}</tr>`)}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  _kostenPopup() {
+    const t = this.t;
+    const s = this.sprache;
+    const zeilen = Array.isArray(this._posten)
+      ? [...this._posten]
+          .sort((a, b) => (a.datum < b.datum ? 1 : -1))
+          .map((e) => [
+            datum(e.datum, s),
+            kategorieName(t, e.kategorie) ?? e.kategorie,
+            e.betrag_cent == null ? "" : betrag(e.betrag_cent, s),
+          ])
+      : this._posten;
+    return this._postenTabelle(zeilen, [t.datum, t.kategorie, t.betrag]);
+  }
+
+  _tankungenPopup() {
+    const t = this.t;
+    const s = this.sprache;
+    const w = this._b.tankungen;
+    const zeilen = w?.w
+      ? [...w.w.eintraege]
+          .sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt))
+          .map((e) => [
+            datum(e.zeitpunkt.slice(0, 10), s),
+            `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
+            e.betrag_cent == null ? "" : betrag(e.betrag_cent, s),
+          ])
+      : w
+        ? false
+        : null;
+    return this._postenTabelle(zeilen, [t.datum, t.menge, t.betrag]);
+  }
+
+  /** Das große Foto wird nur geholt, wenn es eines gibt; ohne Foto bleibt der Kopf ohne Platzhalter. */
   async _ladeFoto(id, nr) {
     try {
       const { bilder } = await this.api.fahrzeugbilderKlein([id]);
@@ -130,8 +187,10 @@ export class FahrzeugDetail extends DialogeBasis {
         ${f ? html`<h1>${f.name}</h1>` : html`<h1></h1>`}
         ${verweise
           ? html`<div class="verweise">
-              <a class="knopf" href=${`/car_cost_pilot/kosten/${f.id}`} @click=${(ev) => this._verweis(ev)}>${t.kosten}</a>
-              ${istElektro(f) ? nothing : html`<a class="knopf" href=${`/car_cost_pilot/tankungen/${f.id}`} @click=${(ev) => this._verweis(ev)}>${t.tankungen}</a>`}
+              <button type="button" class="knopf" @click=${() => this._postenOeffnen(f)}>${t.kosten}</button>
+              ${istElektro(f)
+                ? nothing
+                : html`<button type="button" class="knopf" @click=${() => this.oeffne("tankungen")}>${t.tankungen}</button>`}
             </div>`
           : nothing}
       </div>
@@ -224,6 +283,7 @@ export class FahrzeugDetail extends DialogeBasis {
       const pk = w.eintraege
         .filter((p) => p.je_km != null && (!kauf || p.je_km_ohne_wertverlust != null))
         .map((p) => ({ datum: p.datum, text: datum(p.datum, this.sprache), werte: kauf ? [p.je_km, p.je_km_ohne_wertverlust] : [p.je_km] }));
+      if (w.eintraege.length === 0) return this._leer(t.kosten_je_km, t.keine_daten_bereich);
       if (pk.length < 2) return this._leer(t.kosten_je_km, t.ab_km.replace("{km}", zahl(f.mindest_km_verlauf ?? 2000, this.sprache)));
       const reihen = kauf
         ? [{ name: t.mit_wertverlust, farbe: "--ccp-akzent" }, { name: t.ohne_wertverlust, farbe: "--ccp-leise" }]
@@ -398,24 +458,30 @@ export class FahrzeugDetail extends DialogeBasis {
     return html`<p class="leise">${sub}</p>
       ${this._wertDiagramm(b, eintraege)}
       <div class="wertverlauf">
-        ${eintraege.map(
-          (x) => html`<div class="zeile">
-            <span>${datum(x.datum, this.sprache)}</span>
-            <span>${t.quelle_art[x.quelle_art] ?? ""}</span>
-            <span class="r">${betrag(x.wert_cent, this.sprache)}</span>
-            ${this.rechte?.verwalten
-              ? html`<button type="button" class="symbolknopf" aria-label=${t.wert_bearbeiten} title=${t.wert_bearbeiten} @click=${() => this._wertOeffnen(x)}>${symbol("stift")}</button>`
-              : html`<span></span>`}
-          </div>`,
-        )}
-        ${b.kaufpreis_cent != null
-          ? html`<div class="zeile">
-              <span>${datum(b.beginn, this.sprache)}</span>
-              <span>${t.kaufpreis}</span>
-              <span class="r">${betrag(b.kaufpreis_cent, this.sprache)}</span>
-              <span></span>
-            </div>`
-          : nothing}
+        <table>
+          <tbody>
+            ${eintraege.map(
+              (x) => html`<tr>
+                <td>${datum(x.datum, this.sprache)}</td>
+                <td>${t.quelle_art[x.quelle_art] ?? ""}</td>
+                <td class="r">${betrag(x.wert_cent, this.sprache)}</td>
+                <td class="stift">
+                  ${this.rechte?.verwalten
+                    ? html`<button type="button" class="symbolknopf" aria-label=${t.wert_bearbeiten} title=${t.wert_bearbeiten} @click=${() => this._wertOeffnen(x)}>${symbol("stift")}</button>`
+                    : nothing}
+                </td>
+              </tr>`,
+            )}
+            ${b.kaufpreis_cent != null
+              ? html`<tr>
+                  <td>${datum(b.beginn, this.sprache)}</td>
+                  <td>${t.kaufpreis}</td>
+                  <td class="r">${betrag(b.kaufpreis_cent, this.sprache)}</td>
+                  <td></td>
+                </tr>`
+              : nothing}
+          </tbody>
+        </table>
       </div>`;
   }
 
@@ -453,12 +519,12 @@ export class FahrzeugDetail extends DialogeBasis {
   // ---- Dialoge ----
   dialogTitel(art) {
     const t = this.t;
-    return { restwert: t.wert_dialog, wertverlauf: t.wertverlauf }[art];
+    return { restwert: t.wert_dialog, wertverlauf: t.wertverlauf, kosten: t.kosten, tankungen: t.tankungen }[art];
   }
 
   /** Der Wert-Dialog hat seine Schaltflächen im Formular. */
   formularFuss(art, eintrag) {
-    if (art === "restwert") return nothing;
+    if (art !== "wertverlauf") return nothing;
     return this.rechte?.verwalten
       ? html`<div slot="fuss" class="dialogfuss-inhalt">
           <button type="button" class="knopf haupt" @click=${() => this._wertOeffnen(null)}>${this.t.wert_eintragen}</button>
@@ -467,13 +533,15 @@ export class FahrzeugDetail extends DialogeBasis {
   }
 
   formular(art, eintrag) {
+    if (art === "kosten") return this._kostenPopup();
+    if (art === "tankungen") return this._tankungenPopup();
     return art === "wertverlauf" ? this._wertListe() : this._wertFormular(eintrag);
   }
 
   _wertOeffnen(x) {
     this._w = x
-      ? { datum: x.datum, wert: festText(x.wert_cent, 2, ","), quelle: x.quelle_art ?? "schaetzung", km: x.km != null ? String(x.km) : "" }
-      : { datum: "", wert: "", quelle: "schaetzung", km: "" };
+      ? { datum: x.datum, wert: festText(x.wert_cent, 2, ","), quelle: x.quelle_art ?? "schaetzung" }
+      : { datum: "", wert: "", quelle: "schaetzung" };
     this._fe = {};
     this._loeschFrage = false;
     this.oeffne("restwert", x);
@@ -498,7 +566,6 @@ export class FahrzeugDetail extends DialogeBasis {
         optionen: QUELLEN.map((q) => ({ wert: q, text: t.quelle_art[q] })),
         leer: false,
       })}
-      ${eingabefeld({ id: "w-km", label: t.kilometerstand, modus: "numeric", wert: w.km, bei: (v) => this._setze("km", v), optional: true, einheit: "km", fehler: fe.km })}
       ${eintrag && this._loeschFrage
         ? html`<div class="bestaetigung">
             <button type="button" class="knopf" @click=${() => (this._loeschFrage = false)}>${t.abbrechen}</button>
@@ -524,12 +591,9 @@ export class FahrzeugDetail extends DialogeBasis {
     if (!w.datum || w.datum < f.besitz.beginn || w.datum > this.heute) fe.datum = t.datum_wert_fehler;
     const cent = betragZuCent(w.wert);
     if (cent === null) fe.wert = t.wert_fehler;
-    const km = w.km.trim() === "" ? undefined : kilometer(w.km);
-    if (km === null) fe.km = t.fehler_km;
     this._fe = fe;
     if (Object.keys(fe).length) return;
     const werte = { fahrzeug_id: f.id, datum: w.datum, wert_cent: cent, quelle_art: w.quelle };
-    if (km !== undefined) werte.km = km;
     this._laeuft = true;
     try {
       await this.api.restwertSpeichern(werte, eintrag?.id);

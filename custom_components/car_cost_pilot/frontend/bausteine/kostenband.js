@@ -1,7 +1,7 @@
 // „Was ein Kilometer kostet“: Balken, Liste der Anteile und Tabelle, je Kilometer oder als Summe.
 import { LitElement, css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, dezimal } from "../format.js";
-import { detail, grundstile, knoepfe } from "../stile.js";
+import { auswahl, detail, grundstile, knoepfe } from "../stile.js";
 import { texte } from "../texte.js";
 import { kategorieName } from "./diagramm.js";
 import "./dialog.js";
@@ -27,6 +27,7 @@ export class Kostenband extends LitElement {
   static styles = [
     grundstile,
     knoepfe,
+    auswahl,
     detail,
     css`
       :host { display: block; }
@@ -111,7 +112,7 @@ export class Kostenband extends LitElement {
     const basis = balken.reduce((s, z) => s + z.cent, 0);
     const anteil = (cent) => (cent > 0 ? `${dezimal((100 * cent) / basis, 0, 0, this.sprache)} %` : "");
     const gesamt = !this._jeKm ? betrag(summe, this.sprache) : je == null ? "–" : dezimal(je, 1, 1, this.sprache);
-    return html`<div class="kopf">
+    return html`<div class="abschnitt"><div class="kopf">
         <h2>${t.was_km_kostet}</h2>
         <div class="steuerung">
           ${umschaltgruppe({
@@ -157,7 +158,7 @@ export class Kostenband extends LitElement {
         <li class="summe"><span></span><span>${t.gesamt}</span><span class="zahl">${gesamt}</span><span></span></li>
       </ul>
       ${this.hinweise.map((h) => html`<p class="hinweis">${h}</p>`)}
-      ${this._tabelle ? this._tabellenDialog(t, [...ausgaben, ...einnahmen], anteil, einheit, gesamt) : nothing}`;
+      ${this._tabelle ? this._tabellenDialog(t, [...ausgaben, ...einnahmen], anteil, einheit, gesamt) : nothing}</div>`;
   }
 
   _tabellenDialog(t, zeilen, anteil, einheit, gesamt) {

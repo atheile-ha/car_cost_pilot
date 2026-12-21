@@ -57,8 +57,9 @@ class CcpAuswahlfeld extends LitElement {
       background: transparent; color: inherit; cursor: pointer; }
     .chip button:hover { background: var(--ccp-ton); }
     svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-    [role="listbox"] { max-height: calc(var(--ccp-hoehe) * ${SICHTBAR}); overflow-y: auto; margin-top: 4px;
-      border: 1px solid var(--ccp-rand); border-radius: 8px; background: var(--ccp-flaeche); }
+    /* Die Liste liegt über dem Inhalt (fixiert, Lage aus dem Feld) und verschiebt nichts. */
+    [role="listbox"] { position: fixed; z-index: 10; max-height: calc(var(--ccp-hoehe) * ${SICHTBAR}); overflow-y: auto;
+      box-shadow: 0 4px 12px var(--ccp-schatten); border: 1px solid var(--ccp-rand); border-radius: 8px; background: var(--ccp-flaeche); }
     [role="option"], .leer { display: flex; align-items: center; height: var(--ccp-hoehe); padding: 0 12px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     [role="option"] { cursor: pointer; }
@@ -83,7 +84,30 @@ class CcpAuswahlfeld extends LitElement {
     this._kennung = `ccp-af-${(zaehler += 1)}`;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    window.addEventListener("scroll", this._lage, true);
+    window.addEventListener("resize", this._lage);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.removeEventListener("scroll", this._lage, true);
+    window.removeEventListener("resize", this._lage);
+  }
+
+  /** Lage der Liste unter dem Feld (fixiert). */
+  _lage = () => {
+    const liste = this.renderRoot.querySelector('[role="listbox"]');
+    if (!liste) return;
+    const r = this.renderRoot.querySelector(".box").getBoundingClientRect();
+    liste.style.top = `${r.bottom + 4}px`;
+    liste.style.left = `${r.left}px`;
+    liste.style.width = `${r.width}px`;
+  };
+
   updated() {
+    this._lage();
     if (!this._nachrollen) return;
     this._nachrollen = false;
     const liste = this.renderRoot.querySelector('[role="listbox"]');
@@ -245,6 +269,8 @@ class CcpAuswahlfeld extends LitElement {
           aria-invalid=${this._fehler || this.fehlertext ? "true" : "false"}
           aria-describedby=${this.fehlertext ? `${this._kennung}-fehler` : nothing}
           .value=${live(this._anzeige())}
+          @focus=${() => (this._offen = true)}
+          @click=${() => (this._offen = true)}
           @input=${(e) => this._eingabe(e)}
           @keydown=${(e) => this._taste(e)}
           @blur=${() => this._verlassen()}

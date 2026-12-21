@@ -100,26 +100,34 @@ export class Fahrzeuge extends AnsichtBasis {
   inhalt() {
     const { fahrzeuge, vergleich, bilder } = this._daten;
     const karten = (liste) => html`<div class="karten">${liste.map((f) => this._karte(f, vergleich?.get(f.id), bilder[f.id]))}</div>`;
-    const inaktiv = fahrzeuge.filter(istInaktiv);
+    const istAus = (f) => istInaktiv(f, this.heute);
+    const inaktiv = fahrzeuge.filter(istAus);
     const t = this.t;
     return html`${vergleich === null && fahrzeuge.length > 0
         ? html`<p class="meldung fehler" role="alert">${t.vergleich_fehler}</p>`
         : nothing}
       ${fahrzeuge.length === 0
         ? html`<p>${t.keine_fahrzeuge}</p>`
-        : html`${karten(fahrzeuge.filter((f) => !istInaktiv(f)))}
+        : html`${karten(fahrzeuge.filter((f) => !istAus(f)))}
           ${inaktiv.length ? html`<h2 class="gruppe">${t.inaktive_fahrzeuge}</h2>${karten(inaktiv)}` : nothing}`}`;
   }
 
   _karte(f, k, bild) {
     const t = this.t;
     const zst = zustand(f.besitz, this.heute);
-    const technik = [[f.hersteller, f.modell].filter(Boolean).join(" "), t.antrieb[f.antrieb]].filter(Boolean).join(", ");
+    const sorte = t.kraftstoff[f.kraftstoffart];
+    const antrieb = {
+      verbrenner: sorte,
+      hev: `${sorte} ${t.antrieb.hev}`,
+      phev: `${t.antrieb.phev} (${sorte} PHEV)`,
+      elektro: t.antrieb.elektro,
+    }[f.antrieb];
+    const technik = [[f.hersteller, f.modell].filter(Boolean).join(" "), antrieb].filter(Boolean).join(", ");
     return html`<a class="karte" href=${`/car_cost_pilot/fahrzeuge/${f.id}`}>
       ${bild ? html`<img class="foto" src=${bild} alt=${f.name} loading="lazy" />` : nothing}
       <div class="titelzeile">
         <b>${f.name}</b>
-        ${istInaktiv(f) ? html`<small>${t.inaktiv}</small>` : nothing}
+        ${zst === "zustand_beendet" ? html`<small>${t.inaktiv}</small>` : nothing}
         ${zst === "zustand_geplant" ? html`<small>${t.zustand_geplant}</small>` : nothing}
       </div>
       <div>${technik}</div>
@@ -134,7 +142,7 @@ export class Fahrzeuge extends AnsichtBasis {
     if (!k) return nothing;
     return html`${this._kosten(k)}
       <dl class="werte">
-        <dt>${istInaktiv(f) ? t.besitzdauer : t.in_besitz}</dt>
+        <dt>${zst === "zustand_beendet" ? t.besitzdauer : t.in_besitz}</dt>
         <dd>${besitzdauer(k.zeit.besitzmonate, this.sprache)}</dd>
         <dt>${t.kilometerstand}</dt>
         <dd>${zahl(k.km.km_aktuell, this.sprache)}</dd>

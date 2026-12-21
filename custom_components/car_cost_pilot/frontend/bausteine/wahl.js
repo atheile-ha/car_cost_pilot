@@ -1,15 +1,18 @@
 // Reine Vorlagenfunktionen für Auswahl: Umschaltgruppen und Chips. Die Stile liefert der Besitzer (auswahl).
 import { html, nothing } from "../vendor/lit/lit-all.min.js";
+import { heute as heutigerTag, zustand } from "../format.js";
 
-/** Besitz beendet. */
-export const istInaktiv = (fahrzeug) => Boolean(fahrzeug.besitz?.ende);
+/** Inaktiv ist ein Fahrzeug, dessen Besitz bereits beendet ist; ein Ende in der Zukunft zählt als aktiv. */
+export const istInaktiv = (fahrzeug, heute = heutigerTag()) =>
+  fahrzeug.besitz != null && zustand(fahrzeug.besitz, heute) === "zustand_beendet";
 
 /** Fahrzeuge für die Auswahl: ohne Elektroantrieb, wenn `tank`; inaktive nur angezeigt oder gewählt. */
-export function waehlbareFahrzeuge(fahrzeuge, { tank = false, inaktivAnzeigen = false, gewaehlt = null } = {}) {
+export function waehlbareFahrzeuge(fahrzeuge, { tank = false, inaktivAnzeigen = false, gewaehlt = null, heute } = {}) {
+  const inaktiv = (f) => istInaktiv(f, heute);
   // Inaktive stehen am Ende
   return fahrzeuge
-    .filter((f) => (!tank || f.antrieb !== "elektro") && (inaktivAnzeigen || f.id === gewaehlt || !istInaktiv(f)))
-    .sort((a, b) => istInaktiv(a) - istInaktiv(b));
+    .filter((f) => (!tank || f.antrieb !== "elektro") && (inaktivAnzeigen || f.id === gewaehlt || !inaktiv(f)))
+    .sort((a, b) => inaktiv(a) - inaktiv(b));
 }
 
 /** Umschaltgruppe: `eintraege` sind { wert, text }, `bei(wert)` meldet die Wahl. */
@@ -24,10 +27,10 @@ export function umschaltgruppe({ eintraege, gewaehlt, bei, klasse = "", beschrif
 }
 
 /** Fahrzeugwahl; bei `schmal` stellt das Stylesheet zwei Spalten ein (Klasse `fahrzeuge`). */
-export function fahrzeugwahl({ fahrzeuge, gewaehlt, bei, t }) {
+export function fahrzeugwahl({ fahrzeuge, gewaehlt, bei, t, heute }) {
   const eintraege = fahrzeuge.map((f) => ({
     wert: f.id,
-    text: istInaktiv(f) ? `${f.name} ${t.inaktiv}` : f.name,
+    text: istInaktiv(f, heute) ? `${f.name} ${t.inaktiv}` : f.name,
   }));
   return umschaltgruppe({ eintraege, gewaehlt, bei, klasse: "fahrzeuge", beschriftung: t.fahrzeug });
 }

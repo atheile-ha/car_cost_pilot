@@ -340,7 +340,7 @@ export class Kosten extends DialogeBasis {
     const r = this.rechte;
     const { fahrzeuge } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
-    const waehlbar = waehlbareFahrzeuge(fahrzeuge, { inaktivAnzeigen: this.inaktivAnzeigen, gewaehlt: this._wahl });
+    const waehlbar = waehlbareFahrzeuge(fahrzeuge, { inaktivAnzeigen: this.inaktivAnzeigen, gewaehlt: this._wahl, heute: this.heute });
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
     let liste = nothing;
     if (fahrzeug) {
@@ -359,7 +359,7 @@ export class Kosten extends DialogeBasis {
       }
     }
     return html`<div class="werkzeuge">
-        ${fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        ${fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t, heute: this.heute })}
         <ccp-auswahlfeld
           art="auswahl"
           .sprache=${this.sprache}

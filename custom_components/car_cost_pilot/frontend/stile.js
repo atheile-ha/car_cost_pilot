@@ -273,8 +273,13 @@ export const rueckmeldung = css`
 `;
 
 export const aktuellerWert = css`
-.wertverlauf .zeile { display: grid; grid-template-columns: 90px 1fr auto 36px; }
-:host([schmal]) .wertverlauf .zeile { grid-template-columns: 84px 1fr auto 44px; gap: 8px; }
+/* Höchstens sechs Zeilen sichtbar (je 44 px), darunter scrollt die Tabelle. */
+.wertverlauf { margin-top: 16px; max-height: 264px; overflow-y: auto; }
+.wertverlauf table { width: 100%; border-collapse: collapse; }
+.wertverlauf td { height: 44px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--ccp-rand); vertical-align: middle; }
+.wertverlauf .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wertverlauf .stift { width: 44px; padding: 0; text-align: center; }
+.wertverlauf .symbolknopf { vertical-align: middle; }
 `;
 
 /** Stile für Eingabeformulare. */

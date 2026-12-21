@@ -328,6 +328,7 @@ export class Tankungen extends DialogeBasis {
     const fahrzeuge = waehlbareFahrzeuge(this._daten.fahrzeuge, {
       inaktivAnzeigen: this.inaktivAnzeigen,
       gewaehlt: this._wahl,
+      heute: this.heute,
     });
     if (fahrzeuge.length === 0) return html`<p>${t.kein_fahrzeug_tanken}</p>`;
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
@@ -346,7 +347,7 @@ export class Tankungen extends DialogeBasis {
       }
     }
     return html`<div class="werkzeuge">
-        ${fahrzeugwahl({ fahrzeuge, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        ${fahrzeugwahl({ fahrzeuge, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t, heute: this.heute })}
         <span class="luft"></span>
         ${darfNeu && fahrzeug
           ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("neu")}>${symbol("plus")}${t.neue_tankung}</button>`

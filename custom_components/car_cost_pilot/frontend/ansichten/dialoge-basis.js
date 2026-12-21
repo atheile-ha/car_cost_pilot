@@ -238,7 +238,7 @@ export class DialogeBasis extends AnsichtBasis {
       ?schmal=${this.schmal}
       @ccp-schliessen=${(ev) => {
         ev.stopPropagation();
-        this._schliessenAnfrage();
+        this.schliesse();
       }}
     >
       ${this.meldungHtml(true)}
