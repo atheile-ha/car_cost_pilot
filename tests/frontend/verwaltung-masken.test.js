@@ -328,6 +328,62 @@ describe("Regeln", () => {
   });
 });
 
+describe("Regelmaske: Eingaben und Befehle", () => {
+  const maske = async (regeln = []) => {
+    const r = await verwaltung("regeln", {
+      antworten: { regeln: { eintraege: regeln }, regel_speichern: { id: "r1" }, regel_loeschen: {} },
+    });
+    if (regeln.length) await oeffneZeile(r.el, regeln[0].bezeichnung);
+    else await druecke(r.el, "Neue Regel");
+    return r;
+  };
+  const gesendet = (aufrufe) => aufrufeVon(aufrufe, "regel_speichern");
+
+  it("test_p28 eine leere Regel meldet die Pflichtfelder und sendet nichts", async () => {
+    const { el, aufrufe } = await maske();
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, "Bezeichnung"))).toBeTruthy();
+    expect(fehlertext(feld(el, "Start"))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it.each([
+    ["Fälligkeitstag", "32"],
+    ["Fälligkeitstag", "0"],
+    ["Ende", "2025-12-31"],
+  ])("test_p28 %s = %s wird am Feld abgelehnt", async (name, wert) => {
+    const { el, aufrufe } = await maske([REGEL]);
+    setze(el, name, wert);
+    await druecke(el, "Speichern");
+    expect(fehlertext(feld(el, name))).toBeTruthy();
+    expect(gesendet(aufrufe)).toHaveLength(0);
+  });
+
+  it("test_p28 die Betragshistorie muss aufsteigend sein; Stufen lassen sich entfernen", async () => {
+    const stufen = [
+      { ab: "2026-03-01", betrag_cent: 4000 },
+      { ab: "2026-02-01", betrag_cent: 4100 },
+    ];
+    const { el, aufrufe } = await maske([{ ...REGEL, betraege: stufen }]);
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)).toHaveLength(0);
+    const entfernen = suche(el, "button").filter((b) => /entfernen/i.test(b.textContent));
+    expect(entfernen).toHaveLength(2);
+    entfernen[1].click();
+    await ruhe(8);
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)[0].werte.betraege).toEqual([stufen[0]]);
+  });
+
+  it("test_p28 Löschen der Regel erst nach der Nachfrage", async () => {
+    const { el, aufrufe } = await maske([REGEL]);
+    await druecke(el, "Regel löschen");
+    expect(aufrufeVon(aufrufe, "regel_loeschen")).toHaveLength(0);
+    await druecke(el, "Ja, löschen");
+    expect(aufrufeVon(aufrufe, "regel_loeschen")[0].eintrag_id).toBe("r1");
+  });
+});
+
 describe("Papierkorb", () => {
   const POSTEN = { tabelle: "kostenposten", id: "p1", geloescht_am: "2026-12-05T17:30:00+00:00", bezeichnung: "Ölwechsel Muster", fahrzeug: "Testwagen 1" };
   const korb = (extra = {}, eintraege = [POSTEN]) =>
