@@ -1,8 +1,8 @@
 // Eigene SVG-Diagramme: Linien und gestapelte Säulen mit Kästchen, Tastatur und Tabelle; dazu das Band der Kostenanteile.
 import { LitElement, css, html, svg } from "../vendor/lit/lit-all.min.js";
-import { dezimal } from "../format.js";
+import { achsentext, dezimal } from "../format.js";
 import { detail, grundstile, tabellen } from "../stile.js";
-import { texte } from "../texte.js";
+import { aktiveSprache, uebersetzer } from "../texte.js";
 
 const HOEHE = 200;
 const LINKS = 52;
@@ -28,13 +28,100 @@ function stellenFuer(marken) {
   return [0, 1, 2, 3, 4, 5, 6].find((d) => Math.abs(schritt - Number(schritt.toFixed(d))) < 1e-9);
 }
 
-function gemeinsam(k, breite, lo, hi, sprache) {
-  const marken = teilung(lo, hi);
+/**
+ * Werteachse: Marken in schönen Schritten. Säulen beginnen bei 0; Linien beziehen 0 nur ein, wenn das
+ * Minimum höchstens 40 % des Maximums beträgt, sonst enger Ausschnitt mit 8 % Rand (konstant: ± 5 %).
+ */
+export function werteachse(min, max, hoehe, art) {
+  const mitNull = art === "saeulen" || 5 * min <= 2 * max;
+  const rand = max > min ? 0.08 * (max - min) : 0.05 * Math.abs(max);
+  const marken = mitNull ? teilung(Math.min(0, min), Math.max(0, max)) : teilung(min - rand, max + rand);
+  return { marken, stellen: stellenFuer(marken) };
+}
+
+/** Punktmarken: bis 60 Punkte werden gezeichnet, darüber nur die Linie, ein einzelner Punkt steht allein. */
+export function punktmodus(anzahl) {
+  if (anzahl === 1) return "einzel";
+  return anzahl <= 60 ? "punkte" : "linie";
+}
+
+const TAG_MS = 86400000;
+const KANDIDATEN = [
+  ["tag", 1], ["tag", 2], ["tag", 5], ["woche", 1], ["woche", 2],
+  ["monat", 1], ["monat", 2], ["monat", 3], ["monat", 6],
+  ["jahr", 1], ["jahr", 2], ["jahr", 5], ["jahr", 10],
+];
+
+/** Tagesnummern (seit 1970) der Marken eines Kandidaten in [lo, hi]; bricht bei mehr als `grenze` Marken ab. */
+function kandidatMarken([art, k], lo, hi, grenze) {
+  const liste = [];
+  if (art === "tag" || art === "woche") {
+    for (let nr = Math.ceil(lo); nr <= hi && liste.length <= grenze; nr += 1) {
+      const d = new Date(nr * TAG_MS);
+      const passt =
+        art === "tag" ? (d.getUTCDate() - 1) % k === 0 : d.getUTCDay() === 1 && (k === 1 || Math.floor((nr - 4) / 7) % 2 === 0);
+      if (passt) liste.push(nr);
+    }
+    return liste;
+  }
+  const start = new Date(lo * TAG_MS);
+  for (let m = start.getUTCFullYear() * 12 + start.getUTCMonth(); liste.length <= grenze; m += 1) {
+    const jahr = Math.floor(m / 12);
+    const nr = Date.UTC(jahr, m % 12, 1) / TAG_MS;
+    if (nr > hi) break;
+    const passt = art === "monat" ? (m % 12) % k === 0 : m % 12 === 0 && jahr % k === 0;
+    if (nr >= lo && passt) liste.push(nr);
+  }
+  return liste;
+}
+
+/**
+ * Zeitachse: Marken auf Kalendergrenzen, `von`/`bis` als `JJJJ-MM-TT`, Bereich = Daten plus 2 % Rand.
+ * Gewählt wird der kleinste Kandidat mit höchstens floor(breite / 72) Marken.
+ * Rückgabe: [{ datum, oben, unten }], `unten` (größere Einheit) nur an der ersten Marke und beim Wechsel.
+ */
+export function zeitachse(von, bis, breite, sprache = aktiveSprache()) {
+  const vonNr = Date.parse(von) / TAG_MS;
+  const bisNr = Date.parse(bis) / TAG_MS;
+  const rand = 0.02 * (bisNr - vonNr);
+  const lo = vonNr - rand;
+  const hi = bisNr + rand;
+  const grenze = Math.floor(breite / 72);
+  let gewaehlt = KANDIDATEN.at(-1);
+  let nummern = kandidatMarken(gewaehlt, lo, hi, grenze);
+  for (const kandidat of KANDIDATEN.slice(0, -1)) {
+    const liste = kandidatMarken(kandidat, lo, hi, grenze);
+    if (liste.length <= grenze) {
+      gewaehlt = kandidat;
+      nummern = liste;
+      break;
+    }
+  }
+  const [art] = gewaehlt;
+  const oben = art === "jahr" ? "jahr" : art === "monat" ? "monat" : "tag";
+  const schluessel = (nr) => {
+    const d = new Date(nr * TAG_MS);
+    return art === "monat" ? d.getUTCFullYear() : d.getUTCFullYear() * 12 + d.getUTCMonth();
+  };
+  let letzte = null;
+  return nummern.map((nr) => {
+    const aktuell = schluessel(nr);
+    const wechsel = art !== "jahr" && aktuell !== letzte;
+    letzte = aktuell;
+    return {
+      datum: new Date(nr * TAG_MS).toISOString().slice(0, 10),
+      oben: achsentext(nr, oben, sprache),
+      unten: wechsel ? achsentext(nr, art === "monat" ? "jahr" : "monatjahr", sprache) : null,
+    };
+  });
+}
+
+function gemeinsam(k, breite, lo, hi, sprache, art) {
+  const { marken, stellen: s } = werteachse(lo, hi, HOEHE, art);
   const unten = marken[0];
   const oben = marken.at(-1);
   const innenH = HOEHE - OBEN - UNTEN;
   const y = (w) => OBEN + (1 - (w - unten) / (oben - unten)) * innenH;
-  const s = stellenFuer(marken);
   const gitter = marken.map(
     (m) => svg`<line class="gitter" x1=${LINKS} x2=${breite - RECHTS} y1=${y(m)} y2=${y(m)}></line>
       <text x=${LINKS - 6} y=${y(m) + 4} text-anchor="end">${dezimal(m, s, s, sprache)}</text>`,
@@ -49,7 +136,7 @@ const ARTEN = {
     x: (i, n, breite) => LINKS + ((breite - LINKS - RECHTS) * i) / (n - 1),
     zeichne(k, breite, cursor, sprache) {
       const n = k.punkte.length;
-      const { y, gitter } = gemeinsam(k, breite, Math.min(...alleWerte(k)), Math.max(...alleWerte(k)), sprache);
+      const { y, gitter } = gemeinsam(k, breite, Math.min(...alleWerte(k)), Math.max(...alleWerte(k)), sprache, "linien");
       const x = (i) => this.x(i, n, breite);
       const reihen = k.reihen.map((r, j) => {
         const pfad = k.punkte.map((p, i) => `${i === 0 ? "M" : "L"}${x(i)} ${y(p.werte[j])}`).join(" ");
@@ -68,7 +155,7 @@ const ARTEN = {
     zeichne(k, breite, cursor, sprache) {
       const n = k.punkte.length;
       const summen = k.punkte.map((p) => p.werte.reduce((s, w) => s + Math.max(0, w), 0));
-      const { y, gitter, innenB } = gemeinsam(k, breite, 0, Math.max(...summen), sprache);
+      const { y, gitter, innenB } = gemeinsam(k, breite, 0, Math.max(...summen), sprache, "saeulen");
       const dicke = (innenB / n) * 0.6;
       const saeulen = k.punkte.map((p, i) => {
         let unten = 0;
@@ -232,7 +319,7 @@ export class Diagramm extends LitElement {
           </div>`
         : ""}
       <details>
-        <summary>${texte(this.sprache).als_tabelle}</summary>
+        <summary>${uebersetzer(this.sprache)("als_tabelle")}</summary>
         <div class="tabelle">
           <table>
             <thead>

@@ -7,7 +7,7 @@ import { beobachteBreite, menueUmschalten, navigiere } from "./bruecke.js";
 import { heute } from "./format.js";
 import { grundstile, knoepfe, rahmen, variablen } from "./stile.js";
 import { symbol } from "./symbole.js";
-import { sprachcode, texte } from "./texte.js";
+import { sprachcode, uebersetzer } from "./texte.js";
 
 const RECHTE = ["verwalten", "erfassen", "finanzdetails", "admin"];
 const SCHMAL_BREITE = 760;
@@ -139,7 +139,7 @@ class CarCostPilotPanel extends LitElement {
   }
 
   render() {
-    const t = texte(this._sprache);
+    const t = uebersetzer(this._sprache);
     const menue = this.schmal || this._versteckt;
     const eintraege = this._status === "bereit" ? navigationsEintraege(this._rechte) : [];
     const aktiv = this._status === "bereit" ? this._waehle().aktiv : null;
@@ -148,14 +148,14 @@ class CarCostPilotPanel extends LitElement {
           ? html`<button
               type="button"
               class="symbolknopf"
-              aria-label=${t.menue}
-              title=${t.menue}
+              aria-label=${t("menue")}
+              title=${t("menue")}
               @click=${() => menueUmschalten(this)}
             >
               ${symbol("menue")}
             </button>`
           : nothing}
-        <h1>${t.titel}</h1>
+        <h1>${t("titel")}</h1>
         ${this.schmal ? nothing : this._navigation(eintraege, aktiv, t, "reiter")}
       </div>
       <div class="inhalt">${this._inhalt(t)}</div>
@@ -164,7 +164,7 @@ class CarCostPilotPanel extends LitElement {
 
   _navigation(eintraege, aktiv, t, klasse) {
     if (eintraege.length === 0) return nothing;
-    return html`<nav class=${klasse} aria-label=${t.navigation}>
+    return html`<nav class=${klasse} aria-label=${t("navigation")}>
       ${eintraege.map((a) => this._link(a, this._markiert(a, aktiv), t))}
     </nav>`;
   }
@@ -176,11 +176,11 @@ class CarCostPilotPanel extends LitElement {
   }
 
   _inhalt(t) {
-    if (this._status === "laedt") return html`<p class="leise">${t.laedt}</p>`;
+    if (this._status === "laedt") return html`<p class="leise">${t("laedt")}</p>`;
     if (this._status === "fehler") {
       return html`<div class="meldung fehler" role="alert">
         <p>${this._fehler.text}</p>
-        <button type="button" class="knopf" @click=${() => this._ladeRechte(false)}>${t.erneut}</button>
+        <button type="button" class="knopf" @click=${() => this._ladeRechte(false)}>${t("erneut")}</button>
       </div>`;
     }
     if (this._status === "kein_zugriff") {
@@ -217,6 +217,19 @@ class CarCostPilotPanel extends LitElement {
     </div>`;
   }
 
+  _ansichtTitel(titel, t) {
+    const titel_map = {
+      ansicht_fahrzeuge: () => t("ansicht_fahrzeuge"),
+      ansicht_tanken: () => t("ansicht_tanken"),
+      ansicht_tankungen: () => t("ansicht_tankungen"),
+      ansicht_kosten: () => t("ansicht_kosten"),
+      ansicht_mehr: () => t("ansicht_mehr"),
+      ansicht_offen: () => t("ansicht_offen"),
+      ansicht_verwaltung: () => t("ansicht_verwaltung"),
+    };
+    return titel_map[titel]();
+  }
+
   _link(ansicht, aktiv, t) {
     const adresse = `/car_cost_pilot/${ansicht.kennung}`;
     const klick = (ereignis) => {
@@ -224,7 +237,7 @@ class CarCostPilotPanel extends LitElement {
       navigiere(adresse, false);
     };
     return html`<a href=${adresse} aria-current=${aktiv ? "page" : nothing} @click=${klick}
-      >${symbol(ansicht.symbol)}<span>${t[ansicht.titel]}</span></a
+      >${symbol(ansicht.symbol)}<span>${this._ansichtTitel(ansicht.titel, t)}</span></a
     >`;
   }
 }

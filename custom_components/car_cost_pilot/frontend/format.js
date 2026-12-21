@@ -34,6 +34,18 @@ export function datum(iso, sprache) {
   );
 }
 
+const ACHSENFORM = {
+  tag: { day: "numeric" },
+  monat: { month: "short" },
+  jahr: { year: "numeric" },
+  monatjahr: { month: "short", year: "numeric" },
+};
+
+/** Beschriftung einer Achsenmarke: `tag` ist die Tagesnummer seit 1970, `form` eine Zeile aus ACHSENFORM. */
+export function achsentext(tag, form, sprache) {
+  return new Intl.DateTimeFormat(sprache, { ...ACHSENFORM[form], timeZone: "UTC" }).format(new Date(tag * 86400000));
+}
+
 /** Heutiges Datum `JJJJ-MM-TT` in der Zeitzone von Home Assistant. */
 export function heute(zeitzone) {
   return new Intl.DateTimeFormat("en-CA", {
