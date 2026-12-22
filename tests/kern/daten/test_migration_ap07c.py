@@ -33,6 +33,7 @@ SCHEMA_K1 = Path(__file__).with_name("schema_ap07b_k1.sql")
 SCHEMA_V3 = Path(__file__).with_name("schema_ap07c_v3.sql")
 BIS_V2 = [s for s in SCHRITTE if s.version <= 2]
 BIS_V3 = [s for s in SCHRITTE if s.version <= 3]
+BIS_V4 = [s for s in SCHRITTE if s.version <= 4]
 BILD_A = "70000000-0000-4000-8000-000000000001"
 EINSTELLUNGEN_K1 = {
     "auswahl_kraftstoffsorten": {
@@ -291,7 +292,7 @@ def test_p26_schritt_vier_legt_tabelle_an_und_laesst_daten_unveraendert(pfad_v3)
     vorher = _tankungen(pfad_v3, spalten)
     assert "fahrzeugbild" not in _tabellen(pfad_v3)
 
-    assert migrieren(pfad_v3, uhr=FesteUhr()) == 4
+    assert migrieren(pfad_v3, schritte=BIS_V4, uhr=FesteUhr()) == 4
 
     assert user_version(pfad_v3) == 4
     assert _tankungen(pfad_v3, spalten) == vorher
@@ -324,14 +325,14 @@ def test_p26_fehler_im_schritt_vier_rollt_zurueck(pfad_v3):
 
 
 def test_p26_zweiter_lauf_aendert_nichts(pfad_v3):
-    migrieren(pfad_v3, uhr=FesteUhr())
+    migrieren(pfad_v3, schritte=BIS_V4, uhr=FesteUhr())
     inhalt = pfad_v3.read_bytes()
-    assert migrieren(pfad_v3, uhr=FesteUhr()) == 4
+    assert migrieren(pfad_v3, schritte=BIS_V4, uhr=FesteUhr()) == 4
     assert pfad_v3.read_bytes() == inhalt
 
 
 def test_p26_migration_von_version_zwei_in_einem_lauf(pfad_k1):
-    assert migrieren(pfad_k1, uhr=FesteUhr()) == 4
+    assert migrieren(pfad_k1, uhr=FesteUhr()) == SCHRITTE[-1].version
     assert {"fahrzeugbild", "benutzer_einstellung"} <= set(_tabellen(pfad_k1))
 
 

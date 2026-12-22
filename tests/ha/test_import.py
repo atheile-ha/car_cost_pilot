@@ -373,7 +373,8 @@ KOPF_FALSCH = {
     "version": {"version": 2},
     "version_als_text": {"version": "1"},
     "schema_version_aelter": {"schema_version": 1},
-    "schema_version_neuer": {"schema_version": 5},
+    "schema_version_neuer": {"schema_version": 6},
+    "schema_version_drei": {"schema_version": 3},
     "tabellen_als_liste": {"tabellen": []},
 }
 
@@ -382,6 +383,16 @@ KOPF_FALSCH = {
 async def test_kopf_der_datei(leer, fall):
     umgebung, client = leer
     await _abgelehnt(umgebung, client, _beispiel() | KOPF_FALSCH[fall])
+
+
+@pytest.mark.parametrize("stand", [4, 5])
+async def test_p3_import_nimmt_schema_4_und_5(leer, stand):
+    """Fehlende neue Spalten älterer Dateien bleiben leer."""
+    umgebung, client = leer
+    ergebnis = await vorschau(client, _beispiel() | {"schema_version": stand})
+    zahlen = await umgebung.ok("import_ausfuehren", import_id=ergebnis["import_id"])
+    assert neu_je_tabelle(zahlen)["fahrzeug"] == 1
+    assert (await umgebung.lesen("fahrzeug", kennung(1)))["id"] == kennung(1)
 
 
 @pytest.mark.parametrize("schluessel", ["format", "version", "schema_version"])

@@ -49,6 +49,9 @@ NAMEN = ("ohne", "finanz", "erfassen", "beide", "admin")
 
 # Befehl -> Vorgang (AP05 Teil B)
 BEFEHLE = {
+    "ladungen": "belege_lesen",
+    "ladung_loeschen": "belege_schreiben",
+    "adblue_speichern": "kostenposten_schreiben",
     "rechte": "rechte_eigene",
     "fahrzeuge": "fahrzeuge_lesen",
     "fahrzeug_speichern": "stammdaten_schreiben",
@@ -401,8 +404,29 @@ class Umgebung:
         """Gültige Eingabe eines Befehls für das Profil."""
         ids = self.ids
         a = ids.get("a", FEHLENDE_ID)
-        if befehl in ("restwerte", "tankungen", "kostenposten"):
+        if befehl in ("restwerte", "tankungen", "kostenposten", "ladungen"):
             return {"fahrzeug_id": a}
+        if befehl == "ladung_loeschen":
+            # Eigene Ladung des Profils; wer nicht erfassen darf, bekommt eine fremde.
+            elektrisch = await self.ok("fahrzeug_speichern", werte=dict(ELEKTRO))
+            angelegt = await self.ok(
+                "ladung_speichern",
+                profil if profil in ("admin", "erfassen", "beide") else "admin",
+                werte=ladung(elektrisch["id"], "2025-07-01", 12500),
+            )
+            return {"eintrag_id": angelegt["id"]}
+        if befehl == "adblue_speichern":
+            diesel = await self.ok(
+                "fahrzeug_speichern",
+                werte=FAHRZEUG | {"name": "Diesel Drei", "kraftstoffart": "diesel"},
+            )
+            return {
+                "fahrzeug_id": diesel["id"],
+                "zeitpunkt": "2025-07-01T12:00:00+02:00",
+                "km": 12500,
+                "menge_ml": 10_000,
+                "betrag_cent": 1_500,
+            }
         if befehl in ("kennzahlen", "tankungsliste", "kalenderjahre"):
             return {"fahrzeug_id": a}
         if befehl == "fahrzeug_speichern":

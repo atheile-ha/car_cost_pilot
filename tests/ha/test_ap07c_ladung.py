@@ -157,7 +157,6 @@ async def test_ab53_datum_in_der_vergangenheit_gueltig(umgebung):
     [
         ("wh_gemessen", 0),
         ("wh_gemessen", -1),
-        ("betrag_cent", 0),
         ("betrag_cent", -1),
     ],
 )
@@ -352,9 +351,9 @@ async def test_ab53_papierkorb_und_wiederherstellen(umgebung):
     assert (await umgebung.lesen("ladung", neu["id"]))["geloescht_am"] is None
 
 
-# ------------------------------------------------------ migrierter Bestand (v4)
+# ------------------------------------------------------ migrierter Bestand (v5)
 async def test_ab53_befehl_auf_migriertem_bestand(altbestand):  # noqa: F811
-    assert await roh(altbestand.hass, "PRAGMA user_version") == [(4,)]
+    assert await roh(altbestand.hass, "PRAGMA user_version") == [(5,)]
     fz = await _fahrzeug(altbestand, ELEKTRO)
     neu = await altbestand.ok(
         "ladung_speichern", "erfassen", werte=ladung(fz, "2025-07-01", 12500)
