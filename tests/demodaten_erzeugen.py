@@ -68,6 +68,31 @@ FAHRZEUGE = (
             (date(2026, 10, 31), 1_040_000),
         ),
     },
+    # Erdgas wird in Kilogramm getankt: Menge und Tankinhalt in Gramm.
+    {
+        "kurz": "erdgas",
+        "name": "Erdgaskombi",
+        "hersteller": "Beispielwerke",
+        "modell": "Kombi CNG",
+        "kraftstoffart": "cng",
+        "sorte": "Erdgas (CNG)",
+        "kennzeichen": "XX-DE 606",
+        "baujahr": 2022,
+        "tank": 23000,
+        "beginn": date(2025, 1, 8),
+        "km": 48000,
+        "preis": 1_760_000,
+        "erste": date(2025, 1, 15),
+        "abstand": 14,
+        "strecke": 320,
+        "verbrauch": 4.3,
+        "cent": 129,
+        "restwerte": (
+            (date(2025, 6, 30), 1_640_000),
+            (date(2025, 12, 31), 1_530_000),
+            (date(2026, 10, 31), 1_390_000),
+        ),
+    },
 )
 
 # Fahrzeuge mit Stecker: Tage, Kilometer und Ladestand laufen in `_fahrten` mit.
@@ -78,8 +103,8 @@ STECKER = (
         "hersteller": "Beispielwerke",
         "modell": "Limousine Plug-in",
         "antrieb": "phev",
-        "kraftstoffart": "benzin",
-        "sorte": "Super E5",
+        "kraftstoffart": "diesel",
+        "sorte": "Diesel",
         "kennzeichen": "XX-DE 303E",
         "baujahr": 2023,
         "tank": 43000,
@@ -159,7 +184,14 @@ VERKAUFT = {
 # Teilbetankungen mit Angaben zum Tankinhalt: Füllstand vorher und nachher, und
 # „Angaben geschätzt“ ohne Füllstand.
 SONDERFAELLE = {("kombi", 4): "beide", ("kompakt", 4): "geschaetzt"}
-GRAUSTUFEN = {"kombi": 150, "kompakt": 110, "phev": 190, "elektro": 90, "alt": 130}
+GRAUSTUFEN = {
+    "kombi": 150,
+    "kompakt": 110,
+    "phev": 190,
+    "elektro": 90,
+    "alt": 130,
+    "erdgas": 70,
+}
 
 
 def _kennung(name: str) -> str:
@@ -619,6 +651,9 @@ def _fahrten(t: dict, f: dict, fz: str) -> list[tuple[date, int]]:
         ladung = _ladung(f, fz, nummer, tag, km, vor)
         t["ladung"].append(ladung)
         ladestand = ladung["soc_nach"]
+        # Von Hand erfasste Ladungen kommen auch ohne Ladestand vor.
+        if ladung["herkunft"] == "manuell" and nummer % 5 == 2:
+            ladung["soc_vor"] = ladung["soc_nach"] = None
         if "tank" in f and nummer % 9 == 8:
             gefahren = km + 14 - getankt_bei
             faktor = winter * (1 + (nummer * 5 % 7 - 3) / 12)
@@ -733,6 +768,17 @@ def _stecker_kosten(t: dict, f: dict, fz: str, stand: list) -> None:
             28900,
             km=km_am(service),
             durchgefuehrt_von="Musterwerkstatt",
+        )
+        adblue = date(2026, 8, 6)
+        neu(
+            "adblue",
+            adblue,
+            "wartung",
+            "AdBlue",
+            "AdBlue",
+            1180,
+            km=km_am(adblue),
+            material="10,10 L",
         )
         return
     neu("thg", date(2026, 3, 20), "einnahme", "THG-Prämie", "THG-Prämie 2026", -11000)
@@ -873,7 +919,7 @@ def erzeugen() -> dict:
     return {
         "format": "car_cost_pilot",
         "version": 1,
-        "schema_version": 4,
+        "schema_version": 5,
         "erstellt": ERSTELLT,
         "synthetisch": True,
         "tabellen": tabellen,

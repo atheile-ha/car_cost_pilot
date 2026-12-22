@@ -20,7 +20,11 @@ from .hilfen_ws import (
 
 ABGELEHNT = ("invalid_format", "ungueltige_daten")
 DIESEL = FAHRZEUG | {"name": "Diesel Vier", "kraftstoffart": "diesel"}
-DIESEL_HYBRID = DIESEL | {"name": "Diesel Hybrid", "antrieb": "phev"}
+DIESEL_HYBRID = DIESEL | {
+    "name": "Diesel Hybrid",
+    "antrieb": "phev",
+    "akku_netto_wh": 12_800,
+}
 CZK = {
     "land": "CZ",
     "waehrung": "CZK",
@@ -265,7 +269,7 @@ async def test_p4_adblue_uebernimmt_den_kommentar(umgebung):
     fz = await _fahrzeug(umgebung, DIESEL)
     await umgebung.ok("adblue_speichern", **_adblue(fz, kommentar="Kanister"))
     (posten,) = (await umgebung.ok("kostenposten", fahrzeug_id=fz))["eintraege"]
-    assert posten["kommentar"] == "Kanister"
+    assert posten["bemerkung"] == "Kanister"
 
 
 @pytest.mark.parametrize(

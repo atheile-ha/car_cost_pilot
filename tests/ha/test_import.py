@@ -614,7 +614,7 @@ async def test_demodatensatz_fehlerfrei_und_wiederholbar(leer):
     assert neu_je_tabelle(zahlen) == erwartet
 
     fahrzeuge = (await umgebung.ok("fahrzeuge"))["eintraege"]
-    assert len(fahrzeuge) == 5
+    assert len(fahrzeuge) == 6
     for fahrzeug in fahrzeuge:
         kennzahlen = await umgebung.ok("kennzahlen", fahrzeug_id=fahrzeug["id"])
         codes = {h["code"] for h in kennzahlen["hinweise"]}

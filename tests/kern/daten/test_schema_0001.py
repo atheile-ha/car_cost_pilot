@@ -170,6 +170,10 @@ SPALTEN = {
         "tags",
         "merker",
         "kommentar",
+        "original_betrag_cent",
+        "kurs_eur",
+        "land",
+        "anzeige_verbrauch",
     },
     "kostenposten": META
     | {
