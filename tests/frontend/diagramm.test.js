@@ -68,7 +68,7 @@ describe("Diagramme der Detailansicht", () => {
 
   it("eine leere Reihe zeigt einen Satz statt eines leeren Diagramms", async () => {
     const { el } = await detail({ antworten: { kalenderjahre: { eintraege: [] }, verlauf: { eintraege: [] } } });
-    expect(text(el)).toMatch(/Noch keine|Keine Daten|Ab 2\.000 km/);
+    expect(text(el)).toContain("Für dieses Fahrzeug wurden noch keine Daten erfasst");
     expect(suche(el, '[role="img"]').every((d) => (d.getAttribute("aria-label") ?? "").length > 0)).toBe(true);
   });
 

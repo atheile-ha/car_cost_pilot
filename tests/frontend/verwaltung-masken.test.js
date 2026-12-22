@@ -572,16 +572,16 @@ describe("Schließen, Nachfragen und Serverfehler", () => {
     expect(aufrufeVon(aufrufe, "fahrzeug_speichern")).toHaveLength(0);
   });
 
-  it("test_p28 Schließen während der Löschfrage nimmt nur die Frage zurück", async () => {
+  it("test_p28 Schließen (x) während der Löschfrage schließt ohne Nachfrage (AB-50), Abbrechen nimmt nur die Frage zurück", async () => {
     const { el, aufrufe } = await bearbeiten();
-    await druecke(el, "Fahrzeug löschen");
-    await schliessen(el);
-    expect(text(el)).not.toContain("in den Papierkorb legen?");
-    expect(offeneDialoge(el)).toBe(1);
     await druecke(el, "Fahrzeug löschen");
     await druecke(el, "Abbrechen");
     expect(text(el)).not.toContain("in den Papierkorb legen?");
     expect(offeneDialoge(el)).toBe(1);
+    expect(aufrufeVon(aufrufe, "fahrzeug_loeschen")).toHaveLength(0);
+    await druecke(el, "Fahrzeug löschen");
+    await schliessen(el);
+    expect(offeneDialoge(el)).toBe(0);
     expect(aufrufeVon(aufrufe, "fahrzeug_loeschen")).toHaveLength(0);
   });
 

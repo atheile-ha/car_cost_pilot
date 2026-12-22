@@ -55,7 +55,7 @@ const werteVon = (aufrufe) => aufrufeVon(aufrufe, "tankung_speichern")[0].werte;
 const sorte = (nr, extra = {}) => benziner(nr, extra);
 
 describe("Fahrzeugwahl", () => {
-  it("bietet nur reale, aktive Fahrzeuge mit Kraftstoff an und wählt das einzige vor", async () => {
+  it("bietet nur reale, aktive Fahrzeuge an, auch Elektro (AB-41)", async () => {
     const fahrzeuge = [
       benziner(1),
       benziner(2, { typ: "szenario" }),
@@ -65,15 +65,16 @@ describe("Fahrzeugwahl", () => {
       benziner(6, { besitz: null }),
     ];
     const { el } = await bereit({ fahrzeuge });
-    expect(istGewaehlt(knopf(el, "Testwagen 1"))).toBe(true);
-    for (const nr of [2, 3, 4, 5, 6]) expect(knopf(el, `Testwagen ${nr}`), `Testwagen ${nr}`).toBeUndefined();
+    expect(knopf(el, "Testwagen 1")).toBeTruthy();
+    expect(knopf(el, "Testwagen 3")).toBeTruthy();
+    for (const nr of [2, 4, 5, 6]) expect(knopf(el, `Testwagen ${nr}`), `Testwagen ${nr}`).toBeUndefined();
     expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
   });
 
-  it("ohne passendes Fahrzeug erscheint der Hinweis ohne Formular", async () => {
+  it("nur ein Elektrofahrzeug: Hinweis zu Ladevorgängen in kWh ohne Tankformular (AB-41)", async () => {
     const { el } = await bereit({
       fahrzeuge: [benziner(1, { kraftstoffart: "strom", antrieb: "elektro" })],
-      warteAuf: "Kein Fahrzeug zum Tanken.",
+      warteAuf: "kWh",
     });
     expect(feld(el, "Kilometerstand")).toBeUndefined();
   });

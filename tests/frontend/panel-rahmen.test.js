@@ -60,9 +60,10 @@ describe("Hinweis auf offene Posten am Eintrag Kosten", () => {
   const kostenLink = (el) => suche(el, "nav a").find((a) => a.getAttribute("href") === adr("kosten"));
   const mitOffenen = { kostenposten: (n) => ({ eintraege: n.status === "offen" ? [offen(1)] : [] }) };
 
-  it("test_p19 mit offenem Posten trägt der Eintrag den Text", async () => {
+  it("test_p19 mit offenem Posten trägt der Reiter keinen Hinweis (AB-42)", async () => {
     const { el } = await rahmen({ rechte: RECHTE.beides, antworten: mitOffenen });
-    expect(kostenLink(el).textContent).toContain(HINWEIS);
+    expect(kostenLink(el).textContent.trim()).toBe("Kosten");
+    expect(kostenLink(el).textContent).not.toContain(HINWEIS);
   });
 
   it.each([
@@ -202,16 +203,27 @@ describe("Adressen", () => {
 describe("Fahrzeuge mit Tank", () => {
   const flotte = [benziner(1), benziner(2, ELEKTRO), benziner(3)];
 
-  it.each(["tanken", "tankungen"])("%s bietet keine Elektrofahrzeuge an", async (kennung) => {
-    const { el } = await rahmen({ route: adr(kennung), fahrzeuge: flotte });
+  it("tanken bietet auch Elektrofahrzeuge an (AB-41)", async () => {
+    const { el } = await rahmen({ route: adr("tanken"), fahrzeuge: flotte });
     const namen = fahrzeugKnoepfe(el);
     expect(namen).toContain("Testwagen 1");
     expect(namen).toContain("Testwagen 3");
-    expect(namen.some((n) => n.includes("Testwagen 2"))).toBe(false);
+    expect(namen.some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
-  it.each(["tanken", "tankungen"])("%s ohne Fahrzeug mit Tank meldet es", async (kennung) => {
-    const { el } = await rahmen({ route: adr(kennung), fahrzeuge: [benziner(2, ELEKTRO)] });
+  it("tankungen bietet keine Elektrofahrzeuge an", async () => {
+    const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: flotte });
+    expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(false);
+  });
+
+  it("tanken mit nur einem Elektrofahrzeug meldet kein fehlendes Fahrzeug (AB-41)", async () => {
+    const { el } = await rahmen({ route: adr("tanken"), fahrzeuge: [benziner(2, ELEKTRO)] });
+    expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
+    expect(text(el)).toContain("kWh");
+  });
+
+  it("tankungen ohne Fahrzeug mit Tank meldet es", async () => {
+    const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: [benziner(2, ELEKTRO)] });
     expect(text(el)).toContain("Kein Fahrzeug zum Tanken.");
   });
 

@@ -31,7 +31,7 @@ const ids = (liste) => liste.map((f) => f.id);
 
 describe("Fahrzeuge für die Auswahl", () => {
   it("inaktiv ist nur, wessen Besitz beendet ist", () => {
-    expect(FAHRZEUGE.map(istInaktiv)).toEqual([false, false, true, false]);
+    expect(FAHRZEUGE.map((f) => istInaktiv(f))).toEqual([false, false, true, false]);
   });
 
   it.each([

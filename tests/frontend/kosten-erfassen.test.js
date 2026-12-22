@@ -66,12 +66,13 @@ const mit = (pflicht, wartung) => ({ fahrzeuge: [benziner(1, profil(pflicht, war
 const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Zeitraum, Werkstatt, Kommentar"));
 
 describe("Fahrzeugwahl", () => {
-  it("bietet alle Antriebe und inaktive Fahrzeuge an, ohne andere als die vorgewählte zu markieren", async () => {
+  it("bietet alle Antriebe, aber keine inaktiven Fahrzeuge an (AB-49)", async () => {
     const fahrzeuge = [benziner(1), benziner(2, { kraftstoffart: "strom", antrieb: "elektro" }), benziner(3, {}, { ende: "2025-01-01" })];
     const { el } = await formularOeffnen({ fahrzeuge });
-    for (const nr of [1, 2, 3]) {
+    for (const nr of [1, 2]) {
       expect(suche(el, "button").filter((b) => b.textContent.includes(`Testwagen ${nr}`)).length, `Testwagen ${nr}`).toBeGreaterThan(0);
     }
+    expect(suche(el, "button").filter((b) => b.textContent.includes("Testwagen 3"))).toHaveLength(0);
     const knoepfe = suche(el, "button").filter((b) => b.textContent.includes("Testwagen 2"));
     expect(knoepfe.some((b) => istGewaehlt(b))).toBe(false);
   });
@@ -87,17 +88,23 @@ describe("Fahrzeugwahl", () => {
     expect(werteVon(aufrufe).fahrzeug_id).toBe(id);
   });
 
-  it.each([
-    ["Strom-Fahrzeug", { kraftstoffart: "strom", antrieb: "elektro" }, {}],
-    ["inaktives Fahrzeug", {}, { ende: "2025-01-01" }],
-  ])("%s lässt sich wählen und wird gesendet", async (_n, extra, besitzExtra) => {
-    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2), benziner(3, extra, besitzExtra)] });
+  it("Strom-Fahrzeug lässt sich wählen und wird gesendet", async () => {
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2), benziner(3, { kraftstoffart: "strom", antrieb: "elektro" })] });
     const wahl = suche(el, "button").filter((b) => b.textContent.replace(/\s+/g, " ").includes("Testwagen 3"));
     wahl[wahl.length - 1].click();
     await ruhe(4);
     await kostenFuellen(el);
     await kostenSpeichern(el);
     expect(werteVon(aufrufe).fahrzeug_id).toBe("f3");
+  });
+
+  it("ohne aktives Fahrzeug fehlt die Fahrzeugwahl und der Posten wird nicht gesendet (AB-49)", async () => {
+    const fahrzeuge = [benziner(1, {}, { ende: "2025-01-01" }), benziner(2, {}, { ende: "2025-02-01" })];
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge });
+    await kostenFuellen(el);
+    await kostenSpeichern(el);
+    expect(text(el)).toContain("Bitte ein Fahrzeug wählen.");
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
   });
 
   it("ein einziges Fahrzeug ist vorausgewählt", async () => {
@@ -806,25 +813,6 @@ describe("Ohne aktives Fahrzeug und Datumsfehler (D2, D3)", () => {
     expect(a).toHaveLength(1);
     expect(a[0].werte.fahrzeug_id).toBe("f1");
     expect(listen()).toHaveLength(0);
-  });
-
-  it("mehrere beendete Fahrzeuge: keines ist vorbelegt, das Fahrzeug ist Pflicht am Feld", async () => {
-    const beendete = [1, 2].map((n) => benziner(n, {}, { ende: "2025-01-01" }));
-    const r = await formularOeffnen({ fahrzeuge: beendete });
-    await kostenFuellen(r.el);
-    await kostenSpeichern(r.el);
-    expect(aufrufeVon(r.aufrufe, SPEICHERN)).toHaveLength(0);
-    // Die Ansicht hat eine eigene Fahrzeugwahl, die des Formulars folgt darauf.
-    const wahl = () => suche(r.el, '[role="group"][aria-label="Fahrzeug"]').at(-1);
-    expect(wahl().getAttribute("aria-invalid")).toBe("true");
-    expect(text(r.el)).toContain("Bitte ein Fahrzeug wählen.");
-
-    tasten(wahl(), beendete[1].name)[0].click();
-    await ruhe(3);
-    await kostenSpeichern(r.el);
-    const a = aufrufeVon(r.aufrufe, SPEICHERN);
-    expect(a).toHaveLength(1);
-    expect(a[0].werte.fahrzeug_id).toBe("f2");
   });
 
   it("ein leeres Datum wird als Pflichtfehler gemeldet, nichts wird gesendet", async () => {

@@ -22,9 +22,9 @@ const liste = (extra = {}) => ({
   ...extra.rest,
 });
 
-async function oeffnen({ auswahl = liste(), antworten = {}, rechte = RECHTE.admin } = {}) {
+async function oeffnen({ auswahl = liste(), antworten = {}, rechte = RECHTE.admin, bereich = "" } = {}) {
   const r = await rahmen({
-    route: adr("verwaltung"),
+    route: adr(bereich ? `verwaltung/${bereich}` : "verwaltung"),
     rechte,
     antworten: {
       auswahllisten: auswahl,
@@ -59,7 +59,7 @@ describe("Zugang", () => {
   it("zeigt Titel Einstellungen, Version, und die Bereiche", async () => {
     const { el } = await oeffnen();
     const t = text(el);
-    for (const teil of ["Einstellungen", "Kategorien", "Unterarten", "Kraftstoffsorten", "Tags", "Aufbewahrung", "Papierkorb", "Protokoll", "Version", VERSION]) {
+    for (const teil of ["Einstellungen", "Kategorien", "Unterarten", "Kraftstoffsorten", "Tags", "Papierkorb", "Protokoll", "Version", VERSION]) {
       expect(t).toContain(teil);
     }
   });
@@ -87,8 +87,8 @@ describe("Zugang", () => {
     expect(text(el)).toContain("Car Cost Pilot ist nicht geladen.");
   });
 
-  it("zeigt die gespeicherten Aufbewahrungswerte", async () => {
-    const { el } = await oeffnen();
+  it("test_ab52 zeigt die gespeicherten Aufbewahrungswerte im Bereich Papierkorb", async () => {
+    const { el } = await oeffnen({ bereich: "papierkorb" });
     expect(feld(el, "Papierkorb").value).toBe("30");
     expect(feld(el, "Protokoll").value).toBe("24");
   });
@@ -382,7 +382,7 @@ describe("Randfälle der Listenpflege", () => {
 
 describe("Aufbewahrung", () => {
   it("speichert beide Werte mit einstellungen_speichern", async () => {
-    const { el, aufrufe } = await oeffnen();
+    const { el, aufrufe } = await oeffnen({ bereich: "papierkorb" });
     setze(el, "Papierkorb", "60");
     setze(el, "Protokoll", "36");
     await ruhe(3);
@@ -405,7 +405,7 @@ describe("Aufbewahrung", () => {
     ["Protokoll", "121", false],
     ["Protokoll", "", false],
   ])("%s = %s ist erlaubt: %s", async (name, wert, erlaubt) => {
-    const { el, aufrufe } = await oeffnen();
+    const { el, aufrufe } = await oeffnen({ bereich: "papierkorb" });
     setze(el, name, wert);
     await ruhe(3);
     speichernAufbewahrung(el).click();
@@ -415,7 +415,7 @@ describe("Aufbewahrung", () => {
   });
 
   it("der Hinweis zum endgültigen Löschen erscheint nur beim Verkürzen", async () => {
-    const { el } = await oeffnen();
+    const { el } = await oeffnen({ bereich: "papierkorb" });
     expect(text(el)).not.toMatch(/nächsten täglichen Aufgabe/);
     setze(el, "Papierkorb", "60");
     await ruhe(3);
@@ -430,7 +430,7 @@ describe("Aufbewahrung", () => {
   });
 
   it("ein Fehler beim Speichern zeigt eine Meldung und behält die Eingabe", async () => {
-    const { el } = await oeffnen({ antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    const { el } = await oeffnen({ bereich: "papierkorb", antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
     setze(el, "Papierkorb", "60");
     await ruhe(3);
     speichernAufbewahrung(el).click();

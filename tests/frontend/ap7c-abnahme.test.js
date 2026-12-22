@@ -1,6 +1,6 @@
 // AP7c Abnahme-Runde: Regressionstests AB-31 bis AB-52. Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alleElemente, aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, wirfFehler } from "./hilfen.js";
+import { alleElemente, aufraeumen, aufrufeVon, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
 import { benziner, feld, fehlertext, fuelle, knopf, istGewaehlt, schalter, setze, uhr, uhrZurueck } from "./hilfen-erfassung.js";
 import { adr, rahmen, sende, vorbereiten } from "./hilfen-ap7b.js";
 import { AUSWAHL_KOSTEN, kostenAntwort, offen } from "./hilfen-kosten.js";
@@ -50,7 +50,7 @@ describe("AB-31 Auswahllisten als Overlay", () => {
     await ruhe(4);
     expect(e.getAttribute("aria-expanded")).toBe("true");
     expect(optionen(el)).toHaveLength(3);
-    await tippe(el, "Chi");
+    await tippe(el, "Öst");
     expect(optionen(el).length).toBe(1);
   });
 
@@ -177,7 +177,7 @@ describe("AB-34 / AB-35 Offene Posten", () => {
     return {
       kostenposten: (nachricht) => ({ eintraege: nachricht.status === "offen" ? offene : [] }),
       posten_bestaetigen: (nachricht) => {
-        offene = offene.filter((p) => p.id !== nachricht.id);
+        offene = offene.filter((p) => p.id !== nachricht.eintrag_id);
         return {};
       },
     };
@@ -198,13 +198,15 @@ describe("AB-34 / AB-35 Offene Posten", () => {
     const { el } = await rahmen({ route: adr("kosten"), rechte: RECHTE.beides, antworten: zustand(2), warteAuf: "Offene Posten" });
     await ruhe(8);
     expect(offenKnopf(el)?.textContent).toContain("(2)");
-    offenKnopf(el).click();
+    setzeRoute(el, "offen");
     await ruhe(8);
     knopf(el, "Prüfen und buchen").click();
     await ruhe(8);
     knopf(el, "Buchen").click();
     await ruhe(12);
-    expect(text(el)).toMatch(/Offene Posten \(1\)/);
+    setzeRoute(el, "kosten");
+    await ruhe(12);
+    expect(offenKnopf(el)?.textContent).toContain("(1)");
   });
 
   it("test_ab34 Eingabefelder in „Prüfen und buchen“ sind dieselben Elemente wie im Formular", async () => {
@@ -364,6 +366,19 @@ describe("AB-40 / AB-41 Erfassen nach Antriebsart", () => {
     const { el } = await tanken(benziner(1, HYBRID));
     expect(text(el)).toContain("Tankung");
     expect(text(el)).toContain("Ladevorgang");
+  });
+
+  it("test_ab40 Plug-in-Hybrid: Ladevorgang wählen zeigt kWh-Hinweis, Tankung wählen das Formular", async () => {
+    const { el } = await tanken(benziner(1, HYBRID));
+    const art = (n) => suche(el, "button").find((b) => b.textContent.trim() === n);
+    art("Ladevorgang").click();
+    await ruhe(10);
+    expect(art("Ladevorgang").getAttribute("aria-pressed")).toBe("true");
+    expect(text(el)).toContain("kWh");
+    art("Tankung").click();
+    await ruhe(10);
+    expect(art("Tankung").getAttribute("aria-pressed")).toBe("true");
+    expect(art("Ladevorgang").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("test_ab40 Hybrid ohne Stecker bietet keinen Ladevorgang", async () => {
