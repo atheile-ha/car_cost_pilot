@@ -86,14 +86,12 @@ class CcpAuswahlfeld extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    window.addEventListener("scroll", this._lage, true);
-    window.addEventListener("resize", this._lage);
+    document.addEventListener("scroll", this._lage, true);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    window.removeEventListener("scroll", this._lage, true);
-    window.removeEventListener("resize", this._lage);
+    document.removeEventListener("scroll", this._lage, true);
   }
 
   /** Lage der Liste unter dem Feld (fixiert). */
