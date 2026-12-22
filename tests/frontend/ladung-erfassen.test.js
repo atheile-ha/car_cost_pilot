@@ -1,8 +1,8 @@
 // AB-53: Ladevorgang erfassen. Alle Daten sind erfunden. Die Ansicht wird über ihre Adresse
 // erreicht, Felder über ihre Beschriftung, Schaltflächen über ihren Text.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, wirfFehler } from "./hilfen.js";
-import { benziner, feld, knopf, setze, uhr, uhrZurueck } from "./hilfen-erfassung.js";
+import { aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, wirfFehler, wirfOhneCode } from "./hilfen.js";
+import { benziner, feld, knopf, setze, uhr, uhrZurueck, ungueltig } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { ELEKTRISCH, HYBRID } from "./hilfen-fahrzeuge.js";
 
@@ -137,5 +137,94 @@ describe("AB-53 Fehlergründe", () => {
     speichernKnopf(el).click();
     await ruhe(8);
     expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
+  });
+});
+
+describe("AB-53 Eingabeprüfung", () => {
+  async function pruefe(aenderung) {
+    const r = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: { id: "l1" } });
+    await fuellen(r.el);
+    for (const [name, wert] of Object.entries(aenderung)) setze(r.el, name, wert);
+    await ruhe(3);
+    speichernKnopf(r.el).click();
+    await ruhe(8);
+    return r;
+  }
+
+  it.each([
+    [{ kWh: "0" }, "Energiemenge"],
+    [{ kWh: "1000" }, "Energiemenge"],
+    [{ kWh: "abc" }, "Energiemenge"],
+    [{ kWh: "" }, "Pflicht"],
+    [{ Betrag: "0" }, "Betrag über 0"],
+    [{ Betrag: "" }, "Pflicht"],
+    [{ Kilometerstand: "-5" }, "ganze Zahl"],
+    [{ Kilometerstand: "" }, "Pflicht"],
+    [{ Datum: "2027-01-02" }, "in der Zukunft"],
+    [{ Datum: "" }, "Pflicht"],
+    [{ Uhrzeit: "" }, "Pflicht"],
+    [{ Kommentar: "x".repeat(2001) }, "2000 Zeichen"],
+  ])("test_ab53 ungültige Eingabe %j wird abgewiesen", async (aenderung, teil) => {
+    const { el, aufrufe } = await pruefe(aenderung);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
+    const meldungen = suche(el, '[aria-invalid="true"]');
+    expect(meldungen.length).toBeGreaterThan(0);
+    if (teil !== "Pflicht") expect(text(el)).toContain(teil);
+  });
+
+  it("test_ab53 Datum, Uhrzeit und Kommentar gehen in den Befehl ein", async () => {
+    const { aufrufe } = await pruefe({ Datum: "2026-12-14", Uhrzeit: "08:15", Kommentar: "  " });
+    const werte = aufrufeVon(aufrufe, "ladung_speichern")[0].werte;
+    expect(werte.start).toBe("2026-12-14T08:15:00+01:00");
+    expect(werte.kommentar).toBeUndefined();
+  });
+
+  it("test_ab53 Kommentar mit Text wird gesendet", async () => {
+    const { aufrufe } = await pruefe({ Kommentar: "Hotel" });
+    expect(aufrufeVon(aufrufe, "ladung_speichern")[0].werte.kommentar).toBe("Hotel");
+  });
+
+  it("test_ab53 ein Fehler verschwindet, sobald das Feld geändert wird", async () => {
+    const { el } = await pruefe({ kWh: "0" });
+    expect(ungueltig(el).length).toBeGreaterThan(0);
+    setze(el, "kWh", "5");
+    await ruhe(4);
+    expect(ungueltig(el)).toHaveLength(0);
+  });
+});
+
+describe("AB-53 Sonderfälle", () => {
+  it("test_ab53 eine nicht existierende Ortszeit (Zeitumstellung) wird abgewiesen", async () => {
+    const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: { id: "l1" } });
+    await fuellen(el);
+    setze(el, "Datum", "2026-03-29");
+    setze(el, "Uhrzeit", "02:30");
+    await ruhe(3);
+    speichernKnopf(el).click();
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
+    expect(text(el)).toContain("gültige Uhrzeit");
+  });
+
+  it("test_ab53 ein Verbindungsfehler ohne Grund zeigt den internen Fehler und behält die Eingaben", async () => {
+    const { el } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: wirfOhneCode() });
+    await fuellen(el);
+    speichernKnopf(el).click();
+    await ruhe(8);
+    expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
+    expect(feld(el, "kWh").value).toBe("30,125");
+  });
+
+  it("test_ab53 ein zweiter Klick während des Speicherns sendet nicht doppelt", async () => {
+    const offen = aufschiebbar();
+    const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: () => offen.versprechen });
+    await fuellen(el);
+    speichernKnopf(el).click();
+    await ruhe(4);
+    speichernKnopf(el).click();
+    await ruhe(4);
+    offen.aufloesen({ id: "l1" });
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(1);
   });
 });

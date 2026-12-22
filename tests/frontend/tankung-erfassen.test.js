@@ -71,12 +71,13 @@ describe("Fahrzeugwahl", () => {
     expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
   });
 
-  it("nur ein Elektrofahrzeug: Hinweis zu Ladevorgängen in kWh ohne Tankformular (AB-41)", async () => {
+  it("nur ein Elektrofahrzeug: Ladeformular statt Tankformular, kein Hinweistext (AB-41, AB-53)", async () => {
     const { el } = await bereit({
       fahrzeuge: [benziner(1, { kraftstoffart: "strom", antrieb: "elektro" })],
       warteAuf: "kWh",
     });
-    expect(feld(el, "Kilometerstand")).toBeUndefined();
+    expect(feld(el, "kWh")).toBeDefined();
+    expect(feld(el, "Menge")).toBeUndefined();
   });
 
   it("bei mehreren Fahrzeugen gibt es keine Vorauswahl und keinen Befehl tankungen", async () => {
