@@ -279,6 +279,9 @@ _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("ladung", "start"): _zeitpunkt,
     ("ladung", "ende"): _zeitpunkt,
     ("ladung", "waehrung"): _WAEHRUNG,
+    ("ladung", "kurs_eur"): _kurs,
+    ("ladung", "land"): _muster("[A-Z]{2}"),
+    ("ladung", "anzeige_verbrauch"): _dezimal,
     ("ladung", "tags"): _tags,
     ("ladung", "merker"): _merker(_MERKER_LADUNG),
     ("kostenposten", "tags"): _tags,
@@ -381,6 +384,19 @@ def _besitz_vollstaendig(datensatz: Mapping[str, Any]) -> None:
     for spalte, wert, noetig, grund in _PFLICHT_BESITZ:
         if datensatz.get(spalte) == wert and datensatz.get(noetig) is None:
             raise UngueltigeDaten(f"Ungültiger Wert in Spalte {noetig}.", noetig, grund)
+
+
+def _bezugsweg_passt(datensatz: Mapping[str, Any]) -> None:
+    """Händler- und Privatkauf gibt es nur beim Kauf."""
+    if datensatz.get("art") != "kauf" and datensatz.get("bezugsweg") in (
+        "haendlerkauf",
+        "privatkauf",
+    ):
+        raise UngueltigeDaten(
+            "Ungültiger Wert in Spalte bezugsweg.",
+            "bezugsweg",
+            "bezugsweg_passt_nicht",
+        )
 
 
 def _ein_besitz(
@@ -496,6 +512,7 @@ def pruefen(
         _antrieb_aendern(v, datensatz, werte, eintrag_id)
     elif tabelle == "besitz":
         _besitz_vollstaendig(datensatz)
+        _bezugsweg_passt(datensatz)
         _ein_besitz(v, datensatz, eintrag_id)
         _art_mit_restwerten(v, datensatz, werte)
     elif tabelle == "restwert":

@@ -370,7 +370,7 @@ def ergebnis_filtern(art: str, ergebnis: Any, rechte: Rechte) -> dict | list | N
 _ARTEN = frozenset({"anlegen", "aendern", "loeschen"})
 _SYSTEMFELDER_POSTEN = frozenset({"regel_id", "regel_faellig_am", "status"})
 _BESTAETIGUNG_FELDER = frozenset({"status", "betrag_cent", "datum", "bemerkung"})
-_ERGAENZUNGEN_LADUNG = frozenset({"tags", "merker", "kommentar"})
+ERGAENZUNGEN_LADUNG = frozenset({"tags", "merker", "kommentar"})
 
 
 def _nur_eigene(benutzer: Benutzer, vorher: Mapping[str, Any]) -> None:
@@ -421,7 +421,7 @@ def _ladung(
             raise KeinZugriff
         _nur_eigene(benutzer, vorher)
     # Daten aus der Integration: nur Ergänzungen, gleich wer sie angelegt hat
-    elif art != "aendern" or not werte.keys() <= _ERGAENZUNGEN_LADUNG:
+    elif art != "aendern" or not werte.keys() <= ERGAENZUNGEN_LADUNG:
         raise KeinZugriff
 
 

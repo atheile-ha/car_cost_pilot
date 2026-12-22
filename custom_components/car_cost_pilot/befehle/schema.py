@@ -187,19 +187,40 @@ def speichern(tabelle: str) -> vol.Schema:
     return _schema(felder)
 
 
+_NICHT_NEGATIV = vol.All(GANZ, vol.Range(min=0))
+_LADESTAND = vol.All(GANZ, vol.Range(min=0, max=100))
+# Welche Angaben beim Anlegen nötig sind, prüft der Befehl.
 LADUNG_SPEICHERN = _schema(
     {
+        vol.Optional("eintrag_id"): KENNUNG,
         vol.Required("werte"): vol.Schema(
             {
-                vol.Required("fahrzeug_id"): KENNUNG,
-                vol.Required("start"): ZEITPUNKT,
-                vol.Required("km"): vol.All(GANZ, vol.Range(min=0)),
-                vol.Required("wh_gemessen"): vol.All(GANZ, vol.Range(min=1)),
-                vol.Required("betrag_cent"): vol.All(GANZ, vol.Range(min=1)),
+                vol.Optional("fahrzeug_id"): KENNUNG,
+                vol.Optional("start"): ZEITPUNKT,
+                vol.Optional("km"): _NICHT_NEGATIV,
+                vol.Optional("wh_gemessen"): vol.All(GANZ, vol.Range(min=1)),
+                vol.Optional("betrag_cent"): _NICHT_NEGATIV,
+                vol.Optional("soc_vor"): vol.Any(None, _LADESTAND),
+                vol.Optional("soc_nach"): vol.Any(None, _LADESTAND),
+                vol.Optional("ladeart"): vol.Any(None, vol.In(("ac", "dc"))),
+                vol.Optional("land"): vol.Any(None, TEXT),
+                vol.Optional("waehrung"): TEXT,
+                vol.Optional("original_betrag_cent"): vol.Any(None, _NICHT_NEGATIV),
+                vol.Optional("kurs_eur"): vol.Any(None, TEXT),
+                vol.Optional("anzeige_verbrauch"): vol.Any(None, TEXT),
                 vol.Optional("kommentar"): vol.Any(None, TEXT),
                 vol.Optional("tags"): vol.Any(None, LISTE),
+                vol.Optional("merker"): vol.Any(None, LISTE),
             }
-        )
+        ),
+    }
+)
+ADBLUE_SPEICHERN = _ADBLUE.extend(
+    {
+        vol.Required("fahrzeug_id"): KENNUNG,
+        vol.Required("zeitpunkt"): ZEITPUNKT,
+        vol.Required("km"): _NICHT_NEGATIV,
+        vol.Optional("kommentar"): vol.Any(None, TEXT),
     }
 )
 FAHRZEUGE = _schema({vol.Optional("mit_beendeten", default=True): WAHRHEIT})

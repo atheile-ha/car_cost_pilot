@@ -103,7 +103,8 @@ TABELLEN = {
         "fahrzeug_id herkunft quelle_domain session_id revision start ende km"
         " wh_gemessen wh_abgerechnet wh_soc akku_netto_wh energie_quelle soc_vor"
         " soc_nach betrag_cent waehrung kosten_status ladeart ort_typ ort_name"
-        " leistung_w tags merker kommentar",
+        " leistung_w tags merker kommentar original_betrag_cent kurs_eur land"
+        " anzeige_verbrauch",
     ),
     "kostenposten": _tabelle(
         "datum",

@@ -19,6 +19,8 @@ from .fehler import NichtGefunden, UngueltigeDaten
 
 FORMAT = "car_cost_pilot"
 VERSION = 1
+# Ab diesem Schema fehlen nur Spalten, die leer bleiben dürfen.
+_AELTESTES_SCHEMA = 4
 # Reihenfolge in der Datei
 TABELLEN = (
     "fahrzeug",
@@ -308,7 +310,9 @@ def _kopf_pruefen(
     if type(version) is not int or version != VERSION:
         bericht.meldung("tabellen", "Unbekannte Version des Formats.")
     schema = inhalt.get("schema_version")
-    if type(schema) is not int or schema != _schema_version(v):
+    if type(schema) is not int or not (
+        _AELTESTES_SCHEMA <= schema <= _schema_version(v)
+    ):
         bericht.meldung("tabellen", "Die Schemaversion passt nicht zur Datenbank.")
     tabellen = inhalt.get("tabellen")
     if not isinstance(tabellen, dict) or not all(

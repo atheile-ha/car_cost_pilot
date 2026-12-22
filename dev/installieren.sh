@@ -9,9 +9,28 @@ ZIEL="/config/custom_components/car_cost_pilot"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 git clone --quiet --depth 1 --branch "$TAG" "$REPO_URL" "$TMP/repo"
+NEU="$TMP/repo/custom_components/car_cost_pilot"
+version() {
+  sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/manifest.json"
+}
+VERSION="$(version "$NEU")"
+COMMIT="$(git -C "$TMP/repo" rev-parse --short HEAD)"
+# Gleiche Version mit anderem Inhalt: Der Stand lässt sich nicht an der Version erkennen.
+GLEICHE_VERSION=""
+if docker exec "$CONTAINER" test -f "$ZIEL/manifest.json"; then
+  docker cp "$CONTAINER:$ZIEL" "$TMP/alt"
+  if [ "$(version "$TMP/alt")" = "$VERSION" ] &&
+    ! diff -rq -x __pycache__ "$TMP/alt" "$NEU" >/dev/null; then
+    GLEICHE_VERSION="ja"
+  fi
+fi
 # Der Konfigurationsordner gehört root; deshalb wird über den Container geschrieben.
 docker exec "$CONTAINER" mkdir -p /config/custom_components
 docker exec "$CONTAINER" rm -rf "$ZIEL"
-docker cp "$TMP/repo/custom_components/car_cost_pilot" "$CONTAINER:$ZIEL"
+docker cp "$NEU" "$CONTAINER:$ZIEL"
 docker restart "$CONTAINER"
 echo "Integration $TAG installiert, Home Assistant startet neu."
+echo "Installierte Version $VERSION, Commit $COMMIT."
+if [ -n "$GLEICHE_VERSION" ]; then
+  echo "Warnung: Version $VERSION war bereits mit anderem Inhalt installiert." >&2
+fi
