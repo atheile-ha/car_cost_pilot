@@ -75,6 +75,7 @@ BEFEHLE = {
     "tankungen": "belege_lesen",
     "tankung_speichern": "belege_schreiben",
     "tankung_loeschen": "belege_schreiben",
+    "ladung_speichern": "belege_schreiben",
     "kostenposten": "kostenposten_lesen",
     "kostenposten_speichern": "kostenposten_schreiben",
     "kostenposten_loeschen": "kostenposten_schreiben",
@@ -156,6 +157,24 @@ def tankung(fahrzeug_id: str, tag: str, km: int, **abweichungen) -> dict:
         "km": km,
         "menge_ml": 40_000,
         "betrag_cent": 7_000,
+    } | abweichungen
+
+
+ELEKTRO = FAHRZEUG | {
+    "antrieb": "elektro",
+    "kraftstoffart": "strom",
+    "akku_netto_wh": 58_000,
+}
+
+
+def ladung(fahrzeug_id: str, tag: str, km: int, **abweichungen) -> dict:
+    """Manueller Ladevorgang: 30,125 kWh für 12,34 EUR."""
+    return {
+        "fahrzeug_id": fahrzeug_id,
+        "start": f"{tag}T18:00:00+01:00",
+        "km": km,
+        "wh_gemessen": 30_125,
+        "betrag_cent": 1_234,
     } | abweichungen
 
 
@@ -434,6 +453,9 @@ class Umgebung:
             return {"werte": werte}
         if befehl == "tankung_loeschen":
             return {"eintrag_id": ids[f"tankung_{profil}"]}
+        if befehl == "ladung_speichern":
+            elektrisch = await self.ok("fahrzeug_speichern", werte=dict(ELEKTRO))
+            return {"werte": ladung(elektrisch["id"], "2025-07-01", 12500)}
         if befehl == "kostenposten_speichern":
             return {"werte": posten(a, "2025-07-02")}
         if befehl == "kostenposten_loeschen":
