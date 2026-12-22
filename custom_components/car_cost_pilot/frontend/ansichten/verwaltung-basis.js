@@ -86,8 +86,7 @@ export class VerwaltungBasis extends DialogeBasis {
   }
 
   _schliessenAnfrage() {
-    if (this._frage) this._frage = false;
-    else if (this._geaendert) this._verwerfen = true;
+    if (this._geaendert) this._verwerfen = true;
     else this.schliesse();
   }
 

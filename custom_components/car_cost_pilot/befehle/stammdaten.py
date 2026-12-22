@@ -350,6 +350,23 @@ def _tankung_speichern() -> Befehl:
     return Befehl(einfach.vorgang, einfach.schema, ausfuehren)
 
 
+def _ladung_speichern() -> Befehl:
+    def ausfuehren(a: Anfrage, daten: dict) -> dict:
+        werte = dict(daten["werte"])
+        vorhanden(a, "fahrzeug", werte["fahrzeug_id"])
+        besitze = zugriff.auflisten(a.v, "besitz", werte["fahrzeug_id"])
+        if _beendet(besitze[-1] if besitze else None, a.heute):
+            raise pruefungen.ungueltig("fahrzeug_id")
+        if datetime.fromisoformat(werte["start"]) > a.kontext.zeitpunkt:
+            raise pruefungen.ungueltig("start")
+        werte["herkunft"] = "manuell"
+        pruefen_aenderung(a, "ladung", "anlegen", None, werte)
+        eintrag_id = zugriff.anlegen(a.v, "ladung", werte, a.kontext)
+        return gefiltert(a, "ladung", zugriff.lesen(a.v, "ladung", eintrag_id))
+
+    return Befehl("belege_schreiben", schema.LADUNG_SPEICHERN, ausfuehren)
+
+
 def _eigene_einstellungen(a: Anfrage, daten: dict) -> dict:
     return zugriff.benutzer_einstellungen_lesen(a.v, a.benutzer.id)
 
@@ -463,6 +480,7 @@ BEFEHLE = {
         "stammdaten_schreiben", schema.UMBENENNEN, _umbenennen
     ),
     "tankung_speichern": _tankung_speichern(),
+    "ladung_speichern": _ladung_speichern(),
     "tankung_loeschen": _loeschen("tankung", "belege_schreiben"),
     "kostenposten": Befehl("kostenposten_lesen", schema.KOSTENPOSTEN, _kostenposten),
     "kostenposten_speichern": _speichern("kostenposten"),

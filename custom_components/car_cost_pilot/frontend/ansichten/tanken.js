@@ -4,6 +4,7 @@ import { zustand } from "../format.js";
 import { auswahl as auswahlstile, knoepfe } from "../stile.js";
 import { AnsichtBasis } from "./basis.js";
 import "../bausteine/tankung-formular.js";
+import "../bausteine/ladung-formular.js";
 
 export class Tanken extends AnsichtBasis {
   static properties = {
@@ -27,7 +28,8 @@ export class Tanken extends AnsichtBasis {
       .erfassen .gruppe {
         margin-bottom: 16px;
       }
-      ccp-tankung-formular {
+      ccp-tankung-formular,
+      ccp-ladung-formular {
         display: block;
       }
     `,
@@ -111,7 +113,12 @@ export class Tanken extends AnsichtBasis {
       ${this._verworfen
         ? nothing
         : laden
-          ? html`<p class="hinweis">${this.t.ladevorgang_hinweis}</p>`
+          ? html`<ccp-ladung-formular
+              .api=${this.api}
+              .sprache=${this.sprache}
+              .fahrzeug=${gewaehlt}
+              .zeitzone=${this.zeitzone}
+            ></ccp-ladung-formular>`
           : html`<ccp-tankung-formular
         .api=${this.api}
         .sprache=${this.sprache}

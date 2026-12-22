@@ -28,6 +28,7 @@ PAPIERKORB_TABELLEN = (
     "regel",
     "tankung",
     "kostenposten",
+    "ladung",
 )
 _PROTOKOLL_TABELLEN = (
     *zugriff.TABELLEN,
@@ -186,6 +187,21 @@ def speichern(tabelle: str) -> vol.Schema:
     return _schema(felder)
 
 
+LADUNG_SPEICHERN = _schema(
+    {
+        vol.Required("werte"): vol.Schema(
+            {
+                vol.Required("fahrzeug_id"): KENNUNG,
+                vol.Required("start"): ZEITPUNKT,
+                vol.Required("km"): vol.All(GANZ, vol.Range(min=0)),
+                vol.Required("wh_gemessen"): vol.All(GANZ, vol.Range(min=1)),
+                vol.Required("betrag_cent"): vol.All(GANZ, vol.Range(min=1)),
+                vol.Optional("kommentar"): vol.Any(None, TEXT),
+                vol.Optional("tags"): vol.Any(None, LISTE),
+            }
+        )
+    }
+)
 FAHRZEUGE = _schema({vol.Optional("mit_beendeten", default=True): WAHRHEIT})
 TANKUNGEN = _schema(
     {
