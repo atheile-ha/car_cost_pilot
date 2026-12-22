@@ -87,7 +87,6 @@ export class LadungFormular extends LitElement {
   }
 
   async _speichern() {
-    if (this._laeuft) return;
     this._laeuft = true;
     try {
       this._meldung = null;
@@ -101,8 +100,8 @@ export class LadungFormular extends LitElement {
       };
       this._w = this._leer();
     } catch (err) {
-      this._meldung = { art: "alert", text: err?.text ?? this.t.fehler_intern };
-      if (err?.code === "unauthorized") {
+      this._meldung = { art: "alert", text: err.text };
+      if (err.code === "unauthorized") {
         this.dispatchEvent(new CustomEvent("ccp-unauthorized", { bubbles: true, composed: true }));
       }
     } finally {
