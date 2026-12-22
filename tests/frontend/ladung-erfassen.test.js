@@ -1,6 +1,6 @@
 // AB-53: Ladevorgang erfassen. Alle Daten sind erfunden. Die Ansicht wird über ihre Adresse
 // erreicht, Felder über ihre Beschriftung, Schaltflächen über ihren Text.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, wirfFehler, wirfOhneCode } from "./hilfen.js";
 import { benziner, feld, knopf, setze, uhr, uhrZurueck, ungueltig } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
@@ -226,5 +226,26 @@ describe("AB-53 Sonderfälle", () => {
     offen.aufloesen({ id: "l1" });
     await ruhe(8);
     expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(1);
+  });
+});
+
+describe("AB-53 Baustein", () => {
+  it("test_ab53 zweimaliges Laden des Ladeformulars löst keinen Fehler aus", async () => {
+    const datei = "../../custom_components/car_cost_pilot/frontend/bausteine/ladung-formular.js";
+    await import(datei);
+    const erste = customElements.get("ccp-ladung-formular");
+    vi.resetModules();
+    await expect(import(datei)).resolves.toBeDefined();
+    expect(customElements.get("ccp-ladung-formular")).toBe(erste);
+  });
+});
+
+describe("AB-53 Absenden per Eingabetaste", () => {
+  it("test_ab53 ein Absenden des Formulars lädt die Seite nicht neu", async () => {
+    const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH));
+    const ereignis = new Event("submit", { bubbles: true, cancelable: true });
+    feld(el, "kWh").form.dispatchEvent(ereignis);
+    expect(ereignis.defaultPrevented).toBe(true);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
   });
 });
