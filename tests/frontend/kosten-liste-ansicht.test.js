@@ -216,7 +216,9 @@ describe("Spalten und Breite (C4)", () => {
     const { el } = await kosten({ zeilen: [posten(1)], narrow: breite < 1000 });
     const css = stile(el);
     expect(css).toMatch(/@container[^{]*1000px/);
-    expect(css).not.toMatch(/overflow-x:\s*(scroll|auto)/);
+    // Waagerecht rollen darf nur der Bereich einer Tabelle im Dialog; in der Liste kommt er nicht vor.
+    expect(css.replace(/\.rollt\s*\{[^}]*\}/g, "")).not.toMatch(/overflow-x:\s*(scroll|auto)/);
+    expect(alleElemente(el).filter((e) => e.matches(".rollt, [data-rollt]"))).toEqual([]);
     for (const m of css.matchAll(/min-width:\s*(\d+)px/g)) expect(Number(m[1]), m[0]).toBeLessThanOrEqual(breite);
   });
 
