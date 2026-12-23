@@ -199,7 +199,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
   _kraftstoffGewechselt(alt, neu) {
     this._tankPruefen ||= !!alt && !!this._w.tankvolumen_ml && mengeneinheit(alt) !== mengeneinheit(neu);
     const sorte = this._w.kraftstoffsorte_standard;
-    this._sorteGeleert = !!sorte && !(this._daten.sorten[neu] ?? []).includes(sorte);
+    this._sorteGeleert = !!sorte && !this._daten.sorten[neu].includes(sorte);
     if (this._sorteGeleert) this._w = { ...this._w, kraftstoffsorte_standard: "" };
   }
 
@@ -525,7 +525,6 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
                     <option value="staffel" .selected=${w.km_modell === "staffel"} disabled>${t.vw.staffel}</option>
                   </select>
                 </div>
-                ${this._f.km_modell ? html`<span class="fehlertext">${this._f.km_modell}</span>` : nothing}
               </div>
               ${w.km_modell === "satz"
                 ? html`${this.textFeld("satz_mehr_eur_km", t.vw.satz_mehr, { modus: "decimal", einheit: "€/km" })}
