@@ -225,6 +225,86 @@ def test_stile_nutzen_themavariablen_und_mindesthoehe():
     assert not re.search(r"<ha-|\bha-[a-z]+", alles)
 
 
+SEITENFARBE = re.compile(
+    r"background(?:-color)?\s*:[^;}]*--(?:ccp-grund|primary-background-color)"
+)
+HOST_HINTERGRUND = re.compile(
+    r":host(?:\([^)]*\)+)?\s*\{[^}]*(?<![-\w])background(?:-color)?\s*:\s*"
+    r"(?!transparent|none)"
+)
+
+
+@pytest.mark.parametrize(
+    "pfad",
+    [p for p in DATEIEN if p.name != "panel.js" and "vendor" not in p.parts],
+    ids=lambda p: p.name,
+)
+def test_p5_nur_das_panel_setzt_den_seitenhintergrund(pfad):
+    quelle = pfad.read_text(encoding="utf-8")
+    assert not SEITENFARBE.search(quelle), pfad.name
+    assert not HOST_HINTERGRUND.search(quelle), pfad.name
+
+
+def test_p5_panel_setzt_den_seitenhintergrund():
+    quelle = (FRONTEND / "panel.js").read_text(encoding="utf-8")
+    assert SEITENFARBE.search(quelle)
+
+
+def _helligkeit(rgb: tuple[float, ...]) -> float:
+    teile = [
+        k / 255 / 12.92 if k / 255 <= 0.04045 else ((k / 255 + 0.055) / 1.055) ** 2.4
+        for k in rgb
+    ]
+    return 0.2126 * teile[0] + 0.7152 * teile[1] + 0.0722 * teile[2]
+
+
+def _rgb(farbe: str) -> tuple[float, ...]:
+    wert = farbe.strip().lstrip("#")
+    if len(wert) == 3:
+        wert = "".join(z * 2 for z in wert)
+    return tuple(float(int(wert[i : i + 2], 16)) for i in (0, 2, 4))
+
+
+@pytest.mark.parametrize("darstellung", ["hell", "dunkel"])
+def test_p5_kontrast_der_gefahr_schaltflaeche(darstellung):
+    stile = (FRONTEND / "stile.js").read_text(encoding="utf-8")
+    regel = re.search(r"\.knopf\.haupt\.gefahr\s*\{([^}]*)\}", stile)
+    assert regel
+    eigenschaften = dict(
+        (name.strip(), wert.strip())
+        for name, _, wert in (
+            teil.partition(":") for teil in regel.group(1).split(";") if ":" in teil
+        )
+    )
+    # Fehlerfarbe der Darstellung, sonst die Vorgabe.
+    basis = re.findall(
+        r"--ccp-fehler:\s*var\(--error-color,\s*(#[0-9a-fA-F]+)\)", stile
+    )
+    assert basis
+    eigen = re.search(
+        rf':host\(\[eigen="{darstellung}"\]\)\s*\{{[^}}]*--ccp-fehler:\s*(#\w+)', stile
+    )
+    fehler = _rgb(eigen.group(1) if eigen else basis[0])
+    flaeche = eigenschaften["background"]
+    mischung = re.fullmatch(
+        r"color-mix\(in srgb,\s*var\(--ccp-fehler\)\s+(\d+)%,\s*(#\w+)\)", flaeche
+    )
+    if mischung:
+        anteil = int(mischung.group(1)) / 100
+        flaeche_rgb = tuple(
+            a * anteil + b * (1 - anteil)
+            for a, b in zip(fehler, _rgb(mischung.group(2)), strict=True)
+        )
+    else:
+        assert flaeche == "var(--ccp-fehler)", flaeche
+        flaeche_rgb = fehler
+    hell, dunkel = sorted(
+        (_helligkeit(_rgb(eigenschaften["color"])), _helligkeit(flaeche_rgb)),
+        reverse=True,
+    )
+    assert (hell + 0.05) / (dunkel + 0.05) >= 4.5
+
+
 # ---------------------------------------------------------------- Selbsttest
 VERSTOESSE = {
     "innerHTML": "el.innerHTML = x;",
