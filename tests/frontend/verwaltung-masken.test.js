@@ -1234,3 +1234,14 @@ describe("Verwaltung: eigene Einstellungen nicht ladbar", () => {
     expect(text(el)).toContain("Testwagen 1");
   });
 });
+
+describe("Verwaltung: Baustein mehrfach laden", () => {
+  it("zweimaliges Laden der Fahrzeugverwaltung löst keinen Fehler aus", async () => {
+    const datei = "../../custom_components/car_cost_pilot/frontend/ansichten/verwaltung-fahrzeuge.js";
+    await import(datei);
+    const erste = customElements.get("ccp-verwaltung-fahrzeuge");
+    vi.resetModules();
+    await expect(import(datei)).resolves.toBeDefined();
+    expect(customElements.get("ccp-verwaltung-fahrzeuge")).toBe(erste);
+  });
+});
