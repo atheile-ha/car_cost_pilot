@@ -8,7 +8,9 @@ import pytest
 from custom_components.car_cost_pilot.kern.daten import bild as bildparser
 from custom_components.car_cost_pilot.kern.daten.fehler import UngueltigeDaten
 
-CHROME = (Path(__file__).parents[1] / "daten" / "chrome-foto.b64").read_text("ascii").strip()
+CHROME = (
+    (Path(__file__).parents[1] / "daten" / "chrome-foto.b64").read_text("ascii").strip()
+)
 
 
 def _ohne_metadaten(text: str) -> str:
