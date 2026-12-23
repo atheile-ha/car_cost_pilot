@@ -12,6 +12,17 @@ export function beobachteBreite(element, rueckruf) {
   return () => beobachter.disconnect();
 }
 
+/** Größe des sichtbaren Fensters. */
+export function fensterMasse() {
+  return { breite: window.innerWidth, hoehe: window.innerHeight };
+}
+
+/** Ruft bei jeder Größenänderung des Fensters; die Rückgabe meldet ab. */
+export function beobachteFenster(rueckruf) {
+  window.addEventListener("resize", rueckruf);
+  return () => window.removeEventListener("resize", rueckruf);
+}
+
 /** Prüfsumme aus der Adresse eines Moduls der Oberfläche; ohne sie undefined. */
 export function standAus(adresse) {
   return /-([0-9a-f]{10})\/[^/]+\.js(\?.*)?$/.exec(adresse)?.[1];

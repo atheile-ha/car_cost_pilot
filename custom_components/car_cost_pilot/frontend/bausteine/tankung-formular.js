@@ -19,6 +19,7 @@ import { laenderEintraege, waehrungsEintraege } from "../laender.js";
 import "./auswahlfeld.js";
 
 const ZUKUNFT_MS = 10 * 60 * 1000;
+const KOSTEN_ADRESSE = "/car_cost_pilot/kosten";
 const IN_DETAILS = ["land", "waehrung", "tags", "kommentar"];
 const LADEARTEN = [
   { wert: "ac", text: "AC" },
@@ -501,7 +502,12 @@ export class TankungFormular extends LitElement {
     await this.api.adblueSpeichern(daten);
     this._w = this._leer();
     this._fehler = {};
-    this._meldung = { art: "status", text: this.t.adblue_gespeichert };
+    this._meldung = { art: "status", text: this.t.adblue_gespeichert, zuKosten: true };
+  }
+
+  _zuKosten(ev) {
+    ev.preventDefault();
+    this.dispatchEvent(ereignis("ccp-navigieren", { adresse: KOSTEN_ADRESSE }));
   }
 
   async _aendere(werte) {
@@ -761,7 +767,12 @@ export class TankungFormular extends LitElement {
         bei: (v) => this._setze("kommentar", v),
       })}</div>`;
     const abschluss = () => html`${this._meldung
-        ? html`<p class="meldung ganz" role=${this._meldung.art === "alert" ? "alert" : "status"}>${this._meldung.text}</p>`
+        ? html`<p class="meldung ganz" role=${this._meldung.art === "alert" ? "alert" : "status"}>
+            ${this._meldung.text}
+            ${this._meldung.zuKosten
+              ? html`<a href=${KOSTEN_ADRESSE} @click=${(ev) => this._zuKosten(ev)}>${this.t.ansicht_kosten}</a>`
+              : nothing}
+          </p>`
         : nothing}
       ${this.imDialog
         ? nothing

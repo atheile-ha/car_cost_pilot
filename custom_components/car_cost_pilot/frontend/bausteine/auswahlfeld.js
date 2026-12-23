@@ -2,6 +2,7 @@
 // `auswahl` (nur Listeneinträge, Wert ist der Schlüssel), `frei` (Freitext mit Vorschlägen),
 // `mehrfach` (mehrere Schlüssel als Chips).
 import { LitElement, css, html, live, nothing } from "../vendor/lit/lit-all.min.js";
+import { beobachteFenster, fensterMasse } from "../bruecke.js";
 import { symbol } from "../symbole.js";
 import { uebersetzer } from "../texte.js";
 
@@ -92,13 +93,13 @@ class CcpAuswahlfeld extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("scroll", this._lage, true);
-    window.addEventListener("resize", this._lage);
+    this._abmelden = beobachteFenster(this._lage);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("scroll", this._lage, true);
-    window.removeEventListener("resize", this._lage);
+    this._abmelden();
   }
 
   /** Lage der Liste am Feld (fixiert): darunter, bei zu wenig Platz darüber; immer im Fenster. */
@@ -107,14 +108,15 @@ class CcpAuswahlfeld extends LitElement {
     if (!liste) return;
     const r = this.renderRoot.querySelector(".box").getBoundingClientRect();
     const bedarf = Math.min(this._treffer().length || 1, SICHTBAR) * ZEILE;
-    const unten = window.innerHeight - r.bottom - 8;
+    const fenster = fensterMasse();
+    const unten = fenster.hoehe - r.bottom - 8;
     const oben = r.top - 8;
     const nachOben = bedarf > unten && oben > unten;
     liste.style.position = "fixed";
     liste.style.top = nachOben ? "auto" : `${r.bottom + 4}px`;
-    liste.style.bottom = nachOben ? `${window.innerHeight - r.top + 4}px` : "auto";
+    liste.style.bottom = nachOben ? `${fenster.hoehe - r.top + 4}px` : "auto";
     liste.style.maxHeight = bedarf > (nachOben ? oben : unten) ? `${Math.max(nachOben ? oben : unten, ZEILE)}px` : "";
-    liste.style.left = `${Math.max(0, Math.min(r.left, window.innerWidth - r.width))}px`;
+    liste.style.left = `${Math.max(0, Math.min(r.left, fenster.breite - r.width))}px`;
     liste.style.width = `${r.width}px`;
   };
 
