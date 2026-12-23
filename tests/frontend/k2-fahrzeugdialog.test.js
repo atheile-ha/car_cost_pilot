@@ -273,6 +273,29 @@ describe("Aktiv-Schalter", () => {
     expect(gesendet.werte.verkaufspreis_cent ?? null).toBeNull();
   });
 
+  it("test_p11_aktiv_setzen_ohne_verkaufspreis_nennt_keinen (AB-79)", async () => {
+    const { el, aufrufe, s } = await starte(benziner(1, {}, { art: "kauf", ende: "2026-06-01", ende_geplant: 0, verkaufspreis_cent: null }), false);
+    umschalten(s);
+    await ruhe(8);
+    expect(text(el)).not.toContain("Der Verkaufspreis wird entfernt.");
+    await druecke(el, "Aktiv setzen");
+    const [gesendet] = aufrufeVon(aufrufe, "besitz_speichern");
+    expect(gesendet.werte.ende ?? null).toBeNull();
+    expect(gesendet.werte.verkaufspreis_cent ?? null).toBeNull();
+  });
+
+  it("test_p11_inaktiv_setzen_bei_leasing_ohne_verkaufspreis (AB-79)", async () => {
+    const { el, aufrufe, s } = await starte(benziner(1, {}, { art: "leasing" }), false);
+    umschalten(s);
+    await ruhe(8);
+    expect(feld(el, "Ende").value).toBe("2026-12-15");
+    expect(feld(el, "Verkaufspreis")).toBeFalsy();
+    await druecke(el, "Inaktiv setzen");
+    const [gesendet] = aufrufeVon(aufrufe, "besitz_speichern");
+    expect(gesendet.werte).toMatchObject({ ende: "2026-12-15" });
+    expect(gesendet.werte.verkaufspreis_cent ?? null).toBeNull();
+  });
+
   it.each(ORTE)("test_p11_ohne_besitz_gesperrt_%s (AB-79)", async (_n, imDialog) => {
     const { el, s } = await starte({ ...benziner(1), besitz: null }, imDialog);
     expect(s.disabled).toBe(true);

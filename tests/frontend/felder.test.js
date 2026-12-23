@@ -133,6 +133,13 @@ describe("Liste des Auswahlfelds", () => {
     expect(bis).toBeLessThanOrEqual(800);
   });
 
+  it("test_p5_wenig_platz_unten_und_noch_weniger_oben_begrenzt_die_liste_nach_unten", async () => {
+    const { stil } = await offen({ oben: 20, hoehe: 200 });
+    const { von, bis } = kanten(stil(), 200);
+    expect(von).toBeGreaterThanOrEqual(20 + FELD_HOCH);
+    expect(bis).toBeLessThanOrEqual(200);
+  });
+
   it("test_p5_niedriges_fenster_begrenzt_die_hoehe", async () => {
     const { stil } = await offen({ oben: 100, hoehe: 220 });
     const { von, bis } = kanten(stil(), 220);

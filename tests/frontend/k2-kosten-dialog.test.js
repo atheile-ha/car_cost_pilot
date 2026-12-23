@@ -105,6 +105,41 @@ describe("Kostendialog: Fahrzeugwahl", () => {
 });
 
 describe("Kostendialog: Regelmäßig wiederholen", () => {
+  it("ohne Datum und beim Ausschalten bleibt der Fälligkeitstag, wie er war", async () => {
+    const { el } = await kostenDialog({ rechte: RECHTE.admin });
+    kategorieWaehlen(el, "versicherung");
+    await ruhe(3);
+    const schalte = async () => {
+      umschalten(schalter(el, WIEDERHOLEN));
+      await ruhe(5);
+    };
+    setze(el, "Datum", "2026-03-17");
+    await ruhe(3);
+    await schalte();
+    expect(feld(el, "Fälligkeitstag").value).toBe("17");
+    await schalte();
+    setze(el, "Datum", "");
+    await ruhe(3);
+    await schalte();
+    expect(istAn(schalter(el, WIEDERHOLEN))).toBe(true);
+    expect(feld(el, "Fälligkeitstag").value).toBe("17");
+  });
+
+  it("ein Fälligkeitstag außerhalb von 1 bis 31 wird am Feld gemeldet und nicht gespeichert", async () => {
+    const { el, aufrufe } = await kostenDialog({ rechte: RECHTE.admin });
+    setze(el, "Datum", "2026-03-17");
+    kategorieWaehlen(el, "versicherung");
+    await ruhe(3);
+    umschalten(schalter(el, WIEDERHOLEN));
+    await ruhe(5);
+    setze(el, "Fälligkeitstag", "32");
+    await ruhe(3);
+    knopf(el, "Speichern").click();
+    await ruhe(8);
+    expect(text(el)).toContain("Bitte einen Tag von 1 bis 31 eingeben.");
+    expect(aufrufeVon(aufrufe, "regel_speichern")).toHaveLength(0);
+  });
+
   it("test_p12_AB-75 Admins sehen den Schalter, ausgeschaltet", async () => {
     const { el } = await kostenDialog({ rechte: RECHTE.admin });
     const s = schalter(el, WIEDERHOLEN);

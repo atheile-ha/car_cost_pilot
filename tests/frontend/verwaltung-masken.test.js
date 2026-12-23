@@ -1091,6 +1091,18 @@ describe("Regelmaske: Fahrzeug, Rhythmus und Unterart", () => {
     expect(knopf(el, "Gebucht-bis zurücksetzen")).toBeFalsy();
   });
 
+  it("test_p28 eine Ablehnung zum Modus steht am Auswahlfeld Modus und der Dialog bleibt offen", async () => {
+    const { el } = await verwaltung("regeln", {
+      antworten: { regeln: { eintraege: [REGEL] }, regel_speichern: wirfFehler("ungueltige_daten", "Ungültige Angabe: modus.") },
+    });
+    await oeffneZeile(el, "Beitrag Muster");
+    await druecke(el, "Speichern");
+    expect(offeneDialoge(el)).toBe(1);
+    const ungueltig = suche(el, "ccp-auswahlfeld[aria-invalid=true]");
+    expect(ungueltig).toHaveLength(1);
+    expect(text(ungueltig[0])).toContain("Modus");
+  });
+
   it("test_p28 ein Fehler ohne Fehlercode lässt den Dialog mit Meldung offen", async () => {
     const { el } = await verwaltung("regeln", { antworten: { regeln: { eintraege: [REGEL] }, regel_speichern: wirfOhneCode() } });
     await oeffneZeile(el, "Beitrag Muster");

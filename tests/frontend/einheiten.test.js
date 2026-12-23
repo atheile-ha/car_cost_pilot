@@ -15,6 +15,7 @@ import {
   waehle,
 } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
+import { mengeneinheit } from "../../custom_components/car_cost_pilot/frontend/format.js";
 import { detail, kachel, kennzahlen, tabellenDialoge, tankungMit, vergleich } from "./hilfen-fahrzeuge.js";
 
 beforeEach(() => {
@@ -24,6 +25,15 @@ beforeEach(() => {
 afterEach(() => {
   uhrZurueck();
   aufraeumen();
+});
+
+it.each([
+  ["cng", "kg"],
+  ["strom", "kWh"],
+  ["benzin", "L"],
+  ["diesel", "L"],
+])("die Mengeneinheit von %s ist %s", (art, einheit) => {
+  expect(mengeneinheit(art)).toBe(einheit);
 });
 
 const LITER = /Liter|litre|(?<![\p{L}_])[lL](?![\p{L}_])/u;

@@ -11,6 +11,16 @@ describe("Befehlsschicht", () => {
     expect(aufrufe).toHaveLength(0);
   });
 
+  it.each([
+    ["neu ohne eintrag_id", undefined, { werte: { energie_kwh: 12 } }],
+    ["Änderung mit eintrag_id", "l1", { werte: { energie_kwh: 12 }, eintrag_id: "l1" }],
+  ])("Ladevorgang speichern: %s", async (_name, id, soll) => {
+    const { hass, aufrufe } = erzeugeHass({ antworten: { ladung_speichern: { id: "l1" } } });
+    const api = erzeugeApi(() => hass);
+    await api.ladungSpeichern({ energie_kwh: 12 }, id);
+    expect(aufrufe[0]).toStrictEqual({ type: "car_cost_pilot/ladung_speichern", ...soll });
+  });
+
   it("sendet eintrag_id unverändert", async () => {
     const { hass, aufrufe } = erzeugeHass();
     const api = erzeugeApi(() => hass);

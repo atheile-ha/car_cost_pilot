@@ -105,6 +105,19 @@ describe("P8 Filter", () => {
   });
 });
 
+describe("P8 Pfeil am Feld", () => {
+  it("P8 der Pfeil öffnet die Liste, ohne dem Eingabefeld den Fokus zu nehmen", async () => {
+    const el = await feld({ art: "auswahl", eintraege: LAENDER });
+    const [pfeil] = finde(el, "[aria-hidden=true]");
+    const druck = new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true });
+    pfeil.dispatchEvent(druck);
+    expect(druck.defaultPrevented).toBe(true);
+    pfeil.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await el.updateComplete;
+    erwarteOffen(el, true);
+  });
+});
+
 describe("P8 Tastatur und ARIA", () => {
   it("P8 Rollen: combobox mit Namen, listbox, option mit aria-selected", async () => {
     const el = await feld({ art: "auswahl", eintraege: LAENDER });

@@ -886,6 +886,12 @@ describe("Energie mit Ladevorgängen", () => {
     expect(text(el)).toMatch(/geschätzt/);
   });
 
+  it("ein unbekannter Merker eines Ladevorgangs erscheint nicht in der Einzelansicht", async () => {
+    const { el } = await nurStrom([ladung(1, { merker: ["unbekannter_merker"] })]);
+    await klick(knopf(el, "Details"));
+    expect(text(el)).not.toMatch(/unbekannter_merker|undefined|null/);
+  });
+
   const voll = () => ladung(1, { soc_vor: null, soc_nach: 100 });
   const bearbeite = async () => {
     const r = await nurStrom([voll()], { antworten: { ladungen: { eintraege: [voll()] }, ladung_speichern: { id: "l1" } } });

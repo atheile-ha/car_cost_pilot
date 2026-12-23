@@ -106,6 +106,19 @@ describe("Kennzahlen", () => {
     expect(text(el)).toContain("45.000");
   });
 
+  it.each([
+    ["laufzeit", "45.000 km in der Laufzeit"],
+    ["jahr", "45.000 km je Jahr"],
+    [null, "45.000 km"],
+  ])("die vereinbarte Laufleistung nennt den Bezug %s", async (bezug, soll) => {
+    const { el } = await detail({
+      fahrzeuge: [benziner(1, {}, { art: "leasing_miete", rate_cent: 29900, kaufpreis_cent: null, vereinbarte_laufleistung_km: 45000, laufleistung_bezug: bezug })],
+    });
+    const t = text(el).replace(/\s+/g, " ");
+    expect(t).toContain(soll);
+    if (!bezug) expect(t).not.toMatch(/45\.000 km (in der Laufzeit|je Jahr)/);
+  });
+
   it("ohne Leasing steht keine Prognose da", async () => {
     const { el } = await detail();
     expect(text(el)).not.toMatch(/Prognose/);
@@ -981,6 +994,22 @@ describe("Popups Kosten und Energie mit den eingebetteten Ansichten", () => {
     const geladen = aufrufeVon(aufrufe, befehl).filter((a) => !a.status).map((a) => a.fahrzeug_id);
     expect(geladen).toContain("f1");
     expect(geladen).not.toContain("f2");
+  });
+
+  it.each(POPUPS)("test_p9_popup_%s_behaelt_beim_erneuten_einhaengen_die_liste_ohne_zweiten_abruf", async (_route, name, tag, befehl) => {
+    const { el, aufrufe } = await detail({ fahrzeuge: zwei(), antworten: antworten() });
+    kopfKnopf(el, name).click();
+    await ruhe(12);
+    const ansicht = suche(suche(el, "ccp-dialog")[0], tag)[0];
+    const abrufe = () => aufrufeVon(aufrufe, befehl).filter((a) => !a.status).length;
+    const vorher = { abrufe: abrufe(), text: text(ansicht) };
+    const nach = ansicht.nextSibling;
+    const eltern = ansicht.parentNode;
+    ansicht.remove();
+    eltern.insertBefore(ansicht, nach);
+    await ruhe(12);
+    expect(abrufe()).toBe(vorher.abrufe);
+    expect(text(ansicht)).toBe(vorher.text);
   });
 
   it("test_p9_nach_loeschen_im_popup_laedt_die_detailansicht_beim_schliessen_neu", async () => {

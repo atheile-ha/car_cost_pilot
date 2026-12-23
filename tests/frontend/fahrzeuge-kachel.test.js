@@ -76,6 +76,15 @@ describe("Inhalt der Kachel", () => {
     expect(kachelVon("Testwagen 2")).toContain("22.222");
   });
 
+  it("ohne Kilometerstand steht weder null noch NaN in der Kachel", async () => {
+    const k = kennzahlen("f1", { km: { ...kennzahlen().km, km_aktuell: null, gefahren: null } });
+    const { el } = await kachel({ vergleichAntwort: vergleich([k]) });
+    const t = text(el);
+    expect(t).toContain("Testwagen 1");
+    expect(t).not.toContain("62.000");
+    expect(t).not.toMatch(/\bnull\b|undefined|NaN/);
+  });
+
   it("rechts oben bleibt frei: kein Bild in der Kachel", async () => {
     const { el } = await kachel();
     expect(suche(el, "a img")).toEqual([]);
