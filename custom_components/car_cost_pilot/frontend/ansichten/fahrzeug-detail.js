@@ -1,5 +1,5 @@
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
-import { betrag, besitzdauer, datum, dezimal, zahl } from "../format.js";
+import { betrag, besitzdauer, datum, dezimal, mengeneinheit, zahl } from "../format.js";
 import { betragZuCent } from "../eingabe.js";
 import { eingabefeld, festText, schluesselfeld } from "../formular.js";
 import { aktuellerWert, formular, karten } from "../stile.js";
@@ -145,6 +145,7 @@ export class FahrzeugDetail extends DialogeBasis {
 
   _tankungenPopup() {
     const t = this.t;
+    const einheit = mengeneinheit(this._daten.fahrzeug.kraftstoffart);
     const s = this.sprache;
     const w = this._b.tankungen;
     const zeilen = w?.w
@@ -152,7 +153,7 @@ export class FahrzeugDetail extends DialogeBasis {
           .sort((a, b) => Date.parse(b.zeitpunkt) - Date.parse(a.zeitpunkt))
           .map((e) => [
             datum(e.zeitpunkt.slice(0, 10), s),
-            `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
+            `${dezimal(e.menge_ml / 1000, 2, 3, s)} ${einheit}`,
             e.betrag_cent == null ? "" : betrag(e.betrag_cent, s),
           ])
       : w
@@ -212,7 +213,7 @@ export class FahrzeugDetail extends DialogeBasis {
         ${k?.kosten ? html`<section class="karte ganz">${this._kmKosten(f, k)}</section>` : nothing}
         ${fin ? html`<section class="karte">${this._kmVerlauf(f)}</section>` : nothing}
         ${fin ? html`<section class="karte">${this._jahre()}</section>` : nothing}
-        ${istElektro(f) ? nothing : html`<section class="karte">${this._preis()}</section>`}
+        ${istElektro(f) ? nothing : html`<section class="karte">${this._preis(f)}</section>`}
         ${istElektro(f) ? nothing : html`<section class="karte">${this._verbrauch(f, k)}</section>`}
         ${fin && kauf ? html`<section class="karte ganz">${this._wert(f, k)}</section>` : nothing}
         <section class="karte ganz">${this._daten_block(f, k)}</section>
@@ -236,7 +237,7 @@ export class FahrzeugDetail extends DialogeBasis {
       this._kz(t.fahrleistung, zahl(k.km.fahrleistung_jahr, this.sprache), t.je_jahr_einheit),
     ];
     if (!istElektro(f) && l != null) {
-      zeilen.push(this._kz(f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch, dezimal(l, 2, 2, this.sprache), "L/100 km"));
+      zeilen.push(this._kz(f.antrieb === "phev" ? t.kraftstoffverbrauch : t.verbrauch, dezimal(l, 2, 2, this.sprache), `${mengeneinheit(f.kraftstoffart)}/100 km`));
     }
     if (k.kosten) zeilen.push(this._kz(t.kosten, betrag(k.kosten.je_monat.gesamt, this.sprache), t.im_monat));
     if (k.km.prognose_ende != null) zeilen.push(this._kz(t.prognose, zahl(k.km.prognose_ende, this.sprache), "km"));
@@ -342,13 +343,13 @@ export class FahrzeugDetail extends DialogeBasis {
     ></ccp-diagramm>`;
   }
 
-  _preis() {
+  _preis(f) {
     const t = this.t;
     return this._bereich(t.kraftstoffpreis, "tankungen", (w) => {
       const p = this._sortiert(w)
         .filter((x) => x.menge_ml > 0 && x.betrag_cent != null)
         .map((x) => ({ tag: String(x.zeitpunkt).slice(0, 10), wert: (x.betrag_cent * 10) / x.menge_ml }));
-      return this._linie(t.kraftstoffpreis, p, "€/L", 3);
+      return this._linie(t.kraftstoffpreis, p, `€/${mengeneinheit(f.kraftstoffart)}`, 3);
     });
   }
 
@@ -375,7 +376,7 @@ export class FahrzeugDetail extends DialogeBasis {
           art: "linien",
           titel,
           kopf: t.daten_x_achse,
-          einheit: "L/100 km",
+          einheit: `${mengeneinheit(f.kraftstoffart)}/100 km`,
           stellen: 2,
           punkte: [...segmente, ...stuecke]
             .map((s) => ({ ende: tage.get(s.ende_id), s }))
@@ -497,7 +498,7 @@ export class FahrzeugDetail extends DialogeBasis {
     add(t.kennzeichen, f.kennzeichen);
     add(t.baujahr, f.baujahr);
     add(t.besitz_seit, b?.beginn ? datum(b.beginn, this.sprache) : t.kein_besitz);
-    if (!istElektro(f) && f.tankvolumen_ml != null) add(t.tankvolumen, `${zahl(f.tankvolumen_ml / 1000, this.sprache)} L`);
+    if (!istElektro(f) && f.tankvolumen_ml != null) add(t.tankvolumen, `${zahl(f.tankvolumen_ml / 1000, this.sprache)} ${mengeneinheit(f.kraftstoffart)}`);
     if (f.akku_netto_wh != null) add(t.akku, `${zahl(f.akku_netto_wh / 1000, this.sprache)} kWh`);
     if (fin) {
       if (b?.kaufpreis_cent != null) add(t.kaufpreis, betrag(b.kaufpreis_cent, this.sprache));

@@ -1,6 +1,6 @@
 // Fahrzeugkacheln mit Kosten je Kilometer; unter einer Fahrzeugkennung die Detailansicht.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
-import { besitzdauer, datum, dezimal, zahl, zustand } from "../format.js";
+import { besitzdauer, datum, dezimal, mengeneinheit, zahl, zustand } from "../format.js";
 import { schalterfeld } from "../formular.js";
 import { karten, formular } from "../stile.js";
 import { istInaktiv } from "../bausteine/wahl.js";
@@ -140,7 +140,7 @@ export class Fahrzeuge extends AnsichtBasis {
     const t = this.t;
     if (zst === "zustand_geplant") return html`<p>${t.ab_datum} ${datum(f.besitz.beginn, this.sprache)}</p>`;
     if (!k) return nothing;
-    return html`${this._kosten(k)}
+    return html`${this._kosten(f, k)}
       <dl class="werte">
         <dt>${zst === "zustand_beendet" ? t.besitzdauer : t.in_besitz}</dt>
         <dd>${besitzdauer(k.zeit.besitzmonate, this.sprache)}</dd>
@@ -152,11 +152,11 @@ export class Fahrzeuge extends AnsichtBasis {
       ${this._hinweise(k)}`;
   }
 
-  _kosten(k) {
+  _kosten(f, k) {
     const t = this.t;
     if (!k.kosten) {
       const l = k.verbrauch.real_l_100km;
-      return l === null ? nothing : html`<div class="jekm"><b>${dezimal(l, 2, 2, this.sprache)}</b> L/100 km</div>`;
+      return l === null ? nothing : html`<div class="jekm"><b>${dezimal(l, 2, 2, this.sprache)}</b> ${`${mengeneinheit(f.kraftstoffart)}/100 km`}</div>`;
     }
     const je = k.kosten.je_km.gesamt;
     if (je === null) return html`<div class="jekm">${t.keine_kosten_je_km}</div>`;

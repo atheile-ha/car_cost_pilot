@@ -16,6 +16,7 @@ class CcpDialog extends LitElement {
     titel: { type: String },
     sprache: { type: String },
     schmal: { type: Boolean, reflect: true },
+    breit: { type: Boolean, reflect: true },
   };
 
   static styles = [grundstile, knoepfe, dialog];

@@ -35,7 +35,10 @@ export function erzeugeApi(holeHass) {
         ...(eintragId === undefined ? {} : { eintrag_id: eintragId }),
         ...(adblue === undefined ? {} : { adblue }),
       }),
-    ladungSpeichern: (werte) => befehl("ladung_speichern", { werte }),
+    ladungSpeichern: (werte, eintragId) =>
+    befehl("ladung_speichern", { werte, ...(eintragId === undefined ? {} : { eintrag_id: eintragId }) }),
+  ladungen: (fahrzeugId) => befehl("ladungen", { fahrzeug_id: fahrzeugId }),
+  adblueSpeichern: (werte) => befehl("adblue_speichern", werte),
     tankungLoeschen: (eintragId) => befehl("tankung_loeschen", { eintrag_id: eintragId }),
     auswahllisten: () => befehl("auswahllisten"),
     auswahllisteSpeichern: (liste, werte) => befehl("auswahlliste_speichern", { liste, werte }),

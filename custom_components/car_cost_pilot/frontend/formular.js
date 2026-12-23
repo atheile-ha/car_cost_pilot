@@ -15,13 +15,24 @@ export function festText(n, stellen, trenner, kuerzen = false) {
 function attribute(f) {
   return {
     pflicht: f.pflicht ? "true" : nothing,
-    ungueltig: f.fehler ? "true" : nothing,
-    beschrieben: f.fehler ? `${f.id}-fehler` : nothing,
+    ungueltig: f.fehler || f.ungueltig ? "true" : nothing,
+    beschrieben: f.fehler ? `${f.id}-fehler` : f.hinweis ? `${f.id}-hinweis` : (f.beschrieben ?? nothing),
   };
 }
 
+function zeile(f) {
+  return html`<span class="feldfuss"
+    >${f.fehler
+      ? html`<span class="fehlertext" id=${`${f.id}-fehler`}>${f.fehler}</span>`
+      : f.hinweis
+        ? html`<span class="hinweis" id=${`${f.id}-hinweis`}>${f.hinweis}</span>`
+        : nothing}</span
+  >`;
+}
+
 /**
- * Feld wie in der Vorlage: Beschriftung, Rahmen mit Steuerelement und Einheit, Fehler, Hinweis.
+ * Feld wie in der Vorlage: Beschriftung, Rahmen mit Steuerelement und Einheit, darunter eine
+ * reservierte Zeile für Fehler oder Hinweis (`ohneZeile`: die Zeile steht außerhalb, `beschrieben` nennt sie).
  * Pflicht ist der Normalfall; `optional` ist der Text der Marke („(optional)“) für freiwillige Felder.
  * `ohneRahmen` stellt das Steuerelement direkt unter die Beschriftung (mehrzeilig, Mehrfachauswahl).
  */
@@ -35,8 +46,7 @@ function rahmen(f, steuer, ohneRahmen = false) {
       : html`<div class=${f.berechnet ? "eingabe berechnet" : "eingabe"}>
           ${steuer}${f.einheit ? html`<span class="einheit">${f.einheit}</span>` : nothing}
         </div>`}
-    ${f.fehler ? html`<span class="fehlertext" id=${`${f.id}-fehler`}>${f.fehler}</span>` : nothing}
-    ${f.hinweis ? html`<span class="hinweis">${f.hinweis}</span>` : nothing}
+    ${f.ohneZeile ? nothing : zeile(f)}
   </div>`;
 }
 

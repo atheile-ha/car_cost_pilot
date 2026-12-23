@@ -34,18 +34,18 @@ export const variablen = css`
 :host([schmal]) { --ccp-hoehe: 44px; }
 /* Eigene Farben nur, wenn die Wahl vom Thema abweicht. */
 :host([eigen="hell"]) {
-  color-scheme: light; min-height: 100%;
+  color-scheme: light;
   --ccp-text: #141414; --ccp-leise: #5e5e5e; --ccp-rand: rgba(0, 0, 0, 0.12); --ccp-flaeche: #fff; --ccp-grund: #fafafa;
 }
 :host([eigen="dunkel"]) {
-  color-scheme: dark; min-height: 100%;
+  color-scheme: dark;
   --ccp-text: #e6e6e6; --ccp-leise: #a8a8a8; --ccp-rand: rgba(255, 255, 255, 0.16); --ccp-flaeche: #1e1e1e; --ccp-grund: #121212;
 }
 `;
 
 export const grundstile = css`
 :host {
-  display: block; box-sizing: border-box; color: var(--ccp-text); background: var(--ccp-grund);
+  display: block; box-sizing: border-box; color: var(--ccp-text);
   font-size: 14px; line-height: 1.45;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -70,6 +70,8 @@ export const knoepfe = css`
 .knopf.haupt { background: var(--ccp-akzent); border-color: transparent; color: var(--ccp-auf-akzent); }
 .knopf.haupt:hover { filter: brightness(1.06); }
 .knopf.gefahr { color: var(--ccp-fehler); }
+/* Abgedunkelt, damit die helle Schrift in beiden Darstellungen lesbar bleibt (mindestens 4,5:1). */
+.knopf.haupt.gefahr { background: color-mix(in srgb, var(--ccp-fehler) 80%, #000); color: #fff; }
 .knopf.ohne { border-color: transparent; }
 .knopf[disabled] { opacity: 0.5; cursor: default; }
 .symbolknopf {
@@ -157,12 +159,14 @@ img.foto, .leerfoto { width: 128px; aspect-ratio: 16 / 10; object-fit: cover; bo
 export const tabellen = css`
 .tabelle { background: var(--ccp-flaeche); border: 1px solid var(--ccp-rand); border-radius: 12px; overflow: clip; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ccp-leise); padding: 10px 12px; white-space: nowrap;
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ccp-leise); padding: 10px 12px;
   background: var(--ccp-flaeche); border-bottom: 1px solid var(--ccp-rand); position: sticky; top: 0; }
 td { padding: 8px 12px; border-bottom: 1px solid var(--ccp-rand); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--ccp-ton); }
-th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
+td.r { white-space: nowrap; }
+th .einheit { display: block; font-weight: 400; white-space: nowrap; }
 td small { display: block; color: var(--ccp-leise); font-size: 12px; }
 td .marke + .marke { margin-left: 4px; }
 td.aktionen { width: 1%; white-space: nowrap; padding: 4px 8px; text-align: right; }
@@ -180,7 +184,8 @@ export const formular = css`
 .formular > .ganz { grid-column: 1 / -1; }
 :host([schmal]) .formular { gap: 14px 12px; }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.feld > label, .feld > .beschriftung { font-size: 13px; font-weight: 500; }
+.feld > label, .feld > .beschriftung { font-size: 13px; font-weight: 600; }
+.feldfuss { display: block; min-height: 16px; font-size: 12px; line-height: 16px; }
 .eingabe { display: flex; align-items: center; height: 44px; border: 1px solid color-mix(in srgb, var(--ccp-text) 30%, transparent); border-radius: 8px; background: var(--ccp-flaeche); }
 .eingabe:focus-within { border-color: var(--ccp-akzent); box-shadow: 0 0 0 1px var(--ccp-akzent); }
 .eingabe input, .eingabe select { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: inherit;
@@ -213,13 +218,15 @@ export const dialog = css`
 dialog { border: 0; padding: 0; width: min(640px, calc(100% - 48px)); max-height: calc(100% - 48px); border-radius: 16px;
   background: var(--ccp-flaeche); color: var(--ccp-text); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
+/* Dialoge mit Tabellen: so breit wie nötig. */
+:host([breit]) dialog { width: fit-content; min-width: min(640px, calc(100% - 48px)); max-width: min(1200px, calc(100vw - 48px)); }
 dialog::backdrop { background: var(--ccp-abdunkeln); }
 .dialogkopf, .dialogfuss { display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 24px; flex: none; }
 .dialogkopf h2 { flex: 1; }
 .dialogkoerper { padding: 8px 24px 16px; overflow-y: auto; flex: 1; }
 .dialogfuss { border-top: 1px solid var(--ccp-rand); padding: 12px 24px; justify-content: flex-end; }
 .dialogfuss .links { margin-right: auto; }
-:host([schmal]) dialog { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; margin: 0; }
+:host([schmal]) dialog { width: 100%; min-width: 0; max-width: none; height: 100%; max-height: none; border-radius: 0; margin: 0; }
 :host([schmal]) .dialogkopf { padding: 4px 8px 4px 16px; }
 :host([schmal]) .dialogkoerper { padding: 8px 16px 16px; }
 :host([schmal]) .dialogfuss { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }

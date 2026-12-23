@@ -2,7 +2,7 @@
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { eingabefeld, festText, schalterfeld } from "../formular.js";
 import { betragZuCent, dezimalText, kilometer, mengeZuMl } from "../eingabe.js";
-import { betrag, datum, zustand } from "../format.js";
+import { betrag, datum, mengeneinheit, zustand } from "../format.js";
 import { fotoVorbereiten } from "../bausteine/foto.js";
 import { symbol } from "../symbole.js";
 import { VerwaltungBasis } from "./verwaltung-basis.js";
@@ -239,7 +239,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
             })}
         ${elektro
           ? nothing
-          : this.textFeld("tankvolumen_ml", t.tankvolumen, { modus: "decimal", einheit: "L", hinweis: t.vw.tank_hinweis })}
+          : this.textFeld("tankvolumen_ml", t.tankvolumen, { modus: "decimal", einheit: mengeneinheit(w.kraftstoffart), hinweis: t.vw.tank_hinweis })}
         ${elektrisch
           ? this.textFeld("akku_netto_wh", t.vw.akku, { pflicht: true, modus: "decimal", einheit: "kWh" })
           : nothing}

@@ -4,7 +4,15 @@ import { zustand } from "../format.js";
 import { auswahl as auswahlstile, knoepfe } from "../stile.js";
 import { AnsichtBasis } from "./basis.js";
 import "../bausteine/tankung-formular.js";
-import "../bausteine/ladung-formular.js";
+
+/** Arten der Erfassung eines Fahrzeugs; ohne Wahl gilt die Tankung. */
+export function energiearten(f) {
+  if (f?.kraftstoffart === "strom") return ["strom"];
+  const arten = ["kraftstoff"];
+  if (f?.antrieb === "phev") arten.push("strom");
+  if (f?.kraftstoffart === "diesel") arten.push("adblue");
+  return arten;
+}
 
 export class Tanken extends AnsichtBasis {
   static properties = {
@@ -13,8 +21,9 @@ export class Tanken extends AnsichtBasis {
     benutzer: {},
     zeitzone: {},
     _wahl: { state: true },
-    _modus: { state: true },
+    _art: { state: true },
     _liste: { state: true },
+    _ladungen: { state: true },
   };
 
   static styles = [
@@ -28,8 +37,7 @@ export class Tanken extends AnsichtBasis {
       .erfassen .gruppe {
         margin-bottom: 16px;
       }
-      ccp-tankung-formular,
-      ccp-ladung-formular {
+      ccp-tankung-formular {
         display: block;
       }
     `,
@@ -38,8 +46,9 @@ export class Tanken extends AnsichtBasis {
   constructor() {
     super();
     this._wahl = null;
-    this._modus = "tanken";
+    this._art = "kraftstoff";
     this._liste = [];
+    this._ladungen = [];
     this._lnr = 0;
     this._verworfen = false;
   }
@@ -61,19 +70,23 @@ export class Tanken extends AnsichtBasis {
     return { fahrzeuge: eintraege, auswahl };
   }
 
-  /** Wählt das Fahrzeug und lädt seine Tankungen für die Hinweise; Fehler bleiben ohne Folgen. */
+  /** Wählt das Fahrzeug und lädt Tankungen und Ladungen für die Hinweise; Fehler bleiben ohne Folgen. */
   async _waehle(id) {
     this._wahl = id;
     this._verworfen = false;
     this._liste = [];
+    this._ladungen = [];
     this._lnr += 1;
     const nr = this._lnr;
-    try {
-      const antwort = await this.api.tankungen(id);
-      if (nr === this._lnr) this._liste = antwort.eintraege ?? [];
-    } catch {
-      // Die Hinweise entfallen.
-    }
+    const hole = async (lesen, ziel) => {
+      try {
+        const antwort = await lesen();
+        if (nr === this._lnr) this[ziel] = antwort.eintraege ?? [];
+      } catch {
+        // Die Hinweise entfallen.
+      }
+    };
+    await Promise.all([hole(() => this.api.tankungen(id), "_liste"), hole(() => this.api.ladungen(id), "_ladungen")]);
   }
 
   /** Nach dem Speichern folgt „Energie“ mit diesem Fahrzeug. */
@@ -84,19 +97,25 @@ export class Tanken extends AnsichtBasis {
     melde("ccp-navigieren", { adresse: `/car_cost_pilot/tankungen/${id}`, gespeichert: true });
   }
 
-  /** Nur Plug-in-Hybride wählen zwischen Tankung und Ladevorgang; Hybride ohne Stecker tanken nur. */
-  _artWahl(fahrzeug) {
-    if (fahrzeug?.antrieb !== "phev") return nothing;
-    const knopf = (art, text) =>
-      html`<button type="button" aria-pressed=${this._modus === art ? "true" : "false"} @click=${() => (this._modus = art)}>${text}</button>`;
-    return html`<div class="gruppe">${knopf("tanken", this.t.art_tankung)}${knopf("laden", this.t.art_ladevorgang)}</div>`;
+  /** Eine eigene Zeile zur Wahl der Art, nur wenn es mehr als eine gibt. */
+  _artWahl(arten, art) {
+    if (arten.length < 2) return nothing;
+    const texte = { kraftstoff: this.t.art_tankung, strom: this.t.art_ladevorgang, adblue: this.t.art_adblue };
+    return html`<div class="gruppe">
+      ${arten.map(
+        (a) => html`<button type="button" aria-pressed=${a === art ? "true" : "false"} @click=${() => (this._art = a)}>
+          ${texte[a]}
+        </button>`,
+      )}
+    </div>`;
   }
 
   inhalt() {
     const { fahrzeuge, auswahl } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${this.t.kein_fahrzeug_tanken}</p>`;
     const gewaehlt = fahrzeuge.find((f) => f.id === this._wahl);
-    const laden = gewaehlt?.antrieb === "elektro" || (gewaehlt?.antrieb === "phev" && this._modus === "laden");
+    const arten = energiearten(gewaehlt);
+    const art = arten.includes(this._art) ? this._art : arten[0];
     return html`<div class="erfassen">
       <div class="gruppe fahrzeuge">
         ${fahrzeuge.map(
@@ -109,28 +128,23 @@ export class Tanken extends AnsichtBasis {
           </button>`,
         )}
       </div>
-      ${this._artWahl(gewaehlt)}
+      ${this._artWahl(arten, art)}
       ${this._verworfen
         ? nothing
-        : laden
-          ? html`<ccp-ladung-formular
-              .api=${this.api}
-              .sprache=${this.sprache}
-              .fahrzeug=${gewaehlt}
-              .zeitzone=${this.zeitzone}
-            ></ccp-ladung-formular>`
-          : html`<ccp-tankung-formular
-        .api=${this.api}
-        .sprache=${this.sprache}
-        .fahrzeug=${gewaehlt}
-        .auswahl=${auswahl}
-        .tankungen=${this._liste}
-        .zeitzone=${this.zeitzone}
-        .rechte=${this.rechte}
-        .benutzer=${this.benutzer}
-        ?schmal=${this.schmal}
-        @ccp-gespeichert=${() => this._gespeichert()}
-      ></ccp-tankung-formular>`}
+        : html`<ccp-tankung-formular
+            .api=${this.api}
+            .sprache=${this.sprache}
+            .energieart=${art}
+            .fahrzeug=${gewaehlt}
+            .auswahl=${auswahl}
+            .tankungen=${this._liste}
+            .ladungen=${this._ladungen}
+            .zeitzone=${this.zeitzone}
+            .rechte=${this.rechte}
+            .benutzer=${this.benutzer}
+            ?schmal=${this.schmal}
+            @ccp-gespeichert=${() => this._gespeichert()}
+          ></ccp-tankung-formular>`}
     </div>`;
   }
 }

@@ -6,6 +6,8 @@ import { symbol } from "../symbole.js";
 import { uebersetzer } from "../texte.js";
 
 const SICHTBAR = 8;
+/** Größte Zeilenhöhe der Liste, für den Platzbedarf. */
+const ZEILE = 44;
 let zaehler = 0;
 
 /** Kleinschreibung ohne Akzente, damit „osterreich“ auch „Österreich“ findet. */
@@ -45,12 +47,12 @@ class CcpAuswahlfeld extends LitElement {
   static styles = css`
     :host { display: block; font: inherit; color: var(--ccp-text); }
     *, *::before, *::after { box-sizing: border-box; }
-    label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--ccp-leise); }
-    .box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: var(--ccp-hoehe); padding: 2px 8px;
-      border: 1px solid var(--ccp-rand); border-radius: 8px; background: var(--ccp-flaeche); }
+    label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; }
+    .box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 2px 4px 2px 12px;
+      border: 1px solid color-mix(in srgb, var(--ccp-text) 30%, transparent); border-radius: 8px; background: var(--ccp-flaeche); }
     .box:focus-within { outline: 2px solid var(--ccp-akzent); outline-offset: 1px; }
-    input { flex: 1; min-width: 8ch; height: calc(var(--ccp-hoehe) - 6px); padding: 0; border: 0; outline: none;
-      background: transparent; color: inherit; font: inherit; }
+    input { flex: 1; min-width: 8ch; height: 38px; padding: 0; border: 0; outline: none;
+      background: transparent; color: inherit; font: inherit; font-size: 16px; }
     .chip { display: inline-flex; align-items: center; gap: 2px; height: calc(var(--ccp-hoehe) - 8px); padding: 0 4px 0 10px;
       border-radius: 999px; background: var(--ccp-akzent-ton); }
     .chip button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
@@ -65,7 +67,10 @@ class CcpAuswahlfeld extends LitElement {
     [role="option"] { cursor: pointer; }
     [role="option"][aria-selected="true"] { background: var(--ccp-akzent-ton); }
     .leer { color: var(--ccp-leise); }
-    .fehler { margin-top: 4px; font-size: 12px; color: var(--ccp-fehler); }
+    .pfeil { display: grid; place-items: center; width: 28px; height: 38px; color: var(--ccp-leise); cursor: pointer; }
+    .pfeil .symbol { width: 18px; height: 18px; transform: rotate(90deg); }
+    .zeile { min-height: 16px; margin-top: 4px; font-size: 12px; line-height: 16px; }
+    .fehler { color: var(--ccp-fehler); }
   `;
 
   constructor() {
@@ -87,21 +92,29 @@ class CcpAuswahlfeld extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener("scroll", this._lage, true);
+    window.addEventListener("resize", this._lage);
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("scroll", this._lage, true);
+    window.removeEventListener("resize", this._lage);
   }
 
-  /** Lage der Liste unter dem Feld (fixiert). */
+  /** Lage der Liste am Feld (fixiert): darunter, bei zu wenig Platz darüber; immer im Fenster. */
   _lage = () => {
     const liste = this.renderRoot.querySelector('[role="listbox"]');
     if (!liste) return;
     const r = this.renderRoot.querySelector(".box").getBoundingClientRect();
+    const bedarf = Math.min(this._treffer().length || 1, SICHTBAR) * ZEILE;
+    const unten = window.innerHeight - r.bottom - 8;
+    const oben = r.top - 8;
+    const nachOben = bedarf > unten && oben > unten;
     liste.style.position = "fixed";
-    liste.style.top =`${r.bottom + 4}px`;
-    liste.style.left = `${r.left}px`;
+    liste.style.top = nachOben ? "auto" : `${r.bottom + 4}px`;
+    liste.style.bottom = nachOben ? `${window.innerHeight - r.top + 4}px` : "auto";
+    liste.style.maxHeight = bedarf > (nachOben ? oben : unten) ? `${Math.max(nachOben ? oben : unten, ZEILE)}px` : "";
+    liste.style.left = `${Math.max(0, Math.min(r.left, window.innerWidth - r.width))}px`;
     liste.style.width = `${r.width}px`;
   };
 
@@ -193,6 +206,11 @@ class CcpAuswahlfeld extends LitElement {
     }
   }
 
+  _oeffne() {
+    this.renderRoot.querySelector("input").focus();
+    this._offen = true;
+  }
+
   _verlassen() {
     this._offen = false;
     this._aktiv = -1;
@@ -274,14 +292,17 @@ class CcpAuswahlfeld extends LitElement {
           @keydown=${(e) => this._taste(e)}
           @blur=${() => this._verlassen()}
         />
+        <span class="pfeil" aria-hidden="true" @mousedown=${(e) => e.preventDefault()} @click=${() => this._oeffne()}>${symbol("winkel")}</span>
       </div>
       ${hatListe
         ? html`<div role="listbox" id="${this._kennung}-liste" aria-label=${this.beschriftung} @scroll=${(e) => this._rolle(e)}>
             ${this._liste(t, treffer)}
           </div>`
         : nothing}
-      ${this._fehler ? html`<div class="fehler" role="alert">${t("bitte_aus_liste")}</div>` : nothing}
-      ${this.fehlertext ? html`<div class="fehler" id="${this._kennung}-fehler">${this.fehlertext}</div>` : nothing}
+      <div class="zeile">
+        ${this._fehler ? html`<div class="fehler" role="alert">${t("bitte_aus_liste")}</div>` : nothing}
+        ${this.fehlertext ? html`<div class="fehler" id="${this._kennung}-fehler">${this.fehlertext}</div>` : nothing}
+      </div>
     `;
   }
 }

@@ -1,6 +1,6 @@
 // Ansicht „Tankungen“: Liste je Fahrzeug mit Einzelansicht, Neu, Bearbeiten und Löschen in Dialogen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
-import { betrag, dezimal, zahl, zeitpunktAnzeige, zustand } from "../format.js";
+import { betrag, dezimal, mengeneinheit, zahl, zeitpunktAnzeige, zustand } from "../format.js";
 import { symbol } from "../symbole.js";
 import { DialogeBasis } from "./dialoge-basis.js";
 import { fahrzeugwahl, waehlbareFahrzeuge } from "../bausteine/wahl.js";
@@ -117,6 +117,20 @@ export class Tankungen extends DialogeBasis {
     return nothing;
   }
 
+  get _fahrzeug() {
+    return this._daten.fahrzeuge.find((f) => f.id === this._wahl);
+  }
+
+  /** Mengeneinheit des gewählten Fahrzeugs. */
+  get _einheit() {
+    return mengeneinheit(this._fahrzeug?.kraftstoffart);
+  }
+
+  /** Beschriftung „Preis je Einheit“ des gewählten Fahrzeugs. */
+  get _preisJe() {
+    return this.t.preis_je.replace("{einheit}", this.t[`einheit_${this._einheit}`]);
+  }
+
   /** Angezeigte Werte eines Eintrags; Leeres bleibt leer. */
   _werte(e) {
     const t = this.t;
@@ -131,7 +145,7 @@ export class Tankungen extends DialogeBasis {
     let naeherung = false;
     if (z && z.l_100km !== null) {
       naeherung = !!z.aus_fuellstand;
-      verbrauch = `${naeherung ? "≈ " : ""}${dezimal(z.l_100km, 2, 2, s)} L/100 km`;
+      verbrauch = `${naeherung ? "≈ " : ""}${dezimal(z.l_100km, 2, 2, s)} ${this._einheit}/100 km`;
     } else if (z?.ausgeschlossen) {
       verbrauch = z.ausgeschlossen === "km_nicht_positiv" ? t.grund_km : t.grund_fuellstand;
     } else if (z && this._fuellstandOhneTankvolumen(e)) {
@@ -141,8 +155,8 @@ export class Tankungen extends DialogeBasis {
       datum: zeitpunktAnzeige(e.zeitpunkt, this.zeitzone),
       km: e.km === null || e.km === undefined ? "" : `${zahl(e.km, s)} km`,
       gefahren: z && z.gefahren !== null ? `${dezimal(z.gefahren, 0, 0, s)} km` : "",
-      menge: `${dezimal(e.menge_ml / 1000, 2, 3, s)} L`,
-      je_liter: z ? `${dezimal(Number(z.cent_je_liter) / 100, 2, 2, s)} €/L` : "",
+      menge: `${dezimal(e.menge_ml / 1000, 2, 3, s)} ${this._einheit}`,
+      je_liter: z ? `${dezimal(Number(z.cent_je_liter) / 100, 2, 2, s)} €/${this._einheit}` : "",
       betrag: e.betrag_cent === null ? "" : betrag(e.betrag_cent, s),
       verbrauch,
       naeherung,
@@ -162,7 +176,7 @@ export class Tankungen extends DialogeBasis {
   }
 
   _fuellstandOhneTankvolumen(e) {
-    const fahrzeug = this._daten.fahrzeuge.find((f) => f.id === this._wahl);
+    const fahrzeug = this._fahrzeug;
     return fahrzeug?.tankvolumen_ml == null && (e.fuellstand_prozent ?? e.fuellstand_vorher_prozent) != null;
   }
 
@@ -188,7 +202,7 @@ export class Tankungen extends DialogeBasis {
       [t.kilometerstand, w.km],
       [t.spalte_gefahren, w.gefahren],
       [t.menge, w.menge],
-      [t.preis_je_liter, w.je_liter],
+      [this._preisJe, w.je_liter],
       [t.spalte_betrag, w.betrag],
       [t.spalte_fremd, w.fremd],
       [t.land, w.land],
@@ -212,13 +226,12 @@ export class Tankungen extends DialogeBasis {
   }
 
   formular(art, e) {
-    const fahrzeug = this._daten.fahrzeuge.find((f) => f.id === this._wahl);
     return html`<ccp-tankung-formular
       data-formular
       imDialog
       .api=${this.api}
       .sprache=${this.sprache}
-      .fahrzeug=${fahrzeug}
+      .fahrzeug=${this._fahrzeug}
       .auswahl=${this._daten.auswahl}
       .tankungen=${this._liste}
       .eintrag=${art === "aendern" ? e : null}
@@ -269,9 +282,9 @@ export class Tankungen extends DialogeBasis {
             <th>${t.datum}</th>
             <th class="r">${t.kilometerstand}</th>
             <th class="r">${t.menge}</th>
-            <th class="r">${t.preis_je_liter}</th>
+            <th class="r">${this._preisJe}</th>
             <th class="r">${t.spalte_betrag}</th>
-            <th class="r">${t.spalte_verbrauch}</th>
+            <th class="r">${t.spalte_verbrauch}<span class="einheit">${this._einheit}/100 km</span></th>
             <th class="r breit">${t.anzeigeverbrauch}</th>
             <th>${t.spalte_kraftstoff}</th>
             <th>${t.spalte_aktionen}</th>

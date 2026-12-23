@@ -74,3 +74,9 @@ export function zustand(besitz, heuteIso) {
   if (besitz.ende && !besitz.ende_geplant && besitz.ende <= heuteIso) return "zustand_beendet";
   return "zustand_aktiv";
 }
+
+/** Mengeneinheit der Kraftstoffart: Erdgas in kg, Strom in kWh, sonst Liter. */
+export function mengeneinheit(kraftstoffart) {
+  if (kraftstoffart === "cng") return "kg";
+  return kraftstoffart === "strom" ? "kWh" : "L";
+}
