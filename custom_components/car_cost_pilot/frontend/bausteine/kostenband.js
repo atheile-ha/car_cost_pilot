@@ -37,13 +37,13 @@ export class Kostenband extends LitElement {
       .wertverlustwahl { margin-top: 8px; }
       .gross { margin: 12px 0 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
       .gross small { font-size: 14px; font-weight: 400; color: var(--ccp-leise); }
-      .band { display: flex; gap: 2px; height: 8px; margin: 12px 0; }
-      .band i { display: block; border-radius: 4px; min-width: 4px; cursor: pointer; }
-      .band i.aktiv { outline: 2px solid var(--ccp-text); }
       ul { list-style: none; margin: 0; padding: 0; }
-      li { display: grid; grid-template-columns: 10px minmax(0, 1fr) 110px 52px; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; }
+      li { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr) 110px 52px; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; }
       li.aktiv { background: color-mix(in srgb, var(--ccp-text) 10%, transparent); }
       li .zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .balken { display: block; height: 16px; min-width: 4px; border-radius: 4px; }
+      :host([schmal]) li { grid-template-columns: minmax(0, 1fr) auto auto; }
+      :host([schmal]) .spur { grid-column: 1 / -1; grid-row: 2; }
       li.summe { border-top: 1px solid var(--ccp-rand); border-radius: 0; font-weight: 600; }
       .trenner { margin: 8px 0 0; padding: 8px 4px 0; border-top: 1px solid var(--ccp-rand); font-size: 12px; color: var(--ccp-leise); }
       table { width: 100%; border-collapse: collapse; }
@@ -84,7 +84,8 @@ export class Kostenband extends LitElement {
     this._aktiv = schluessel;
   }
 
-  _zeile(z, anteil) {
+  /** `groesste` ist der Wert der größten Kategorie; ohne ihn (Einnahmen) gibt es keinen Balken. */
+  _zeile(z, anteil, groesste = 0) {
     const s = z.schluessel;
     return html`<li
       class=${this._aktiv === s ? "aktiv" : ""}
@@ -95,7 +96,10 @@ export class Kostenband extends LitElement {
       @focusout=${() => this._markiere(null)}
       @click=${() => this._markiere(s)}
     >
-      <i class="punkt" style="background:var(--ccp-d-${s})"></i><span>${z.name}</span>
+      <span>${z.name}</span>
+      <span class="spur" aria-hidden="true">${groesste > 0 && z.cent > 0
+        ? html`<i class="balken" style="width:${(100 * z.cent) / groesste}%;background:var(--ccp-d-${s})"></i>`
+        : nothing}</span>
       <span class="zahl">${this._wert(z.cent)} ${this._jeKm ? texte(this.sprache).cent_km_kurz : "€"}</span>
       <span class="zahl">${anteil}</span>
     </li>`;
@@ -135,20 +139,8 @@ export class Kostenband extends LitElement {
           })}</div>`
         : nothing}
       <p class="gross">${!this._jeKm ? gesamt : je == null ? t.keine_kosten_je_km : html`${gesamt} <small>${t.cent_je_km}</small>`}</p>
-      <div class="band" role="img" aria-label=${t.zusammensetzung}>
-        ${balken.map(
-          (z) => html`<i
-            class=${this._aktiv === z.schluessel ? "aktiv" : ""}
-            style="flex:${z.cent};background:var(--ccp-d-${z.schluessel})"
-            title="${z.name}: ${this._wert(z.cent)} ${einheit}"
-            @pointerenter=${() => this._markiere(z.schluessel)}
-            @pointerleave=${() => this._markiere(null)}
-            @click=${() => this._markiere(z.schluessel)}
-          ></i>`,
-        )}
-      </div>
       <ul>
-        ${ausgaben.map((z) => this._zeile(z, anteil(z.cent)))}
+        ${ausgaben.map((z) => this._zeile(z, anteil(z.cent), balken[0]?.cent))}
       </ul>
       ${einnahmen.length
         ? html`<p class="trenner">${t.einnahmen_nicht_im_balken}</p>
@@ -157,7 +149,7 @@ export class Kostenband extends LitElement {
             </ul>`
         : nothing}
       <ul>
-        <li class="summe"><span></span><span>${t.gesamt}</span><span class="zahl">${gesamt}</span><span></span></li>
+        <li class="summe"><span>${t.gesamt}</span><span class="spur"></span><span class="zahl">${gesamt} ${einheit}</span><span></span></li>
       </ul>
       ${this.hinweise.map((h) => html`<p class="hinweis">${h}</p>`)}
       ${this._tabelle ? this._tabellenDialog(t, [...ausgaben, ...einnahmen], anteil, einheit, gesamt) : nothing}</div>`;

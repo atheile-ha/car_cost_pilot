@@ -130,8 +130,21 @@ export class DialogeBasis extends AnsichtBasis {
     }
   }
 
+  /** Meldet der umgebenden Ansicht, dass sich Daten geändert haben. */
+  _datenGeaendert() {
+    this.dispatchEvent(new CustomEvent("ccp-daten-geaendert", { bubbles: true, composed: true }));
+  }
+
+  /** Enter und Leertaste öffnen die Einzelansicht eines Listeneintrags. */
+  _eintragTaste(ev, e) {
+    if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    this.oeffne("details", e);
+  }
+
   _formularGespeichert(ev) {
     ev.stopPropagation();
+    this._datenGeaendert();
     this.schliesse();
     this._meldung = { text: ev.detail?.text ?? this.t.gespeichert, fehler: false };
     return this.neuLaden();
@@ -139,6 +152,7 @@ export class DialogeBasis extends AnsichtBasis {
 
   _formularNeuLaden(ev) {
     ev.stopPropagation();
+    this._datenGeaendert();
     this.schliesse();
     this._meldung = { text: ev.detail.text, fehler: true };
     return this.neuLaden();
@@ -154,6 +168,7 @@ export class DialogeBasis extends AnsichtBasis {
     this._beschaeftigt = true;
     try {
       await this.loescheBefehl(e);
+      this._datenGeaendert();
       this.schliesse();
       this._meldung = null;
       await this.neuLaden();
@@ -236,6 +251,7 @@ export class DialogeBasis extends AnsichtBasis {
       .titel=${this.dialogTitel(art, eintrag)}
       .sprache=${this.sprache}
       ?schmal=${this.schmal}
+      ?breit=${art === "kosten" || art === "tankungen"}
       @ccp-schliessen=${(ev) => {
         ev.stopPropagation();
         this.schliesse();
