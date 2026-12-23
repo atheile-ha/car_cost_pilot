@@ -4,6 +4,7 @@ import { LitElement, css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { formularstile, grundstile, knoepfe } from "../stile.js";
 import { symbol } from "../symbole.js";
 import { texte } from "../texte.js";
+import { mitErklaerung } from "./erklaerung.js";
 import { betrag, datum, dezimal, mengeneinheit, zahl } from "../format.js";
 import {
   betragZuCent,
@@ -877,33 +878,25 @@ export class TankungFormular extends LitElement {
         })}
       </div>
       ${w.voll
-        ? html`<div>
-            <div class="mit-info">
-              ${eingabefeld({
-                id: "anzeige",
-                label: t.anzeigeverbrauch,
-                wert: w.anzeige,
-                modus: "decimal",
-                pflicht: pflicht.has("anzeige_verbrauch"),
-                optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
-                einheit: mengeneinheitJe100,
-                hinweis: h.verbrauch,
-                fehler: fehlertext("anzeige"),
-                bei: (v) => this._setze("anzeige", v),
-              })}
-              <button
-                type="button"
-                class="symbolknopf"
-                aria-label=${t.anzeige_info}
-                aria-expanded=${this._info ? "true" : "false"}
-                aria-controls="anzeige-info"
-                @click=${() => (this._info = !this._info)}
-              >
-                ⓘ
-              </button>
-            </div>
-            <p class="hinweis" id="anzeige-info" ?hidden=${!this._info}>${t.anzeige_info_text}</p>
-          </div>`
+        ? mitErklaerung({
+            feld: eingabefeld({
+              id: "anzeige",
+              label: t.anzeigeverbrauch,
+              wert: w.anzeige,
+              modus: "decimal",
+              pflicht: pflicht.has("anzeige_verbrauch"),
+              optional: pflicht.has("anzeige_verbrauch") ? undefined : t.optional,
+              einheit: mengeneinheitJe100,
+              hinweis: h.verbrauch,
+              fehler: fehlertext("anzeige"),
+              bei: (v) => this._setze("anzeige", v),
+            }),
+            id: "anzeige-info",
+            label: t.anzeige_info,
+            text: t.anzeige_info_text,
+            offen: this._info,
+            bei: () => (this._info = !this._info),
+          })
         : this._paar(w, h.menge_fuellstand)}
       ${!this._strom && this.fahrzeug?.kraftstoffart === "diesel" && !this.eintrag
         ? html`<div class="schalterzelle">

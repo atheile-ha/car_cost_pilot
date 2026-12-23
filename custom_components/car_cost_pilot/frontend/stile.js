@@ -184,6 +184,10 @@ td.aktionen .symbolknopf { width: 32px; height: 32px; }
 
 export const formular = css`
 .formular { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.mit-info { display: flex; align-items: flex-start; gap: 4px; }
+.mit-info > :first-child { flex: 1; min-width: 0; }
+.mit-info .symbolknopf { margin-top: 20px; }
+.schalterzelle .mit-info .symbolknopf { margin-top: 0; }
 .formular > .ganz { grid-column: 1 / -1; }
 :host([schmal]) .formular { gap: 14px 12px; }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

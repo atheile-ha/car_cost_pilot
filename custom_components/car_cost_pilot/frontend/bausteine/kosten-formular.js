@@ -1,14 +1,15 @@
 // Formular zum Erfassen und Ändern eines Kostenpostens. Die Eingaben liegen in diesem Element,
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
 import { LitElement, css, html, keyed, nothing } from "../vendor/lit/lit-all.min.js";
-import { formularstile, grundstile, knoepfe } from "../stile.js";
+import { auswahl, formularstile, grundstile, knoepfe } from "../stile.js";
 import { symbol } from "../symbole.js";
 import { texte } from "../texte.js";
 import { betrag, heute } from "../format.js";
 import { betragZuCent, kilometer } from "../eingabe.js";
 import { auswahlfeld, eingabefeld, festText, schalterfeld, schluesselfeld } from "../formular.js";
 import "./auswahlfeld.js";
-import { istInaktiv } from "./wahl.js";
+import { fahrzeugwahl, istInaktiv } from "./wahl.js";
+import { MIT_ZEITRAUM, regelPruefen, regelfelder } from "./regelfelder.js";
 
 export const KATEGORIEN = [
   "behoerde",
@@ -23,8 +24,6 @@ export const KATEGORIEN = [
 ];
 const EINNAHME = ["einnahme", "einnahme_energie"];
 const MAX_POSITIONEN = 100;
-/** Nur hier gibt es einen Betrag für einen Zeitraum. */
-const ZEITRAUM = ["behoerde", "versicherung", "leasing_miete", "dienstwagen"];
 const VORSCHLAGSFELDER = ["durchgefuehrt_von", "material"];
 const TEXTFELDER = ["durchgefuehrt_von", "material", "bemerkung"];
 const IN_DETAILS = ["leistung_von", "leistung_bis", ...TEXTFELDER];
@@ -73,14 +72,15 @@ export class KostenFormular extends LitElement {
     _offen: { state: true },
     _laeuft: { state: true },
     _meldung: { state: true },
+    _info: { state: true },
   };
 
   static styles = [
     grundstile,
     knoepfe,
     formularstile,
+    auswahl,
     css`
-      .wahl,
       .aktionen {
         display: flex;
         flex-wrap: wrap;
@@ -91,10 +91,6 @@ export class KostenFormular extends LitElement {
       .aktionen {
         margin-top: 16px;
         justify-content: flex-end;
-      }
-      button[aria-pressed="true"] {
-        font-weight: 600;
-        outline: 2px solid var(--ccp-akzent, var(--primary-color, #03a9f4));
       }
       .inhalt {
         display: flex;
@@ -145,6 +141,7 @@ export class KostenFormular extends LitElement {
     this._vorschlaege = { durchgefuehrt_von: [], material: [] };
     this._geladen = {};
     this._zeitraumHinweis = false;
+    this._info = {};
   }
 
   get t() {
@@ -182,6 +179,13 @@ export class KostenFormular extends LitElement {
       durchgefuehrt_von: "",
       material: "",
       bemerkung: "",
+      wiederholen: false,
+      rhythmus: "12",
+      monate: "",
+      faelligkeitstag: "1",
+      ende: "",
+      modus: "automatisch",
+      leistungszeitraum: true,
     };
   }
 
@@ -263,7 +267,7 @@ export class KostenFormular extends LitElement {
     const unterart = liste.includes(this._w.unterart) ? this._w.unterart : "";
     this._setze("kategorie", kategorie);
     this._w = { ...this._w, unterart, art: EINNAHME.includes(kategorie) ? "einnahme" : this._w.art };
-    const ohne = !ZEITRAUM.includes(kategorie);
+    const ohne = !MIT_ZEITRAUM.includes(kategorie);
     this._zeitraumHinweis = ohne && !!(this._w.leistung_von || this._w.leistung_bis);
     if (ohne) this._w = { ...this._w, zeitraum: false, leistung_von: "", leistung_bis: "" };
     if (this._fehler.unterart) this._setze("unterart", unterart);
@@ -277,6 +281,11 @@ export class KostenFormular extends LitElement {
       delete rest[schluessel];
       this._fehler = rest;
     }
+  }
+
+  _wiederholen(an) {
+    const tag = /-(\d\d)$/.exec(this._w.datum)?.[1];
+    this._w = { ...this._w, wiederholen: an, faelligkeitstag: an && tag ? String(Number(tag)) : this._w.faelligkeitstag };
   }
 
   _fahrzeug(w) {
@@ -373,6 +382,29 @@ export class KostenFormular extends LitElement {
     return { fehler, werte };
   }
 
+  /** Aus den Eingaben wird nur eine Regel: Datum und Betrag sind Start und erster Betrag. */
+  _pruefeRegel(w) {
+    const { fehler, werte } = this._pruefe({ ...w, pos: [], km: "", zeitraum: false, durchgefuehrt_von: "", material: "" });
+    for (const k of ["km", "durchgefuehrt_von", "material", "bemerkung"]) delete fehler[k];
+    const takt = regelPruefen(w, w.datum, this.t);
+    for (const k of Object.keys(takt.fehler)) fehler[k] = takt.fehler[k];
+    const regel = {
+      fahrzeug_id: werte.fahrzeug_id,
+      kategorie: werte.kategorie,
+      unterart: werte.unterart,
+      bezeichnung: werte.bezeichnung,
+      betraege: [{ ab: werte.datum, betrag_cent: werte.betrag_cent }],
+      intervall_monate: takt.monate,
+      faelligkeitstag: takt.tag,
+      start: werte.datum,
+      ende: w.ende || null,
+      modus: w.modus,
+      leistungszeitraum: MIT_ZEITRAUM.includes(w.kategorie) && w.leistungszeitraum ? 1 : 0,
+    };
+    for (const k of Object.keys(regel)) if (regel[k] === null) delete regel[k];
+    return { fehler, werte: regel };
+  }
+
   /** Nur geänderte Felder gegenüber dem bearbeiteten Eintrag. */
   _unterschied(werte) {
     const e = this.eintrag;
@@ -396,7 +428,8 @@ export class KostenFormular extends LitElement {
     if (this._laeuft) return;
     this._laeuft = true;
     try {
-      const { fehler, werte } = this._pruefe(this._w);
+      const regel = this._w.wiederholen;
+      const { fehler, werte } = regel ? this._pruefeRegel(this._w) : this._pruefe(this._w);
       this._fehler = fehler;
       this._meldung = null;
       if (Object.keys(fehler).length) {
@@ -405,6 +438,11 @@ export class KostenFormular extends LitElement {
         await this.updateComplete;
         const ziel = this.renderRoot.querySelector('[aria-invalid="true"]');
         (ziel?.shadowRoot?.querySelector("input") ?? ziel)?.focus();
+        return;
+      }
+      if (regel) {
+        const { gebucht } = await this.api.befehl("regel_speichern", { werte });
+        this.dispatchEvent(ereignis("ccp-gespeichert", { text: this.t.regel_angelegt.replace("{n}", gebucht) }));
         return;
       }
       if (this.eintrag) {
@@ -489,27 +527,15 @@ export class KostenFormular extends LitElement {
   }
 
   _fahrzeugwahl(t) {
-    const w = this._w;
-    return html`<div class="feld">
-      <div
-        class="wahl"
-        role="group"
-        tabindex="-1"
-        aria-label=${t.fahrzeug}
-        aria-invalid=${this._fehler.fid ? "true" : nothing}
-      >
-        ${this.fahrzeuge
-          .filter((f) => f.id === w.fid || !istInaktiv(f, heute(this.zeitzone)))
-          .map(
-          (f) => html`<button
-            type="button"
-            aria-pressed=${f.id === w.fid ? "true" : "false"}
-            @click=${() => this._setze("fid", f.id)}
-          >
-            ${f.name}
-          </button>`,
-        )}
-      </div>
+    const tag = heute(this.zeitzone);
+    return html`<div class="feld ganz" tabindex="-1" aria-invalid=${this._fehler.fid ? "true" : nothing}>
+      ${fahrzeugwahl({
+        fahrzeuge: this.fahrzeuge.filter((f) => f.id === this._w.fid || !istInaktiv(f, tag)),
+        gewaehlt: this._w.fid,
+        bei: (id) => this._setze("fid", id),
+        t,
+        heute: tag,
+      })}
       ${this._fehler.fid ? html`<span class="fehlertext">${t[this._fehler.fid]}</span>` : nothing}
     </div>`;
   }
@@ -522,7 +548,7 @@ export class KostenFormular extends LitElement {
     const pflicht = this._pflicht(w);
     const unterarten = [...this._unterarten(w)];
     if (w.unterart && !unterarten.includes(w.unterart)) unterarten.push(w.unterart);
-    const mitPositionen = w.pos.length > 0;
+    const mitPositionen = w.pos.length > 0 && !w.wiederholen;
     let summe = 0;
     for (const p of w.pos) summe += vorzeichenCent(p.betrag) ?? 0;
 
@@ -538,7 +564,7 @@ export class KostenFormular extends LitElement {
         bei: (v) => this._setze("km", v),
       });
     const gespeichert = this.eintrag && (this.eintrag.leistung_von || this.eintrag.leistung_bis);
-    const mitSchalter = ZEITRAUM.includes(w.kategorie) || (!!gespeichert && w.kategorie === this.eintrag.kategorie);
+    const mitSchalter = MIT_ZEITRAUM.includes(w.kategorie) || (!!gespeichert && w.kategorie === this.eintrag.kategorie);
     const zeitraum = () => html`<div class="zeile">${eingabefeld({
         id: "leistung_von",
         label: t.von,
@@ -681,8 +707,24 @@ export class KostenFormular extends LitElement {
         ],
         bei: (v) => this._setze("art", v),
       })}
-      ${kmFeld()} ${TEXTFELDER.filter(draussen).map(textFeld)}
-      <details class="ganz" ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
+      ${!this.eintrag && this.rechte?.verwalten
+        ? html`<div class="schalterzelle ganz">
+            ${schalterfeld({ label: t.wiederholen, an: w.wiederholen, bei: (v) => this._wiederholen(v) })}
+          </div>`
+        : nothing}
+      ${w.wiederholen
+        ? regelfelder({
+            w,
+            f: Object.fromEntries(["rhythmus", "monate", "faelligkeitstag", "ende", "modus"].map((k) => [k, f[k]])),
+            t,
+            sprache: this.sprache,
+            bei: (k, v) => this._setze(k, v),
+            info: this._info,
+            umschalten: (k) => (this._info = { ...this._info, [k]: !this._info[k] }),
+            mitZeitraum: MIT_ZEITRAUM.includes(w.kategorie),
+          })
+        : html`${kmFeld()} ${TEXTFELDER.filter(draussen).map(textFeld)}`}
+      <details ?hidden=${w.wiederholen} class="ganz" ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
         <summary>${symbol("winkel")}${t.bereich_kosten}</summary>
         <div class="inhalt">
           ${w.pos.map(position)}

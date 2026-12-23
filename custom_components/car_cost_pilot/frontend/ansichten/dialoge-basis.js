@@ -133,7 +133,7 @@ export class DialogeBasis extends AnsichtBasis {
   _formularGespeichert(ev) {
     ev.stopPropagation();
     this.schliesse();
-    this._meldung = { text: this.t.gespeichert, fehler: false };
+    this._meldung = { text: ev.detail?.text ?? this.t.gespeichert, fehler: false };
     return this.neuLaden();
   }
 

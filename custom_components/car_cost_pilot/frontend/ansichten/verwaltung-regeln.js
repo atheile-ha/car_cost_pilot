@@ -1,9 +1,10 @@
 // Verwaltungsbereich Regeln: wiederkehrende Kosten je Fahrzeug.
 import { html, nothing } from "../vendor/lit/lit-all.min.js";
-import { eingabefeld, festText, schalterfeld } from "../formular.js";
-import { betragZuCent, kilometer } from "../eingabe.js";
+import { eingabefeld, festText } from "../formular.js";
+import { betragZuCent } from "../eingabe.js";
 import { betrag, datum } from "../format.js";
 import { VerwaltungBasis } from "./verwaltung-basis.js";
+import { EINNAHMEN, MIT_ZEITRAUM, RHYTHMEN, regelPruefen, regelfelder } from "../bausteine/regelfelder.js";
 
 const KATEGORIEN = [
   "behoerde",
@@ -16,10 +17,10 @@ const KATEGORIEN = [
   "einnahme",
   "einnahme_energie",
 ];
-const MIT_ZEITRAUM = ["behoerde", "versicherung", "leasing_miete", "dienstwagen"];
-const RHYTHMEN = [1, 3, 6, 12];
 
 export class VerwaltungRegeln extends VerwaltungBasis {
+  static properties = { ...VerwaltungBasis.properties, _info: { state: true } };
+
   async laden() {
     const [regeln, fahrzeuge, listen] = await Promise.all([
       this.api.befehl("regeln", {}),
@@ -32,12 +33,13 @@ export class VerwaltungRegeln extends VerwaltungBasis {
   _oeffnen(r) {
     const komma = this.sprache === "en" ? "." : ",";
     const { fahrzeuge } = this._daten;
+    this._info = {};
     this.formularOeffnen(r ? "aendern" : "neu", r, {
       fahrzeug_id: r?.fahrzeug_id ?? (fahrzeuge.length === 1 ? fahrzeuge[0].id : ""),
       kategorie: r?.kategorie ?? "",
       unterart: r?.unterart ?? "",
       bezeichnung: r?.bezeichnung ?? "",
-      betraege: r?.betraege.map((b) => ({ ab: b.ab, betrag: festText(b.betrag_cent, 2, komma) })) ?? [
+      betraege: r?.betraege.map((b) => ({ ab: b.ab, betrag: festText(Math.abs(b.betrag_cent), 2, komma) })) ?? [
         { ab: "", betrag: "" },
       ],
       rhythmus: !r ? "12" : RHYTHMEN.includes(r.intervall_monate) ? String(r.intervall_monate) : "andere",
@@ -62,13 +64,10 @@ export class VerwaltungRegeln extends VerwaltungBasis {
       if (!b.ab) fehler[`ab${i}`] = t.fehler_pflicht;
       else if (i && b.ab <= w.betraege[i - 1].ab) fehler[`ab${i}`] = t.vw.fehler_reihenfolge;
       if (cent === null) fehler[`betrag${i}`] = t.fehler_betrag;
-      return { ab: b.ab, betrag_cent: cent };
+      return { ab: b.ab, betrag_cent: EINNAHMEN.includes(w.kategorie) && cent ? -cent : cent };
     });
-    const monate = kilometer(w.rhythmus === "andere" ? w.monate.trim() : w.rhythmus);
-    if (!(monate > 0)) fehler.monate = t.vw.fehler_zahl;
-    const tag = kilometer(w.faelligkeitstag.trim());
-    if (!(tag >= 1 && tag <= 31)) fehler.faelligkeitstag = t.vw.fehler_tag;
-    if (w.ende && w.ende < w.start) fehler.ende = t.vw.fehler_ende;
+    const { fehler: takt, monate, tag } = regelPruefen(w, w.start, t);
+    Object.assign(fehler, takt);
     if (Object.keys(fehler).length) return this.zeigeFehlerfelder(fehler);
     const id = this._dialog.eintrag?.id;
     const werte = {
@@ -150,25 +149,21 @@ export class VerwaltungRegeln extends VerwaltungBasis {
       ${this.wahlFeld("kategorie", t.kategorie, KATEGORIEN.map((k) => [k, t.kat[k]]), { pflicht: true })}
       ${this.wahlFeld("unterart", t.unterart, unterarten, { frei: true })}
       ${this.textFeld("bezeichnung", t.bezeichnung, { pflicht: true })} ${this._betraege()}
-      ${this.wahlFeld("rhythmus", t.vw.rhythmus, [...RHYTHMEN.map(String), "andere"].map((k) => [k, t.vw.takt[k]]), {
-        pflicht: true,
+      ${regelfelder({
+        w,
+        f: this._f,
+        t,
+        sprache: this.sprache,
+        bei: (k, v) => this._setze(k, v),
+        info: this._info,
+        umschalten: (k) => (this._info = { ...this._info, [k]: !this._info[k] }),
+        mitZeitraum: MIT_ZEITRAUM.includes(w.kategorie),
+        start: this.textFeld("start", t.vw.start, {
+          pflicht: true,
+          art: "date",
+          hinweis: vorGebucht ? t.vw.nicht_nachgebucht : undefined,
+        }),
       })}
-      ${w.rhythmus === "andere" ? this.textFeld("monate", t.vw.monate, { pflicht: true, modus: "numeric" }) : nothing}
-      ${this.textFeld("faelligkeitstag", t.vw.faelligkeitstag, { pflicht: true, modus: "numeric" })}
-      ${this.textFeld("start", t.vw.start, {
-        pflicht: true,
-        art: "date",
-        hinweis: vorGebucht ? t.vw.nicht_nachgebucht : undefined,
-      })}
-      ${this.textFeld("ende", t.vw.ende, { art: "date" })}
-      ${this.wahlFeld("modus", t.vw.modus, Object.entries(t.vw.modusart), { pflicht: true })}
-      ${MIT_ZEITRAUM.includes(w.kategorie)
-        ? schalterfeld({
-            label: t.vw.zeitraum,
-            an: w.leistungszeitraum,
-            bei: (an) => this._setze("leistungszeitraum", an),
-          })
-        : nothing}
       ${r?.erzeugt_bis
         ? html`<div class="feld ganz">
             <span>${t.vw.gebucht_bis}: ${datum(r.erzeugt_bis, this.sprache)}</span>
