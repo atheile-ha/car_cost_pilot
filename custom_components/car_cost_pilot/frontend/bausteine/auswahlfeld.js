@@ -286,7 +286,7 @@ class CcpAuswahlfeld extends LitElement {
           aria-controls="${this._kennung}-liste"
           aria-activedescendant=${hatListe && this._aktiv >= 0 ? `${this._kennung}-o${this._aktiv}` : nothing}
           aria-invalid=${this._fehler || this.fehlertext ? "true" : "false"}
-          aria-describedby=${this.fehlertext ? `${this._kennung}-fehler` : nothing}
+          aria-describedby=${[this._fehler && `${this._kennung}-liste-fehler`, this.fehlertext && `${this._kennung}-fehler`].filter(Boolean).join(" ") || nothing}
           .value=${live(this._anzeige())}
           @focus=${() => (this._offen = true)}
           @click=${() => (this._offen = true)}
@@ -302,7 +302,7 @@ class CcpAuswahlfeld extends LitElement {
           </div>`
         : nothing}
       <div class="zeile">
-        ${this._fehler ? html`<div class="fehler" role="alert">${t("bitte_aus_liste")}</div>` : nothing}
+        ${this._fehler ? html`<div class="fehler" id="${this._kennung}-liste-fehler" role="alert">${t("bitte_aus_liste")}</div>` : nothing}
         ${this.fehlertext ? html`<div class="fehler" id="${this._kennung}-fehler">${this.fehlertext}</div>` : nothing}
       </div>
     `;
