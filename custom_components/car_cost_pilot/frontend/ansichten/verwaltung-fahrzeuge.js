@@ -356,7 +356,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       return true;
     } catch (err) {
       if (err?.code === "unauthorized" || err?.code === "not_found") throw err;
-      this._meldeFehler({ ...err, text: `${this.t.vw.besitz}: ${this.grundText(err) ?? err?.text ?? this.t.fehler_intern}` });
+      this._meldeFehler({ ...err, text: `${this.t.vw.besitz}: ${this.grundText(err) ?? err.text}` });
       return false;
     }
   }
@@ -706,7 +706,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       this._datenGeaendert();
       await this.lade();
     } catch (err) {
-      this._aktiv = { ...this._aktiv, meldung: this.grundText(err) ?? err?.text ?? t.fehler_intern };
+      this._aktiv = { ...this._aktiv, meldung: this.grundText(err) ?? err.text };
       if (err?.code === "unauthorized") this._meldeFehler(err);
     } finally {
       this._beschaeftigt = false;

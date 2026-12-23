@@ -125,7 +125,7 @@ export class Tankungen extends DialogeBasis {
     return e.art === "ladung" ? this.api.ladungLoeschen(e.id) : this.api.tankungLoeschen(e.id);
   }
 
-  /** Einträge aus der Lade-Integration lassen sich weder ändern noch löschen. */
+  /** Einträge aus der Lade-Integration bietet die Oberfläche weder zum Ändern noch zum Löschen an. */
   darfAendern(e) {
     return !this._ausIntegration(e) && super.darfAendern(e);
   }
@@ -288,7 +288,7 @@ export class Tankungen extends DialogeBasis {
       [t.spalte_fremd, w.fremd],
       [t.land, w.land],
       [t.spalte_verbrauch, w.naeherung ? `${w.verbrauch} (${t.aus_fuellstand})` : w.verbrauch],
-      [e.art === "ladung" ? t.bordcomputer : t.anzeigeverbrauch, w.anzeige],
+      [t.anzeigeverbrauch, w.anzeige],
       [t.spalte_abweichung, w.abweichung],
       [e.art === "ladung" ? t.ladeart : t.kraftstoffsorte, w.sorte],
       [t.en_ladestand, w.ladestand ?? ""],
@@ -384,7 +384,7 @@ export class Tankungen extends DialogeBasis {
             <th class="r">${t.spalte_betrag}</th>
             ${tanken ? html`<th class="r">${t.spalte_verbrauch}<span class="einheit">${this._einheit}/100 km</span></th>` : nothing}
             ${laden ? html`<th class="r">${t.en_ladestand}</th>` : nothing}
-            <th class="r breit">${tanken ? t.anzeigeverbrauch : t.bordcomputer}</th>
+            <th class="r breit">${t.anzeigeverbrauch}</th>
             <th>${!laden ? t.spalte_kraftstoff : tanken ? t.en_art : t.ladeart}</th>
             <th>${t.spalte_aktionen}</th>
           </tr>
