@@ -59,6 +59,24 @@ afterEach(() => {
   aufraeumen();
 });
 
+describe("Kostenliste am Handy", () => {
+  it("test_p12_AB-76 Bezeichnung und Anzahl der Positionen sind getrennt", async () => {
+    const zeile = posten(1, {
+      bezeichnung: "Räderwechsel",
+      positionen: [
+        { bezeichnung: "Montage", betrag_cent: 2500 },
+        { bezeichnung: "Auswuchten", betrag_cent: 2500 },
+      ],
+    });
+    const { el } = await kostenOeffnen({ zeilen: [zeile], narrow: true });
+    const eintrag = suche(el, "*")
+      .filter((k) => k.textContent.includes("Räderwechsel") && k.textContent.includes("2 Positionen"))
+      .at(-1);
+    expect(eintrag).toBeDefined();
+    expect(eintrag.textContent).toMatch(/Räderwechsel\s+2 Positionen/);
+  });
+});
+
 describe("Kostendialog: Fahrzeugwahl", () => {
   it("test_p12_AB-71 die Wahl im Dialog sieht aus wie in der Ansicht und bestimmt das Fahrzeug", async () => {
     const fahrzeuge = [benziner(1), benziner(2)];
