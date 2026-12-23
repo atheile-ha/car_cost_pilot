@@ -181,7 +181,7 @@ describe("Kostendialog: Regelmäßig wiederholen", () => {
     const { el } = await kostenDialog({ rechte: RECHTE.admin });
     kategorieWaehlen(el, "wartung");
     await ruhe(3);
-    const weg = ["Kilometerstand", "Durchgeführt von", "Material"];
+    const weg = ["Kilometerstand", "Durchgeführt von"];
     for (const name of weg) expect(sichtbaresFeld(el, name), name).toBe(true);
     expect(sichtbar(positionTaste(el))).toBe(true);
     await einschalten(el);

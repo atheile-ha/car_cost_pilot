@@ -1,7 +1,7 @@
 // AP7b C3, C4 (mit AP7a C3, C7): Ansicht "Tankungen" mit Liste, Details, Bearbeiten und Löschen.
 // Ersetzt tankungen.test.js und luecken-tankungen.test.js.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
+import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler, energieEintrag, oeffneEintrag } from "./hilfen.js";
 import {
   AUSWAHL,
   benziner,
@@ -185,7 +185,7 @@ describe("Liste", () => {
       kommentar: "Kommentar-Z",
     });
     const { el } = await liste([eintrag]);
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     const t = text(el);
     for (const w of ["1.500,00", "CZK", "CZ", "Tag-Y", "Kommentar-Z"]) expect(t, w).toContain(w);
   });
@@ -248,7 +248,7 @@ describe("Spalten und Breite (C4)", () => {
     const { el } = await liste([tankung(1, { anzeige_verbrauch: "7.5" })]);
     const css = stile(el);
     expect(css).toMatch(/@container[^{]*1000px/);
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     expect(text(el)).toContain("7,5");
   });
 
@@ -279,7 +279,7 @@ describe("Rechte für Bearbeiten und Löschen (eigene und fremde Einträge)", ()
   ])("%s: Bearbeiten und Löschen für fremd/eigen = %j", async (_n, rechte, erwartet) => {
     const { el } = await liste(eintraege, { rechte });
     for (const [i, soll] of erwartet.entries()) {
-      await klick(tasten(el, "Details")[i]);
+      await oeffneEintrag(el, i);
       expect(tasten(el, "Bearbeiten").length > 0, `Bearbeiten ${i}`).toBe(soll);
       expect(tasten(el, "Löschen").length > 0, `Löschen ${i}`).toBe(soll);
       const zu = tasten(el, "Schließen")[0] ?? tasten(el, "Abbrechen")[0];
@@ -298,7 +298,7 @@ describe("Bearbeiten", () => {
 
   async function oeffneBearbeiten(antworten = {}) {
     const r = await liste(eintraege, { antworten });
-    await klick(tasten(r.el, "Details")[1]);
+    await oeffneEintrag(r.el, 1);
     await klick(tasten(r.el, "Bearbeiten")[0]);
     return r;
   }
@@ -330,7 +330,7 @@ describe("Bearbeiten", () => {
 
   it("der vorhandene Bordcomputer-Wert füllt das Feld, ein geleertes Feld wird als null gesendet", async () => {
     const r = await liste([tankung(1, { id: "t1", anzeige_verbrauch: "7.5" })]);
-    await klick(tasten(r.el, "Details")[0]);
+    await oeffneEintrag(r.el, 0);
     await klick(tasten(r.el, "Bearbeiten")[0]);
     expect(feld(r.el, "Bordcomputer").value).toMatch(/^7[.,]5/);
     setze(r.el, "Bordcomputer", "");
@@ -371,7 +371,7 @@ describe("Bearbeiten", () => {
 describe("Bearbeiten: Einträge mit fehlenden Angaben und nur Geändertes", () => {
   async function aendern(eintrag, opts = {}) {
     const r = await liste([eintrag], { rechte: RECHTE.admin, ...opts });
-    await klick(tasten(r.el, "Details")[0]);
+    await oeffneEintrag(r.el, 0);
     await klick(tasten(r.el, "Bearbeiten")[0]);
     return r;
   }
@@ -481,7 +481,7 @@ describe("Löschen in zwei Schritten", () => {
   async function oeffneLoeschen(antworten = {}) {
     const spion = vi.spyOn(window, "confirm").mockReturnValue(true);
     const r = await liste(eintraege, { antworten });
-    await klick(tasten(r.el, "Details")[0]);
+    await oeffneEintrag(r.el, 0);
     await klick(tasten(r.el, "Löschen")[0]);
     return { ...r, spion };
   }
@@ -541,7 +541,7 @@ describe("Ladefehler und Randfälle", () => {
   it("lässt fehlende Währung, unbekannte Merker und fehlende Tags leer", async () => {
     const e = tankung(1, { original_betrag_cent: 10500, waehrung: null, merker: ["unbekannter_merker"], tags: undefined });
     const { el } = await liste([e], { zeilen: [ruecklauf({ gefahren: null })] });
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     expect(text(el)).toContain("105,00");
     expect(text(el)).not.toMatch(/unbekannter_merker|null|undefined|NaN/);
   });
@@ -557,7 +557,7 @@ describe("Ladefehler und Randfälle", () => {
     const { el, aufrufe } = await liste([tankung(1)], {
       antworten: { tankung_loeschen: { __fehler: { code: "ungueltige_daten" } } },
     });
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     await klick(tasten(el, "Löschen")[0]);
     await klick(knopf(el, "Ja, löschen"));
     expect(text(el)).toContain("Interner Fehler. Details im Protokoll von Home Assistant.");
@@ -663,7 +663,7 @@ describe("Maskierung fremder Texte", () => {
         auswahllisten: { ...AUSWAHL, tags: [BOESE], kraftstoffsorten: { benzin: [BOESE], diesel: [], lpg: [], cng: [] } },
       },
     });
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     await klick(tasten(el, "Bearbeiten")[0]);
     expect(suche(el, "img")).toHaveLength(0);
     expect(window.__x).toBeUndefined();
@@ -706,7 +706,7 @@ describe("Verbrauch aus dem Füllstand und ausgeschlossene Zwischenstücke", () 
 
   it("test_p04_naeherung_ist_auch_in_den_details_benannt", async () => {
     const { el } = await liste([eintrag()], { zeilen: [zeile({ l_100km: "6.40", aus_fuellstand: true })], fahrzeuge: mitTank });
-    await klick(tasten(el, "Details")[0]);
+    await oeffneEintrag(el, 0);
     const [dialog] = suche(el, "ccp-dialog");
     expect(text(dialog)).toContain("≈ 6,40 L/100 km");
     expect(text(dialog)).toContain("aus Füllstand berechnet");
@@ -766,7 +766,7 @@ describe("Energie mit Ladevorgängen", () => {
 
   it("die Einzelansicht eines Ladevorgangs zeigt Ladestand, Ladeart und Preis je kWh", async () => {
     const { el } = await nurStrom([ladung(1)]);
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     const t = text(el);
     for (const wort of ["Ladestand", "20 % – 80 %", "Ladeart", "AC", "17,5", "Preis je kWh", "0,40 €/kWh", "Säule 1"]) {
       expect(t).toContain(wort);
@@ -776,7 +776,7 @@ describe("Energie mit Ladevorgängen", () => {
   it("Liste und Einzelansicht beschriften den Bordcomputerwert eines Ladevorgangs", async () => {
     const { el } = await nurStrom([ladung(1)]);
     expect(text(el)).toContain("Bordcomputer");
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     expect(suche(el, "dt").map((d) => d.textContent.trim())).toContain("Bordcomputer");
   });
 
@@ -820,7 +820,7 @@ describe("Energie mit Ladevorgängen", () => {
     const { el } = await nurStrom([ladung(1, { herkunft: "integration" })]);
     expect(text(el)).toContain("aus Lade-Integration");
     expect(loeschKnoepfe(el)).toHaveLength(0);
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     expect(loeschKnoepfe(el)).toHaveLength(0);
   });
 
@@ -828,7 +828,7 @@ describe("Energie mit Ladevorgängen", () => {
     const { el, aufrufe } = await nurStrom([ladung(1)], {
       antworten: { ladungen: { eintraege: [ladung(1)] }, ladung_loeschen: {} },
     });
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     await klick(tasten(el, "Löschen")[0]);
     await klick(knopf(el, "Ja, löschen"));
     expect(aufrufeVon(aufrufe, "ladung_loeschen")).toEqual([{ type: "car_cost_pilot/ladung_loeschen", eintrag_id: "l1" }]);
@@ -881,14 +881,14 @@ describe("Energie mit Ladevorgängen", () => {
 
   it("Merker eines Ladevorgangs stehen als Text in der Einzelansicht", async () => {
     const { el } = await nurStrom([ladung(1, { merker: ["reset", "km_geschaetzt"] })]);
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     expect(text(el)).toContain("Bordcomputer zurückgesetzt");
     expect(text(el)).toMatch(/geschätzt/);
   });
 
   it("ein unbekannter Merker eines Ladevorgangs erscheint nicht in der Einzelansicht", async () => {
     const { el } = await nurStrom([ladung(1, { merker: ["unbekannter_merker"] })]);
-    await klick(knopf(el, "Details"));
+    await oeffneEintrag(el);
     expect(text(el)).not.toMatch(/unbekannter_merker|undefined|null/);
   });
 

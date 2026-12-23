@@ -1,6 +1,6 @@
 // AP7c Teil C: Formular Tankung (16), Sprung nach dem Speichern (17), Formular Kostenposten (18). Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, aufrufeVon, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler, energieEintrag, oeffneEintrag } from "./hilfen.js";
 import { AUSWAHL, benziner, feld, fehlertext, fuelle, knopf, schalter, setze, tankung, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
 import { adr, kostenDialog, posAnlegen, posBetraege, positionEntfernen, positionHinzufuegen, positionsBezeichnungen, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { kategorieWaehlen, kostenFuellen, kostenSpeichern } from "./hilfen-kosten.js";
@@ -178,7 +178,7 @@ describe("Formular Tankung: aufklappbarer Bereich", () => {
     });
     await ruhe(8);
     const taste = (name) => suche(r.el, "button").find((b) => b.getAttribute("aria-label") === name || b.textContent.trim() === name);
-    taste("Details").click();
+    energieEintrag(r.el).click();
     await ruhe(6);
     taste("Bearbeiten").click();
     await ruhe(8);
@@ -295,6 +295,8 @@ describe("Formular Kostenposten", () => {
   it("test_p18 AB-17 AB-18 ein Vorschlagsbefehl je Feld, keiner je Tastendruck, Material neu bei Fahrzeugwechsel", async () => {
     const { el, aufrufe } = await kostenDialog({ fahrzeuge: [benziner(1), benziner(2)], antworten: vorschlaege });
     const befehle = (f) => aufrufeVon(aufrufe, "kostenposten_vorschlaege").filter((a) => a.feld === f);
+    positionHinzufuegen(el);
+    await ruhe(4);
     const material = auswahlfeld(el, "Material");
     const werkstatt = auswahlfeld(el, "Durchgeführt von");
     expect(material?.art).toBe("frei");

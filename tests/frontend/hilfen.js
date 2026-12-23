@@ -286,3 +286,19 @@ export const eintragZeile = (el, teil) =>
     .filter((e) => e.localName !== "button" && (e.getAttribute("tabindex") === "0" || e.getAttribute("role") === "button"))
     .filter((e) => text(e).includes(teil))
     .at(-1);
+
+/** Einträge der Energieliste: Tabellenzeilen mit Zellen bzw. am Handy die antippbaren Zeilen. */
+export function energieEintrag(el, i = 0) {
+  const zeile = alleElemente(el).filter(
+    (e) =>
+      (e.localName === "tr" && e.querySelector("td")) ||
+      (e.localName !== "tr" && e.localName !== "button" && e.getAttribute("role") === "button"),
+  )[i];
+  return zeile?.querySelector("td") ?? zeile;
+}
+
+/** Öffnet den Dialog eines Eintrags über die Zeile. */
+export async function oeffneEintrag(el, i = 0) {
+  energieEintrag(el, i).click();
+  await ruhe(8);
+}

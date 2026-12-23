@@ -16,9 +16,7 @@ afterEach(() => {
 describe("Kennzeichnung freiwilliger Auswahlfelder", () => {
   it.each([
     ["Durchgeführt von", "durchgefuehrt_von", false],
-    ["Material", "material", false],
     ["Durchgeführt von", "durchgefuehrt_von", true],
-    ["Material", "material", true],
   ])("%s (Profil %s, Pflicht %s)", async (name, schluessel, pflicht) => {
     const profil = pflicht ? [schluessel] : [];
     const { el } = await kostenDialog({

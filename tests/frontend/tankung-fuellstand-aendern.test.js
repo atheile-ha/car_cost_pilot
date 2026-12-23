@@ -1,6 +1,6 @@
 // AP7b-K B2 (Pflichtprüfung 4): Füllstand und "Vollgetankt" beim Ändern einer Tankung.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, aufrufeVon, RECHTE, ruhe } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, RECHTE, ruhe, energieEintrag, oeffneEintrag } from "./hilfen.js";
 import { benziner, feld, fehlertext, knopf, schalter, setze, tankung, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -27,7 +27,7 @@ async function bearbeiten(felder) {
     antworten: { tankungsliste: { eintraege: zeilen }, tankungen: { eintraege: zeilen } },
     warteAuf: "Testwagen 1",
   });
-  await klick(umgebung.el, "Details");
+  await oeffneEintrag(umgebung.el);
   await klick(umgebung.el, "Bearbeiten");
   return umgebung;
 }

@@ -123,6 +123,8 @@ describe("Materialvorschläge beim Fahrzeugwechsel", () => {
       return { werte: n.fahrzeug_id === "f2" ? ["Material Zwei"] : [] };
     };
     const { el } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)], antworten: { kostenposten_vorschlaege: vorschlaege } });
+    positionHinzufuegen(el);
+    await ruhe(3);
     suche(el, "button")
       .filter((b) => b.textContent.includes("Testwagen 2"))
       .at(-1)
@@ -255,12 +257,12 @@ describe("Immer sichtbare Felder und aufklappbarer Bereich (C5)", () => {
     expect(artWahl(el)).toBe(ART_AUSGABE);
   });
 
-  it("Positionen, Zeitraum, Werkstatt, Material und Kommentar liegen im aufklappbaren Bereich", async () => {
+  it("Positionen, Zeitraum, Werkstatt und Kommentar liegen im aufklappbaren Bereich", async () => {
     const { el } = await formularOeffnen();
     expect(bereich(el).open).toBe(false);
     kategorieWaehlen(el, "versicherung");
     await ruhe(4);
-    for (const n of ["Durchgeführt von", "Material", "Kommentar"]) {
+    for (const n of ["Durchgeführt von", "Kommentar"]) {
       expect(feld(el, n), n).toBeTruthy();
       expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(false);
     }
@@ -451,7 +453,6 @@ describe("Profil der Pflichtfelder", () => {
   it.each([
     ["unterart", "Unterart"],
     ["durchgefuehrt_von", "Durchgeführt von"],
-    ["material", "Material"],
     ["bemerkung", "Kommentar"],
     ["km", "Kilometerstand"],
   ])("Pflichtfeld %s steht oberhalb des aufklappbaren Bereichs, ist gekennzeichnet und wird geprüft", async (schluessel, name) => {
@@ -469,17 +470,16 @@ describe("Profil der Pflichtfelder", () => {
   });
 
   it("ein gefülltes Pflichtfeld erlaubt das Speichern", async () => {
-    const { el, aufrufe } = await formularOeffnen(mit(["km", "material"]));
+    const { el, aufrufe } = await formularOeffnen(mit(["km"]));
     await kostenFuellen(el, { km: "1234" });
-    setze(el, "Material", "Teil");
     await kostenSpeichern(el);
-    expect(werteVon(aufrufe)).toMatchObject({ km: 1234, material: "Teil" });
+    expect(werteVon(aufrufe)).toMatchObject({ km: 1234 });
   });
 
   it("ohne Pflichtfelder bleibt der Kilometerstand optional und die übrigen Angaben im aufklappbaren Bereich", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
-    expect(sichtbarOhneAufklappen(feld(el, "Material"))).toBe(false);
+    expect(sichtbarOhneAufklappen(feld(el, "Kommentar"))).toBe(false);
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(1);
     expect(werteVon(aufrufe).km ?? null).toBeNull();
@@ -555,14 +555,13 @@ describe("Leistungszeitraum", () => {
 });
 
 describe("Freitexte und weitere Angaben", () => {
-  it("Durchgeführt von, Material und Kommentar werden gesendet", async () => {
+  it("Durchgeführt von und Kommentar werden gesendet", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
-    setze(el, "Material", "Teil-M");
     setze(el, "Kommentar", "Hinweis-B");
     setze(el, "Durchgeführt von", "Werkstatt-W");
     await kostenSpeichern(el);
-    expect(werteVon(aufrufe)).toMatchObject({ material: "Teil-M", bemerkung: "Hinweis-B", durchgefuehrt_von: "Werkstatt-W" });
+    expect(werteVon(aufrufe)).toMatchObject({ bemerkung: "Hinweis-B", durchgefuehrt_von: "Werkstatt-W" });
   });
 });
 

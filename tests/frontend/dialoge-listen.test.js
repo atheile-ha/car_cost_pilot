@@ -1,6 +1,6 @@
 // AP7b Teil C3 bis C5 (Pflichtprüfungen 9 und 10): Dialoge, Listen, Kostenposten und Maskierung.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, wirfFehler } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, RECHTE, ruhe, suche, text, wirfFehler, energieEintrag, oeffneEintrag } from "./hilfen.js";
 import {
   benziner,
   feld,
@@ -233,7 +233,7 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
 
   it("Details öffnet den Dialog Tankung mit allen Werten", async () => {
     const { el } = await energie({ zeilen: [zeile] });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     const d = dialoge(el)[0];
     expect(d.titel ?? d.getAttribute("titel")).toContain("Tankung");
     const t = text(el);
@@ -242,7 +242,7 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
 
   it("Bearbeiten öffnet den Dialog Bearbeiten, Verwerfen erst nach einer Änderung", async () => {
     const { el } = await energie({ zeilen: [zeile], rechte: RECHTE.admin });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     await klick(el, "Bearbeiten");
     expect(dialoge(el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(true);
     umschalten(schalter(el, "Vollgetankt"));
@@ -253,7 +253,7 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
 
   it("Löschen einer Tankung fragt zuerst In den Papierkorb?", async () => {
     const { el, aufrufe } = await energie({ zeilen: [zeile], rechte: RECHTE.admin });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     await klick(el, "Löschen");
     expect(text(el)).toContain("In den Papierkorb?");
     expect(aufrufeVon(aufrufe, "tankung_loeschen")).toHaveLength(0);
@@ -301,7 +301,7 @@ describe("Ladungen in „Energie“ (A2, C2, C3, C6)", () => {
 
   it("test_p4_eine Ladung wird erst nach der Nachfrage gelöscht", async () => {
     const { el, aufrufe } = await liste({ fahrzeug: elektro() });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     await klick(el, "Löschen");
     expect(aufrufeVon(aufrufe, "ladung_loeschen")).toHaveLength(0);
     await klick(el, "Ja, löschen");
@@ -311,7 +311,7 @@ describe("Ladungen in „Energie“ (A2, C2, C3, C6)", () => {
 
   it("test_p6_das x der kleinen Nachfrage nimmt nur die Frage zurück", async () => {
     const { el, aufrufe } = await liste({ fahrzeug: elektro() });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     await klick(el, "Löschen");
     expect(dialoge(el)).toHaveLength(2);
     const frage = dialoge(el).find((d) => text(d).includes("In den Papierkorb?"));
@@ -384,7 +384,7 @@ describe("Fußzeile der Formulardialoge (B4, C3)", () => {
 
   it("beim Bearbeiten hat die Fußzeile Abbrechen und Speichern, Speichern ist die einzige Hauptschaltfläche", async () => {
     const { el } = await energie({ zeilen: [tankung(1, { km: 5000 })], rechte: RECHTE.admin });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     await klick(el, "Bearbeiten");
     const bs = tasten(fuss(el).filter((f) => dialoge(el).at(-1).contains(f)));
     expect(namen(bs)).toEqual(expect.arrayContaining(["Abbrechen", "Speichern"]));
@@ -408,7 +408,7 @@ describe("Maskierung (Pflichtprüfung 10)", () => {
     const { el } = await energie({
       zeilen: [tankung(1, { kommentar: BOESE, tags: [BOESE], kraftstoffsorte: BOESE })],
     });
-    await klick(el, "Details");
+    await oeffneEintrag(el);
     expect(suche(el, "img")).toHaveLength(0);
     expect(text(el)).toContain("<img src=x");
     expect(window.__x).toBeUndefined();
