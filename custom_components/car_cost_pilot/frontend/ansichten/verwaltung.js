@@ -41,6 +41,7 @@ export class Verwaltung extends AnsichtBasis {
   static properties = {
     ...AnsichtBasis.properties,
     rechte: { attribute: false },
+    stand: {},
     unterpfad: {},
     zeitzone: { attribute: false },
     _darstellung: { state: true },
@@ -627,6 +628,8 @@ export class Verwaltung extends AnsichtBasis {
       <dl>
         <dt>${this.t.version}</dt>
         <dd>${this.version}</dd>
+        <dt>${this.t.stand}</dt>
+        <dd>${this.stand}</dd>
       </dl>
       <p class="hinweis">${this.t.ueber_text}</p>
     </section>`;

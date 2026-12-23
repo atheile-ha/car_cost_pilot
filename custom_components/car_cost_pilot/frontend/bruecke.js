@@ -12,6 +12,28 @@ export function beobachteBreite(element, rueckruf) {
   return () => beobachter.disconnect();
 }
 
+/** Prüfsumme aus der Adresse eines Moduls der Oberfläche; ohne sie undefined. */
+export function standAus(adresse) {
+  return /-([0-9a-f]{10})\/[^/]+\.js(\?.*)?$/.exec(adresse)?.[1];
+}
+
+export function neuLaden() {
+  window.location.reload();
+}
+
+/** Lädt je Stand höchstens einmal selbst neu; false, wenn nicht neu geladen wurde. */
+export function einmalNeuLaden(stand) {
+  const merker = "car_cost_pilot_neu_geladen";
+  try {
+    if (window.sessionStorage.getItem(merker) === stand) return false;
+    window.sessionStorage.setItem(merker, stand);
+  } catch {
+    return false;
+  }
+  neuLaden();
+  return true;
+}
+
 /** Wechselt die Adresse und meldet es Home Assistant. */
 export function navigiere(adresse, ersetzen) {
   if (ersetzen) window.history.replaceState(null, "", adresse);

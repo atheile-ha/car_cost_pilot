@@ -301,7 +301,7 @@ export class TankungFormular extends LitElement {
       if (cent !== null && ml !== null) je = jeAus(cent, ml);
     } else {
       const pm = mengeZuMl(w.je);
-      je = pm !== null && pm >= 1 && pm <= 99999 ? pm : null;
+      je = pm !== null && pm >= (this._strom ? 0 : 1) && pm <= 99999 ? pm : null;
       if (je !== null && ml !== null) cent = gesamtAus(ml, je);
     }
     return { ml, cent, je };
@@ -347,7 +347,7 @@ export class TankungFormular extends LitElement {
     if (gegeben === "") fehler.preis = "fehler_pflicht";
     else if (ml !== null || fuehrt === "preis") {
       if (cent === null || cent > 9999999) fehler[fuehrt] = fuehrt === "preis" ? "fehler_preis" : "fehler_je_liter";
-    } else if (mengeZuMl(w.je) === null || mengeZuMl(w.je) > 99999 || mengeZuMl(w.je) < 1) fehler.je = "fehler_je_liter";
+    } else if (mengeZuMl(w.je) === null || mengeZuMl(w.je) > 99999 || mengeZuMl(w.je) < (this._strom ? 0 : 1)) fehler.je = "fehler_je_liter";
 
     let kurs = null;
     if (fremd) {
