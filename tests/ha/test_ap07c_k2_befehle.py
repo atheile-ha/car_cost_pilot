@@ -132,6 +132,20 @@ async def test_p4_ungueltige_angaben_speichern_nichts(umgebung, abweichung):
     assert await umgebung.dump() == vorher
 
 
+@pytest.mark.parametrize(
+    "feld", ["fahrzeug_id", "start", "km", "wh_gemessen", "betrag_cent"]
+)
+async def test_p4_anlegen_ohne_pflichtfeld_nennt_das_feld(umgebung, feld):
+    fz = await _fahrzeug(umgebung)
+    werte = ladung(fz, "2025-07-01", 12500)
+    del werte[feld]
+    vorher = await umgebung.dump()
+    fehler = await umgebung.fehler("ladung_speichern", werte=werte)
+    assert fehler["code"] == "ungueltige_daten", fehler
+    assert feld in fehler["message"], fehler
+    assert await umgebung.dump() == vorher
+
+
 async def test_p4_ladestand_gilt_fuer_den_stand_nach_der_aenderung(umgebung):
     fz = await _fahrzeug(umgebung)
     neu = await _neu(umgebung, fz, soc_vor=20, soc_nach=80)

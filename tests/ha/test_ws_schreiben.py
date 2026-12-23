@@ -36,12 +36,43 @@ async def _neue_eintraege(umgebung, ab: int) -> list[dict]:
     return (await umgebung.db(protokoll.lesen))[ab:]
 
 
+def _regelposten(v, regel_a: str) -> list[tuple]:
+    """Posten der eben angelegten Regel (alle außer denen der Ausgangsregel)."""
+    zeilen = v.execute(
+        "SELECT regel_faellig_am, quelle, erstellt_von FROM kostenposten"
+        " WHERE regel_id IS NOT NULL AND regel_id <> ? ORDER BY regel_faellig_am",
+        (regel_a,),
+    )
+    return [tuple(zeile) for zeile in zeilen]
+
+
+async def _ohne_sofortbuchung(umgebung, eintraege: list[dict]) -> list[dict]:
+    """Eine gespeicherte Regel wird sofort gebucht (K55).
+
+    Die Buchung kommt aus der Regel, nicht vom Benutzer: die Posten tragen keinen
+    Erfasser. Zurück bleiben die Protokolleinträge des Befehls selbst.
+    """
+    posten = await umgebung.db(_regelposten, umgebung.ids["regel_a"])
+    assert posten == [
+        (termin, "regel", None) for termin in ("2025-01-28", "2025-02-28", "2025-03-28")
+    ]
+    buchung = (("kostenposten", "anlegen"), ("regel", "aendern"))
+    admin = umgebung.benutzer["admin"].id
+    for eintrag in eintraege:
+        if (eintrag["tabelle"], eintrag["aktion"]) in buchung:
+            assert eintrag["benutzer"] in (None, admin), eintrag
+    return [e for e in eintraege if (e["tabelle"], e["aktion"]) not in buchung]
+
+
 @pytest.mark.parametrize("befehl", EINTRAEGE)
 async def test_protokoll_mit_benutzer_der_verbindung(umgebung, befehl):
     eingabe = await umgebung.eingabe(befehl, "admin")
     anzahl = len(await umgebung.db(protokoll.lesen))
     await umgebung.ok(befehl, **eingabe)
-    (eintrag,) = await _neue_eintraege(umgebung, anzahl)
+    eintraege = await _neue_eintraege(umgebung, anzahl)
+    if befehl == "regel_speichern":
+        eintraege = await _ohne_sofortbuchung(umgebung, eintraege)
+    (eintrag,) = eintraege
     assert (eintrag["tabelle"], eintrag["aktion"]) == EINTRAEGE[befehl]
     assert eintrag["benutzer"] == umgebung.benutzer["admin"].id
 

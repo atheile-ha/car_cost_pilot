@@ -427,11 +427,14 @@ async def test_p27_regel_erzeugt_bis_nur_null_oder_server(umgebung):
     await umgebung.ok(
         "regel_speichern", eintrag_id=regel_id, werte={"erzeugt_bis": None}
     )
-    assert (await umgebung.lesen("regel", regel_id))["erzeugt_bis"] is None
+    # Speichern bucht sofort (K55): erzeugt_bis ist der letzte gebuchte Termin.
+    assert (await umgebung.lesen("regel", regel_id))["erzeugt_bis"] == "2025-03-28"
+    vorher = await umgebung.dump()
     fehler = await umgebung.fehler(
         "regel_speichern", eintrag_id=regel_id, werte={"erzeugt_bis": "2025-03-31"}
     )
     assert fehler["code"] in ("ungueltige_daten", "invalid_format")
+    assert await umgebung.dump() == vorher
 
 
 async def test_p27_admin_sperrt_sich_nicht_aus(umgebung):
