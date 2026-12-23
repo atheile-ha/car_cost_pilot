@@ -85,10 +85,11 @@ describe("Laden", () => {
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
     const el = await oeffne(hass);
     await warte(el, (t) => t.includes("Testwagen 1"));
-    expect(suche(el, "button")).toHaveLength(0);
+    const breit = suche(el, "button");
+    expect(breit.map((b) => b.textContent.replace(/\s+/g, " ").trim())).toEqual(["+ Fahrzeug"]);
     el.narrow = true;
     await ruhe();
-    expect(suche(el, "button").length).toBeGreaterThan(0);
+    expect(suche(el, "button").length).toBeGreaterThan(breit.length);
   });
 
   it("anderer Benutzer: Rechte werden neu geladen, alte Daten verschwinden", async () => {

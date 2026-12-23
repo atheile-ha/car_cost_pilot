@@ -54,7 +54,7 @@ async function klick(ziel) {
 }
 
 describe("Fahrzeugauswahl", () => {
-  it("blendet inaktive Fahrzeuge aus, lässt Strom aus und wählt das erste aktive vor", async () => {
+  it("blendet inaktive Fahrzeuge aus, bietet auch Elektrofahrzeuge an und wählt das erste aktive vor", async () => {
     const fahrzeuge = [
       benziner(2, {}, { ende: "2025-01-01" }),
       benziner(1),
@@ -63,7 +63,7 @@ describe("Fahrzeugauswahl", () => {
     const { el, aufrufe } = await liste([], { fahrzeuge, warteAuf: "Testwagen 1" });
     expect(knopf(el, "Testwagen 2")).toBeUndefined();
     expect(knopf(el, "Testwagen 1")).toBeTruthy();
-    expect(knopf(el, "Testwagen 3")).toBeUndefined();
+    expect(knopf(el, "Testwagen 3")).toBeTruthy();
     expect(aufrufeVon(aufrufe, "tankungen").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
     expect(aufrufeVon(aufrufe, "tankungsliste").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
   });

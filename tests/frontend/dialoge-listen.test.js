@@ -292,22 +292,22 @@ describe("Fußzeile der Formulardialoge (B4, C3)", () => {
     expect(dialoge(el)).toHaveLength(0);
   });
 
-  it.each(faelle)("%s: nach einer Änderung steht die Verwerfen-Frage in der Fußzeile", async (knopfName, start) => {
+  it.each(faelle)("%s: nach einer Änderung fragt ein kleiner Dialog über dem offenen Dialog", async (knopfName, start) => {
     const { el } = await start();
     await klick(el, knopfName);
     setze(el, knopfName === "Neue Tankung" ? "Kilometerstand" : "Bezeichnung", knopfName === "Neue Tankung" ? "1234" : "Wäsche");
     await ruhe(3);
-    tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen").click();
+    const abbrechen = () => tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen");
+    abbrechen().click();
     await ruhe(5);
-    const f = fuss(el);
-    const t = f.map((x) => text(x)).join(" ");
-    expect(t).toContain("Änderungen verwerfen?");
-    expect(namen(tasten(f))).toEqual(expect.arrayContaining(["Verwerfen", "Weiter bearbeiten"]));
-    expect(namen(tasten(f))).not.toContain("Speichern");
+    expect(dialoge(el)).toHaveLength(2);
+    const frage = dialoge(el).find((d) => text(d).includes("Änderungen verwerfen?") && !suche(d, "input").length);
+    expect(frage, "Rückfrage als eigener Dialog").toBeTruthy();
+    expect(namen(suche(frage, "button"))).toEqual(expect.arrayContaining(["Verwerfen", "Weiter bearbeiten"]));
+    expect(namen(tasten(fuss(el)))).toContain("Speichern");
     await klick(el, "Weiter bearbeiten");
     expect(dialoge(el)).toHaveLength(1);
-    expect(namen(tasten(fuss(el)))).toEqual(expect.arrayContaining(["Abbrechen", "Speichern"]));
-    tasten(fuss(el)).find((b) => b.textContent.trim() === "Abbrechen").click();
+    abbrechen().click();
     await ruhe(5);
     await klick(el, "Verwerfen");
     expect(dialoge(el)).toHaveLength(0);

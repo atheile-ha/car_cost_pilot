@@ -211,9 +211,9 @@ describe("Fahrzeuge mit Tank", () => {
     expect(namen.some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
-  it("tankungen bietet keine Elektrofahrzeuge an", async () => {
+  it("Energie bietet auch Elektrofahrzeuge an", async () => {
     const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: flotte });
-    expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(false);
+    expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
   it("tanken mit nur einem Elektrofahrzeug meldet kein fehlendes Fahrzeug (AB-41)", async () => {
@@ -222,9 +222,11 @@ describe("Fahrzeuge mit Tank", () => {
     expect(text(el)).toContain("kWh");
   });
 
-  it("tankungen ohne Fahrzeug mit Tank meldet es", async () => {
+  it("Energie mit nur einem Elektrofahrzeug zeigt die Ansicht mit dem Hinweis zu den Stromkosten", async () => {
     const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: [benziner(2, ELEKTRO)] });
-    expect(text(el)).toContain("Kein Fahrzeug zum Tanken.");
+    await ruhe(8);
+    expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
+    expect(text(el)).toContain("Stromkosten zählen noch nicht in den Kosten je Kilometer");
   });
 
   it("Kosten bietet das Elektrofahrzeug an", async () => {
@@ -232,13 +234,13 @@ describe("Fahrzeuge mit Tank", () => {
     expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
-  it("war zuletzt ein Elektrofahrzeug gewählt, gilt in Energie das erste mit Tank", async () => {
+  it("war zuletzt ein Elektrofahrzeug gewählt, bleibt es in Energie gewählt", async () => {
     const { el } = await rahmen({ route: adr("kosten"), fahrzeuge: flotte });
     knopf(el, "Testwagen 2").click();
     await ruhe(4);
     setzeRoute(el, adr("tankungen"));
     await ruhe(8);
-    expect(gedrueckt(el, "Testwagen 1")).toBe(true);
+    expect(gedrueckt(el, "Testwagen 2")).toBe(true);
   });
 });
 

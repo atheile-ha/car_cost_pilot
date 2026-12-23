@@ -1,6 +1,6 @@
 // Mengeneinheit je Kraftstoffart: Erdgas wird an jeder Stelle in kg geführt, Benzin in Litern. Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { alleElemente, aufraeumen, RECHTE, ruhe, suche, text } from "./hilfen.js";
+import { eintragZeile, alleElemente, aufraeumen, RECHTE, ruhe, suche, text } from "./hilfen.js";
 import {
   ansichtOeffnen,
   benziner,
@@ -111,7 +111,7 @@ describe.each(ARTEN)("Einheit bei %s", (_art, fahrzeug, wort, kurz, ja, nein) =>
     await ruhe(8);
     expect(text(el)).toContain("7,20");
     pruefe(alles(el), ja, nein);
-    knopf(el, "Details").click();
+    (narrow ? eintragZeile(el, "7,20") : knopf(el, "Details")).click();
     await ruhe(8);
     const dialog = suche(el, "ccp-dialog").at(-1);
     expect(dialog, "Einzelansicht").toBeTruthy();

@@ -47,6 +47,9 @@ function zeile(el, name) {
 }
 const inZeile = (z, name) => [...z.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim().startsWith(name));
 const sendungen = (aufrufe, name) => aufrufeVon(aufrufe, name);
+/** Verschieben über den Griff einer Zeile mit den Pfeiltasten. */
+const pfeil = (z, key) =>
+  inZeile(z, "Verschieben").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
 /** Jeder Bereich hat sein eigenes „Speichern“; gemeint ist das auf die Aufbewahrungsfelder folgende. */
 function speichernAufbewahrung(el) {
   const alle = alleElemente(el);
@@ -142,27 +145,23 @@ describe("Kategorien", () => {
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
   });
 
-  it("verschiebt eine Kategorie nach oben und nach unten", async () => {
+  it("verschiebt eine Kategorie mit den Pfeiltasten am Griff", async () => {
     const { el, aufrufe } = await oeffnen();
-    inZeile(zeile(el, "Kat 3"), "Nach oben").click();
+    pfeil(zeile(el, "Kat 3"), "ArrowUp");
     await ruhe(8);
     const reihenfolge = sendungen(aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel);
     expect(reihenfolge.slice(0, 3)).toEqual(["versicherung", "wartung", "behoerde"]);
     aufraeumen();
     const r2 = await oeffnen();
-    inZeile(zeile(r2.el, "Kat 3"), "Nach unten").click();
+    pfeil(zeile(r2.el, "Kat 3"), "ArrowDown");
     await ruhe(8);
     expect(sendungen(r2.aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel).slice(2, 5)).toEqual(["pflege", "wartung", "leasing_miete"]);
   });
 
-  it("das erste kann nicht nach oben, das letzte nicht nach unten", async () => {
+  it("das erste lässt sich nicht nach oben, das letzte nicht nach unten verschieben", async () => {
     const { el, aufrufe } = await oeffnen();
-    const erste = inZeile(zeile(el, "Kat 1"), "Nach oben");
-    const letzte = inZeile(zeile(el, "Kat 9"), "Nach unten");
-    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
-    erste.click();
-    letzte.click();
+    pfeil(zeile(el, "Kat 1"), "ArrowUp");
+    pfeil(zeile(el, "Kat 9"), "ArrowDown");
     await ruhe(4);
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
   });
@@ -265,13 +264,13 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
     expect(s.werte.wartung).toEqual([]);
   });
 
-  it("verschiebt Tags mit Nach oben und Nach unten; Grenzen sind gesperrt", async () => {
+  it("verschiebt Tags mit den Pfeiltasten; an den Grenzen wird nichts gesendet", async () => {
     const { el, aufrufe } = await oeffnen();
-    const erste = inZeile(zeile(el, "Urlaub"), "Nach oben");
-    const letzte = inZeile(zeile(el, "Arbeit"), "Nach unten");
-    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
-    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    pfeil(zeile(el, "Urlaub"), "ArrowUp");
+    pfeil(zeile(el, "Arbeit"), "ArrowDown");
+    await ruhe(4);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    pfeil(zeile(el, "Arbeit"), "ArrowUp");
     await ruhe(8);
     expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
   });
@@ -279,7 +278,7 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
   it("während des Speicherns ist der Bereich gesperrt", async () => {
     const spaet = aufschiebbar();
     const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: () => spaet.versprechen } });
-    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    pfeil(zeile(el, "Arbeit"), "ArrowUp");
     await ruhe(4);
     const knoepfe = [...zeile(el, "Urlaub").querySelectorAll("button, input")];
     expect(knoepfe.every((b) => b.disabled || b.getAttribute("aria-disabled") === "true")).toBe(true);
@@ -362,7 +361,7 @@ describe("Randfälle der Listenpflege", () => {
 
   it("ein Tag lässt sich nach unten verschieben", async () => {
     const { el, aufrufe } = await oeffnen();
-    inZeile(zeile(el, "Urlaub"), "Nach unten").click();
+    pfeil(zeile(el, "Urlaub"), "ArrowDown");
     await ruhe(8);
     expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
   });
@@ -448,7 +447,7 @@ describe("Maskierung und Sprache", () => {
     auswahl.unterarten.wartung = [SCHAD];
     auswahl.kraftstoffsorten.benzin = [SCHAD];
     const { el } = await oeffnen({ auswahl });
-    expect(suche(el, "input").some((i) => i.value === SCHAD)).toBe(true);
+    expect(suche(el, "input, textarea").some((i) => i.value === SCHAD)).toBe(true);
     expect(alleElemente(el).filter((e) => ["img", "script"].includes(e.localName))).toEqual([]);
     expect(window.__ausgefuehrt).toBeUndefined();
   });

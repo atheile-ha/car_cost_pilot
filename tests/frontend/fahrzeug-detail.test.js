@@ -48,7 +48,7 @@ describe("Kopf und Navigation", () => {
   it.each([false, true])("„Kosten“ und „Tankungen“ stehen als Schaltflächen im Kopf (AB-44, schmal=%s)", async (narrow) => {
     const { el } = await detail({ rechte: RECHTE.beides, narrow });
     expect(kopfLinks(el)).toContain("Kosten");
-    expect(kopfLinks(el)).toContain("Tankungen");
+    expect(kopfLinks(el)).toContain("Energie");
   });
 
   it("ohne das Recht Erfassen gibt es keine Erfassungs-Schaltfläche", async () => {
@@ -119,7 +119,7 @@ describe("Bereiche je Antrieb", () => {
     expect(t).toContain("Kraftstoffpreis");
     expect(t).toContain("Verbrauch");
     expect(t).not.toContain("Kraftstoffverbrauch");
-    expect(kopfLinks(el)).toContain("Tankungen");
+    expect(kopfLinks(el)).toContain("Energie");
   });
 
   it("Plug-in-Hybrid: „Kraftstoffverbrauch“ statt „Verbrauch“", async () => {
@@ -133,7 +133,7 @@ describe("Bereiche je Antrieb", () => {
     const t = text(el);
     expect(t).not.toContain("Kraftstoffpreis");
     expect(t).not.toContain("Kraftstoffverbrauch");
-    expect(kopfLinks(el)).not.toContain("Tankungen");
+    expect(kopfLinks(el)).toContain("Energie");
     expect(t).toContain("Was ein Kilometer kostet");
     expect(aufrufeVon(aufrufe, "kennzahlen").length).toBeGreaterThan(0);
   });
@@ -194,12 +194,12 @@ describe("Was ein Kilometer kostet", () => {
     expect(t).toMatch(/-?0,5|−0,5/); // Einnahme -10000 Cent / 20000 km
   });
 
-  it("die Einnahmen stehen nicht im Band", async () => {
+  it("die Einnahmen haben keinen Balken", async () => {
     const { el } = await detail();
-    const band = suche(el, '[aria-label="Zusammensetzung der Kosten"]')[0];
-    expect(band).toBeTruthy();
-    expect(band.textContent + (band.getAttribute("title") ?? "")).not.toContain("Einnahme");
-    expect(alleElemente(band).map((e) => e.getAttribute?.("title") ?? "").join()).not.toContain("Einnahme");
+    await ruhe(8);
+    const zeile = suche(el, "li").find((li) => li.textContent.includes("Einnahme"));
+    expect(zeile).toBeTruthy();
+    expect(alleElemente(zeile).find((e) => e.style?.width)).toBeUndefined();
   });
 
   it.each([
@@ -919,41 +919,8 @@ describe("Foto, Verbrauch aus dem Füllstand und Wertverlauf", () => {
   });
 });
 
-describe("Kostenband: Zeile und Balkenstück werden gemeinsam hervorgehoben", () => {
-  it("test_p10_zeiger_fokus_und_antippen_heben_hervor", async () => {
-    const { el } = await detail();
-    await ruhe(10);
-    const stueck = suche(el, "i").find((i) => i.getAttribute("title"));
-    const name = stueck.getAttribute("title").split(":")[0];
-    const zeile = suche(el, "li").find((li) => li.textContent.includes(name));
-    const aktiv = async (ziel, ereignis) => {
-      ziel.dispatchEvent(new Event(ereignis, { bubbles: true, composed: true }));
-      await ruhe(2);
-      return [zeile.classList.contains("aktiv"), stueck.classList.contains("aktiv")];
-    };
-    expect(await aktiv(zeile, "pointerenter")).toEqual([true, true]);
-    expect(await aktiv(zeile, "pointerleave")).toEqual([false, false]);
-    expect(await aktiv(zeile, "focusin")).toEqual([true, true]);
-    expect(await aktiv(zeile, "focusout")).toEqual([false, false]);
-    expect(await aktiv(stueck, "pointerenter")).toEqual([true, true]);
-    expect(await aktiv(stueck, "pointerleave")).toEqual([false, false]);
-    expect(await aktiv(stueck, "click")).toEqual([true, true]);
-  });
-
-  it("test_p10_antippen_der_zeile_hebt_das_balkenstueck_hervor", async () => {
-    const { el } = await detail();
-    await ruhe(10);
-    const stueck = suche(el, "i").find((i) => i.getAttribute("title"));
-    const name = stueck.getAttribute("title").split(":")[0];
-    const zeile = suche(el, "li").find((li) => li.textContent.includes(name));
-    zeile.dispatchEvent(new Event("click", { bubbles: true, composed: true }));
-    await ruhe(2);
-    expect([zeile.classList.contains("aktiv"), stueck.classList.contains("aktiv")]).toEqual([true, true]);
-  });
-});
-
 describe("Kostenband: Zeilen außerhalb des Balkens", () => {
-  it("test_p10_eine_negative_zeile_hat_kein_balkenstueck_und_keinen_unsinnigen_anteil", async () => {
+  it("test_p10_eine_negative_zeile_hat_keinen_balken_und_keinen_unsinnigen_anteil", async () => {
     const k = kennzahlen("f1");
     k.kosten.kategorien.wartung = { gezahlt_cent: -5000, angerechnet_cent: -5000 };
     const { el } = await detail({ k });
@@ -961,8 +928,7 @@ describe("Kostenband: Zeilen außerhalb des Balkens", () => {
     const zeile = suche(el, "li").find((li) => li.textContent.includes("Wartung"));
     expect(zeile.textContent).toContain("-0,25");
     expect(zeile.textContent).not.toMatch(/NaN|Infinity/);
-    const titel = suche(el, "i").map((i) => i.getAttribute("title") ?? "");
-    expect(titel.some((x) => x.startsWith("Wartung"))).toBe(false);
+    expect(alleElemente(zeile).find((e) => e.style?.width)).toBeUndefined();
   });
 
   it.each([
@@ -977,79 +943,67 @@ describe("Kostenband: Zeilen außerhalb des Balkens", () => {
   });
 });
 
-describe("Popups Kosten und Tankungen (AB-44)", () => {
-  const oeffneKopf = async (el, name) => {
-    const b = suche(el, "button").find((x) => !x.closest("nav") && x.textContent.trim() === name);
-    b.click();
+const POSTEN_DETAIL = { id: "p1", fahrzeug_id: "f1", datum: "2026-01-10", kategorie: "versicherung", bezeichnung: "Beitrag Muster", betrag_cent: 12345 };
+const kopfKnopf = (el, name) => suche(el, "button").find((x) => !x.closest("nav") && x.textContent.trim() === name);
+
+describe("Popups Kosten und Energie mit den eingebetteten Ansichten", () => {
+  const POPUPS = [
+    ["kosten", "Kosten", "ccp-kosten", "kostenposten"],
+    ["tankungen", "Energie", "ccp-tankungen", "tankungen"],
+  ];
+  const zwei = () => [benziner(1), benziner(2)];
+  const antworten = () => ({
+    kostenposten: { eintraege: [POSTEN_DETAIL] },
+    tankungen: tankungenAntwort([tankungMit(1, 1000, { zeitpunkt: "2026-01-05T08:00:00+01:00" })]),
+  });
+  const spalten = (v) => suche(v, "th").map((t) => t.textContent.trim()).filter(Boolean);
+  const tasten = (v) =>
+    [...new Set(suche(v, "button").map((b) => b.textContent.replace(/\s+/g, " ").trim()))].filter((n) => n && !n.includes("Testwagen")).sort();
+
+  it.each(POPUPS)("test_p9_popup_%s_zeigt_die_ansicht_des_reiters_mit_festem_fahrzeug", async (route, name, tag, befehl) => {
+    const reiter = await rahmen({ route: adr(route), fahrzeuge: zwei(), antworten: antwortenDetail({ extra: antworten() }) });
     await ruhe(12);
-    return text(suche(el, "ccp-dialog").at(-1));
-  };
-  const zeitenIn = (inhalt, a, b) => inhalt.indexOf(a) < inhalt.indexOf(b);
-
-  it("Kosten: neueste Buchung zuerst, fehlender Betrag bleibt leer", async () => {
-    const { el } = await detail({
-      antworten: {
-        kostenposten: {
-          eintraege: [
-            { id: "p1", datum: "2026-01-10", kategorie: "versicherung", betrag_cent: 12345 },
-            { id: "p2", datum: "2026-03-05", kategorie: "wartung", betrag_cent: null },
-            { id: "p3", datum: "2026-02-01", kategorie: "wartung", betrag_cent: 5000 },
-          ],
-        },
-      },
-    });
-    const inhalt = await oeffneKopf(el, "Kosten");
-    expect(inhalt).toContain("123,45");
-    expect(inhalt).toContain("50,00");
-    expect(zeitenIn(inhalt, "05.03.2026", "01.02.2026")).toBe(true);
-    expect(zeitenIn(inhalt, "01.02.2026", "10.01.2026")).toBe(true);
+    const imReiter = suche(reiter.el, tag)[0];
+    const soll = { spalten: spalten(imReiter), tasten: tasten(imReiter) };
+    expect(soll.spalten.length).toBeGreaterThan(2);
+    expect(text(imReiter)).toContain("Testwagen 2");
+    aufraeumen();
+    const { el, aufrufe } = await detail({ fahrzeuge: zwei(), antworten: antworten() });
+    kopfKnopf(el, name).click();
+    await ruhe(12);
+    const popup = suche(el, "ccp-dialog")[0];
+    const ansicht = suche(popup, tag)[0];
+    expect(ansicht, "eingebettete Ansicht").toBeTruthy();
+    expect(spalten(ansicht)).toEqual(soll.spalten);
+    expect(tasten(ansicht)).toEqual(soll.tasten);
+    expect(text(ansicht)).not.toContain("Testwagen 2");
+    expect(aufrufeVon(aufrufe, befehl).map((a) => a.fahrzeug_id)).toContain("f1");
+    expect(aufrufeVon(aufrufe, befehl).map((a) => a.fahrzeug_id)).not.toContain("f2");
   });
 
-  it("Kosten ohne Posten nennt, dass noch keine Daten erfasst wurden", async () => {
-    const { el } = await detail({ antworten: { kostenposten: { eintraege: [] } } });
-    expect(await oeffneKopf(el, "Kosten")).toContain("Für dieses Fahrzeug wurden noch keine Daten erfasst");
-  });
-
-  it.each([[wirfFehler("ungueltig", "x")], [{}]])("Kosten: Ladefehler oder unbrauchbare Antwort zeigt die Bereichsmeldung", async (antwort) => {
-    const { el } = await detail({ antworten: { kostenposten: antwort } });
-    expect(await oeffneKopf(el, "Kosten")).toContain("konnte nicht geladen werden");
-  });
-
-  it("Tankungen: neueste zuerst mit Menge in Litern, fehlender Betrag bleibt leer", async () => {
-    const { el } = await detail({
-      antworten: {
-        tankungen: tankungenAntwort([
-          tankungMit(1, 1, { zeitpunkt: "2026-01-05T08:00:00", menge_ml: 40000, betrag_cent: 6900 }),
-          tankungMit(2, 2, { zeitpunkt: "2026-02-07T08:00:00", menge_ml: 35500, betrag_cent: null }),
-        ]),
-      },
-    });
-    const inhalt = await oeffneKopf(el, "Tankungen");
-    expect(inhalt).toContain("40,00 L");
-    expect(inhalt).toContain("35,50 L");
-    expect(inhalt).toContain("69,00");
-    expect(zeitenIn(inhalt, "07.02.2026", "05.01.2026")).toBe(true);
-  });
-
-  it("Tankungen: Ladefehler zeigt die Bereichsmeldung", async () => {
-    const { el } = await detail({ antworten: { tankungen: wirfFehler("ungueltig", "x") } });
-    expect(await oeffneKopf(el, "Tankungen")).toContain("konnte nicht geladen werden");
-  });
-
-  it("Kosten: unbekannte Kategorie erscheint mit ihrem Schlüssel", async () => {
-    const { el } = await detail({
-      antworten: { kostenposten: { eintraege: [{ id: "p1", datum: "2026-01-10", kategorie: "zz_unbekannt", betrag_cent: 100 }] } },
-    });
-    expect(await oeffneKopf(el, "Kosten")).toContain("zz_unbekannt");
-  });
-
-  it("Tankungen: bis zur Antwort steht der Wartetext", async () => {
-    const spaet = aufschiebbar();
-    const { el } = await detail({ antworten: { tankungen: () => spaet.versprechen } });
-    const inhalt = await oeffneKopf(el, "Tankungen");
-    expect(inhalt).toContain("Lädt");
-    spaet.aufloesen(tankungenAntwort([]));
-    await ruhe(6);
+  it("test_p9_nach_loeschen_im_popup_laedt_die_detailansicht_beim_schliessen_neu", async () => {
+    const { el, aufrufe } = await detail({ antworten: antworten(), rechte: RECHTE.admin });
+    const schliesse = async () => {
+      suche(el, "ccp-dialog")[0].dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+      await ruhe(12);
+    };
+    const abrufe = () => aufrufeVon(aufrufe, "kennzahlen").length;
+    const anfang = abrufe();
+    kopfKnopf(el, "Kosten").click();
+    await ruhe(12);
+    await schliesse();
+    expect(abrufe()).toBe(anfang);
+    kopfKnopf(el, "Kosten").click();
+    await ruhe(12);
+    suche(el, "td").find((z) => z.textContent.includes("Beitrag Muster")).click();
+    await ruhe(8);
+    knopf(el, "Löschen").click();
+    await ruhe(8);
+    suche(suche(el, "ccp-dialog").at(-1), "button").find((b) => /Löschen|Papierkorb/.test(b.textContent)).click();
+    await ruhe(12);
+    expect(aufrufeVon(aufrufe, "kostenposten_loeschen")).toHaveLength(1);
+    await schliesse();
+    expect(abrufe()).toBeGreaterThan(anfang);
   });
 
   it("Kosten: die späte Antwort des alten Fahrzeugs erscheint nach dem Wechsel nicht", async () => {

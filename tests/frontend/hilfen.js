@@ -279,3 +279,10 @@ export function navEintraege(el) {
     .map((a) => ({ text: a.textContent.replace(/\s+/g, " ").trim(), href: a.getAttribute("href"), a }))
     .filter((e) => (gesehen.has(e.href) ? false : gesehen.add(e.href)));
 }
+
+/** Antippbarer Eintrag einer schmalen Liste (ohne eigene Zeile „Details“), der den Text enthält. */
+export const eintragZeile = (el, teil) =>
+  alleElemente(el)
+    .filter((e) => e.localName !== "button" && (e.getAttribute("tabindex") === "0" || e.getAttribute("role") === "button"))
+    .filter((e) => text(e).includes(teil))
+    .at(-1);

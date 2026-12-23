@@ -113,12 +113,12 @@ describe("AB-32 / AB-45 Umschalter und Diagramm", () => {
 
   it("test_ab32 Standard ist ein beschriftetes Balkendiagramm, die Tabelle kommt mit „Als Tabelle“", async () => {
     const { el } = await detail();
-    const band = suche(el, '[role="img"][aria-label="Zusammensetzung der Kosten"]')[0];
-    expect(band).toBeTruthy();
-    let abschnitt = band.parentElement;
+    let abschnitt = suche(el, "button").find((k) => nameVon(k) === "Als Tabelle");
+    expect(abschnitt, "Schaltfläche „Als Tabelle“").toBeTruthy();
     const hoch = (k) => k.parentElement ?? k.getRootNode().host ?? null;
-    while (abschnitt && !suche(abschnitt, "button").some((b) => nameVon(b) === "Als Tabelle")) abschnitt = hoch(abschnitt);
-    expect(abschnitt, "Abschnitt mit „Als Tabelle“").toBeTruthy();
+    while (abschnitt && !text(abschnitt).includes("Versicherung")) abschnitt = hoch(abschnitt);
+    expect(abschnitt, "Abschnitt mit dem Diagramm").toBeTruthy();
+    expect(alleElemente(abschnitt).some((e) => e.style?.width), "Balken").toBe(true);
     expect(suche(abschnitt, "table")).toHaveLength(0);
     const t = text(abschnitt);
     expect(t).toContain("Versicherung");
@@ -436,7 +436,7 @@ describe("AB-43 Antriebsart auf der Kachel", () => {
 });
 
 describe("AB-44 Popup statt Reiterwechsel", () => {
-  it.each(["Kosten", "Tankungen"])("test_ab44 „%s“ öffnet ein Popup und wechselt nicht die Adresse", async (name) => {
+  it.each(["Kosten", "Energie"])("test_ab44 „%s“ öffnet ein Popup und wechselt nicht die Adresse", async (name) => {
     const { el } = await detail();
     const a = suche(el, "a, button").filter((b) => !b.closest("nav")).find((b) => nameVon(b) === name);
     expect(a, name).toBeTruthy();
@@ -541,7 +541,7 @@ describe("AB-51 Fahrzeuge aktiv oder inaktiv schalten", () => {
       route: adr("verwaltung/fahrzeuge"),
       rechte: RECHTE.admin,
       fahrzeuge: [{ ...benziner(1), besitz: BESITZ }],
-      antworten: { besitz_speichern: { id: "b1" } },
+      antworten: { besitz_speichern: { id: "b1" }, fahrzeug_speichern: { id: "f1" } },
     });
     await ruhe(8);
     suche(el, "tbody tr, button, a, [role=button]").find((e) => e.textContent.includes("Testwagen 1")).click();
@@ -550,6 +550,8 @@ describe("AB-51 Fahrzeuge aktiv oder inaktiv schalten", () => {
     await ruhe(8);
     setze(el, "Ende", "2026-06-30");
     await ruhe(4);
+    knopf(el, "Übernehmen").click();
+    await ruhe(8);
     knopf(el, "Speichern").click();
     await ruhe(10);
     const s = aufrufeVon(aufrufe, "besitz_speichern");

@@ -2,7 +2,7 @@
 // Ersetzt kosten-liste.test.js, luecken-kosten.test.js, luecken-kosten-karten.test.js, luecken-kosten-rand.test.js
 // (Teil Ändern) und den Teil "Ändern eines Postens" von luecken-kosten-formular.test.js.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
+import { eintragZeile, alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
 import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, waehle } from "./hilfen-erfassung.js";
 import { AUSWAHL_KOSTEN, kostenAntwort, posten, tagN } from "./hilfen-kosten.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
@@ -155,8 +155,20 @@ describe("Liste", () => {
   it("schmal: weitere Angaben stehen ohne Symbole in der Karte", async () => {
     const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bemerkung: "Winterreifen", km: 12345 })] });
     expect(el.querySelectorAll("svg, ha-icon").length).toBe(0);
-    await klick(tasten(el, "Details")[0]);
+    expect(tasten(el, "Details")).toHaveLength(0);
+    const eintrag = eintragZeile(el, "12.345");
+    expect(eintrag, "antippbarer Eintrag").toBeTruthy();
+    await klick(eintrag);
     expect(text(el)).toContain("Winterreifen");
+  });
+
+  it("schmal: der ganze Eintrag ist mit der Tastatur erreichbar und öffnet mit Enter", async () => {
+    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bezeichnung: "Zeile-Q", bemerkung: "Bemerkung-Q" })] });
+    const eintrag = eintragZeile(el, "Zeile-Q");
+    expect(eintrag, "fokussierbarer Eintrag").toBeTruthy();
+    eintrag.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    await ruhe(6);
+    expect(text(el)).toContain("Bemerkung-Q");
   });
 });
 

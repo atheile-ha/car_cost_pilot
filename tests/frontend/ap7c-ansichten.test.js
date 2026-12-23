@@ -56,7 +56,7 @@ describe("Kachel und Kopf der Detailansicht", () => {
   const oeffner = (el, name) =>
     suche(el, "button, a").find((b) => !b.closest("nav") && b.textContent.trim() === name);
 
-  it.each(["Kosten", "Tankungen"])("test_p14 AB-06 „%s“ im Kopf öffnet ein Popup und bleibt in der Ansicht", async (name) => {
+  it.each(["Kosten", "Energie"])("test_p14 AB-06 „%s“ im Kopf öffnet ein Popup und bleibt in der Ansicht", async (name) => {
     const { el } = await detail();
     const vorher = window.location.pathname;
     const b = oeffner(el, name);
@@ -68,10 +68,10 @@ describe("Kachel und Kopf der Detailansicht", () => {
     expect(suche(el, "ccp-dialog").length).toBe(1);
   });
 
-  it("test_p14 Elektrofahrzeug: Kosten ja, Tankungen nein", async () => {
+  it("test_p14 Elektrofahrzeug: Kosten und Energie", async () => {
     const { el } = await detail({ fahrzeuge: [benziner(1, ELEKTRISCH)] });
     expect(oeffner(el, "Kosten")).toBeTruthy();
-    expect(oeffner(el, "Tankungen")).toBeUndefined();
+    expect(oeffner(el, "Energie")).toBeTruthy();
   });
 
   it.each(["kosten", "tankungen"])("test_p14 %s wählt das Fahrzeug aus der Adresse, sonst das erste", async (route) => {

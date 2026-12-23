@@ -56,6 +56,12 @@ async function nimm(el, name, wahl) {
 
 const haken = (el) => suche(el, "button, input[type=checkbox]");
 
+/** Besitz in den Fahrzeugdialog übernehmen und dort speichern. */
+async function uebernimmUndSpeichere(el) {
+  await druecke(el, "Übernehmen");
+  await druecke(el, "Speichern");
+}
+
 describe("Bereichsleiste und Rechte", () => {
   it("test_p28 die Bereichsleiste nennt alle Bereiche", async () => {
     const { el } = await verwaltung("fahrzeuge");
@@ -258,13 +264,13 @@ describe("Besitz", () => {
     ["besitz_ueberlappt", /überlapp|überschneid/i],
     ["besitz_vorhanden", /bereits|schon/i],
   ])("test_p28 %s erscheint in Worten", async (grund, muster) => {
-    const { el, aufrufe } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", `Ungültige Angabe: ${grund}.`) });
+    const { el, aufrufe } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", `Ungültige Angabe: ${grund}.`), fahrzeug_speichern: { id: "f1" } });
     await nimm(el, "Art", "Kauf");
-    await nimm(el, "Bezugsweg", "freier Markt");
+    await nimm(el, "Bezugsweg", "Privatkauf");
     setze(el, "Beginn", "2026-01-01");
     setze(el, "Kilometerstand", "10");
     setze(el, "Kaufpreis", "20000,50");
-    await druecke(el, "Speichern");
+    await uebernimmUndSpeichere(el);
     expect(aufrufeVon(aufrufe, "besitz_speichern")[0].werte.kaufpreis_cent).toBe(2000050);
     expect(text(el)).toMatch(muster);
     expect(text(el)).not.toContain(grund);
@@ -670,12 +676,13 @@ describe("Fahrzeugmaske: Bearbeiten", () => {
     expect(JSON.stringify(gesendet(aufrufe)[0].werte.pflichtfelder)).toContain("anzeige_verbrauch");
   });
 
-  it("test_p28 der Besitz öffnet sich nicht über ungespeicherten Änderungen", async () => {
+  it("test_p28 der Besitz öffnet sich über dem Fahrzeugdialog, ohne Rückfrage; Eingaben bleiben", async () => {
     const { el } = await bearbeiten();
     setze(el, "Notiz", "Probe");
     await druecke(el, "Besitz bearbeiten");
-    expect(text(el)).toContain("Änderungen verwerfen?");
-    expect(feld(el, "Kilometerstand bei Beginn")).toBeFalsy();
+    expect(text(el)).not.toContain("Änderungen verwerfen?");
+    expect(knopf(el, "Übernehmen")).toBeTruthy();
+    expect(feld(el, "Notiz").value).toBe("Probe");
   });
 });
 
@@ -746,7 +753,7 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
   const dialog = async (besitzAlt = null, antworten = {}) => {
     const r = await verwaltung("fahrzeuge", {
       fahrzeuge: [{ ...benziner(1), besitz: besitzAlt }],
-      antworten: { besitz_speichern: { id: "b1" }, besitz_loeschen: {}, ...antworten },
+      antworten: { besitz_speichern: { id: "b1" }, besitz_loeschen: {}, fahrzeug_speichern: { id: "f1" }, ...antworten },
     });
     await oeffneZeile(r.el, "Testwagen 1");
     await druecke(r.el, besitzAlt ? "Besitz bearbeiten" : "Besitz erfassen");
@@ -755,14 +762,14 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
   const gesendet = (aufrufe) => aufrufeVon(aufrufe, "besitz_speichern");
   const grunddaten = async (el, art) => {
     await nimm(el, "Art", art);
-    await nimm(el, "Bezugsweg", "freier Markt");
+    await nimm(el, "Bezugsweg", art === "Kauf" ? "Privatkauf" : "freier Anbieter");
     setze(el, "Beginn", "2026-01-01");
     setze(el, "Kilometerstand", "10");
   };
 
   it("test_p28 eine leere Maske meldet die Pflichtfelder", async () => {
     const { el, aufrufe } = await dialog();
-    await druecke(el, "Speichern");
+    await druecke(el, "Übernehmen");
     for (const name of ["Art", "Beginn", "Kilometerstand"]) expect(fehlertext(feld(el, name)), name).toBeTruthy();
     expect(gesendet(aufrufe)).toHaveLength(0);
   });
@@ -773,7 +780,7 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
   ])("test_p28 %s ohne %s wird nicht gespeichert", async (art, name) => {
     const { el, aufrufe } = await dialog();
     await grunddaten(el, art);
-    await druecke(el, "Speichern");
+    await druecke(el, "Übernehmen");
     expect(fehlertext(feld(el, name))).toBeTruthy();
     expect(gesendet(aufrufe)).toHaveLength(0);
   });
@@ -788,7 +795,7 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
     setze(el, "Rate", "250");
     setze(el, name, wert);
     if (bezug) await nimm(el, "Bezug der Laufleistung", bezug);
-    await druecke(el, "Speichern");
+    await druecke(el, "Übernehmen");
     expect(fehlertext(feld(el, fehlerBei))).toBeTruthy();
     expect(gesendet(aufrufe)).toHaveLength(0);
   });
@@ -804,7 +811,7 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
     await ruhe(6);
     setze(el, "Satz Mehrkilometer", "0,15");
     setze(el, "Satz Minderkilometer", "0,05");
-    await druecke(el, "Speichern");
+    await uebernimmUndSpeichere(el);
     const werte = gesendet(aufrufe)[0].werte;
     expect(werte).toMatchObject({ art: "leasing_miete", rate_cent: 25050, vereinbarte_laufleistung_km: 15000, km_modell: "satz" });
     expect([Number(werte.satz_mehr_eur_km), Number(werte.satz_minder_eur_km)]).toEqual([0.15, 0.05]);
@@ -818,7 +825,8 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
     expect(feld(el, "Kaufpreis").value).toBe("20000,50");
     expect(feld(el, "Zinssatz").value).toBe("3,5");
     await nimm(el, "Art", "Dienstwagen");
-    await druecke(el, "Speichern");
+    await nimm(el, "Bezugsweg", "freier Anbieter");
+    await uebernimmUndSpeichere(el);
     expect(gesendet(aufrufe)[0]).toMatchObject({ eintrag_id: "b1" });
     expect(gesendet(aufrufe)[0].werte.kaufpreis_cent).toBeNull();
   });
@@ -859,7 +867,7 @@ describe("Regeln: Anzeige und Stufen", () => {
       sende(ziel, "input");
       sende(ziel, "change");
     }
-    umschalten(schalter(el, "Als Leistungszeitraum verteilen"));
+    umschalten(schalter(el, "Kosten über den Zeitraum verteilen"));
     await ruhe(6);
     await druecke(el, "Speichern");
     const werte = aufrufeVon(aufrufe, "regel_speichern")[0].werte;
@@ -1095,7 +1103,7 @@ describe("Besitzmaske: Schalter, Sprache und Serverfehler", () => {
   const dialog = async (antworten = {}, optionen = {}) => {
     const r = await verwaltung("fahrzeuge", {
       fahrzeuge: [{ ...benziner(1), besitz: LEASING }],
-      antworten: { besitz_speichern: { id: "b1" }, ...antworten },
+      antworten: { besitz_speichern: { id: "b1" }, fahrzeug_speichern: { id: "f1" }, ...antworten },
       ...optionen,
     });
     await oeffneZeile(r.el, "Testwagen 1");
@@ -1108,7 +1116,7 @@ describe("Besitzmaske: Schalter, Sprache und Serverfehler", () => {
 
   it("test_p28 gesetzte Schalter bleiben gesetzt und lassen sich abschalten", async () => {
     const { el, aufrufe } = await dialog();
-    await druecke(el, "Speichern");
+    await uebernimmUndSpeichere(el);
     expect(werte(aufrufe)).toMatchObject({ ende_geplant: 1, versicherung_inklusive: 1 });
   });
 
@@ -1117,7 +1125,7 @@ describe("Besitzmaske: Schalter, Sprache und Serverfehler", () => {
     umschalten(schalter(el, "Ende geplant"));
     umschalten(schalter(el, "Versicherung inklusive"));
     await ruhe(4);
-    await druecke(el, "Speichern");
+    await uebernimmUndSpeichere(el);
     expect(werte(aufrufe)).toMatchObject({ ende_geplant: 0, versicherung_inklusive: 0 });
   });
 
@@ -1128,7 +1136,7 @@ describe("Besitzmaske: Schalter, Sprache und Serverfehler", () => {
 
   it("test_p28 eine Ablehnung des Kilometermodells erscheint in der Maske", async () => {
     const { el } = await dialog({ besitz_speichern: wirfFehler("ungueltige_daten", "Ungültige Angabe: km_modell.") });
-    await druecke(el, "Speichern");
+    await uebernimmUndSpeichere(el);
     expect(offeneDialoge(el)).toBeGreaterThan(0);
     expect(text(el)).toContain("nicht zulässig");
   });
