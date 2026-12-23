@@ -2,7 +2,7 @@
 // Ein neu angelegtes Fahrzeug hat ein leeres Pflichtfeld-Profil; bei Wartung ist dann der
 // Kilometerstand Pflicht.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { aufraeumen, aufrufeVon, text } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, suche, text } from "./hilfen.js";
 import { benziner, feld, knopf, ruhe, setze, uhr, uhrZurueck } from "./hilfen-erfassung.js";
 import {
   formularOeffnen,
@@ -12,7 +12,6 @@ import {
   kostenSpeichern,
   optionen,
   posten,
-  tasten,
 } from "./hilfen-kosten.js";
 import { vorbereiten } from "./hilfen-ap7b.js";
 
@@ -51,9 +50,11 @@ async function bearbeitenOeffnen(narrow) {
     knopf(r.el, "Werkstattbesuch Beispiel").click();
     await ruhe(6);
   }
-  tasten(r.el, "Bearbeiten").length
-    ? tasten(r.el, "Bearbeiten").at(-1).click()
-    : knopf(r.el, "Bearbeiten").click();
+  // Symbolknöpfe tragen ihren Namen nur in aria-label.
+  suche(r.el, "button")
+    .filter((b) => (b.getAttribute("aria-label") ?? b.textContent).trim() === "Bearbeiten")
+    .at(-1)
+    .click();
   await ruhe(10);
   return r;
 }
@@ -69,8 +70,11 @@ describe("FIX-010 Kostenposten Wartung bearbeiten", () => {
     expect(feld(el, "Kilometerstand")?.value?.replace(/\D/g, "")).toBe("15000");
   });
 
-  it("test_FIX-010 unveraendert speichern sendet den Posten ohne internen Fehler", async () => {
+  it("test_FIX-010 geaendert speichern sendet den Posten ohne internen Fehler", async () => {
     const { el, aufrufe } = await bearbeitenOeffnen(false);
+    // Ohne Änderung wird nichts gesendet.
+    setze(el, "Bezeichnung", "Werkstattbesuch geändert");
+    await ruhe(3);
     await kostenSpeichern(el);
     expect(text(el)).not.toContain("Interner Fehler");
     const gesendet = aufrufeVon(aufrufe, "kostenposten_speichern");

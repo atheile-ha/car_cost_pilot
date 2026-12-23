@@ -156,21 +156,41 @@ describe("Material je Position", () => {
     const { el, aufrufe } = await bearbeiten({ positionen: POSITIONEN, betrag_cent: 5000 });
     expect(felder(el, FELD).map((f) => f.value)).toEqual(["Filter XY-1", ""]);
     expect(felder(el, "Material")).toHaveLength(2);
+    schreibe(felder(el, FELD)[1], "Dichtung Q-2");
+    await ruhe(3);
     await kostenSpeichern(el);
-    expect(gesendet(aufrufe).positionen[0].material).toBe("Filter XY-1");
-    expect(gesendet(aufrufe).material || null).toBeNull();
+    expect(gesendet(aufrufe).positionen.map((p) => p.material)).toEqual(["Filter XY-1", "Dichtung Q-2"]);
+    expect(gesendet(aufrufe)).not.toHaveProperty("material");
   });
 
-  it("test_N_C_ein vorhandener Wert am Posten behält sein Feld und wird nicht verschoben", async () => {
+  it("test_N_C_ein gewählter Vorschlag wird in der Position gesendet", async () => {
+    const { el, aufrufe } = await kostenDialog({
+      antworten: { kostenposten_vorschlaege: (n) => ({ werte: n.feld === "material" ? ["Motoröl 5W30"] : [] }) },
+    });
+    await kostenFuellen(el, { betrag: undefined });
+    await posAnlegen(el, [{ bezeichnung: "Eins", betrag: "10,00" }]);
+    const c = felder(el, FELD)[0];
+    c.focus();
+    c.value = "Moto";
+    c.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await ruhe(3);
+    suche(el, '[role="option"]').find((o) => o.textContent.trim() === "Motoröl 5W30").click();
+    await ruhe(3);
+    await kostenSpeichern(el);
+    expect(gesendet(aufrufe).positionen[0].material).toBe("Motoröl 5W30");
+  });
+
+  it("test_N_C_auch mit Altwert am Posten gibt es nur die Felder der Positionen, nichts wird verschoben", async () => {
     const { el, aufrufe } = await bearbeiten({ material: "Altwert 5W30", positionen: POSITIONEN, betrag_cent: 5000 });
-    expect(felder(el, "Material").map((f) => f.value)).toContain("Altwert 5W30");
-    expect(felder(el, "Material")).toHaveLength(3);
+    expect(felder(el, "Material").map((f) => f.value)).toEqual(["Filter XY-1", ""]);
+    setze(el, "Bezeichnung", "Neu");
+    await ruhe(3);
     await kostenSpeichern(el);
-    expect(gesendet(aufrufe).material).toBe("Altwert 5W30");
-    expect(gesendet(aufrufe).positionen.map((p) => p.material || null)).toEqual(["Filter XY-1", null]);
+    // Nur Geändertes wird gesendet: der Altwert bleibt am Posten gespeichert.
+    expect(gesendet(aufrufe)).toEqual({ bezeichnung: "Neu" });
   });
 
-  it("test_N_C_ohne Wert am Posten erscheint beim Bearbeiten kein Feld für den ganzen Posten", async () => {
+  it("test_N_C_ohne Positionen erscheint beim Bearbeiten kein Feld für den ganzen Posten", async () => {
     const { el } = await bearbeiten({});
     expect(feld(el, "Bezeichnung").value).toBe("Posten 1");
     expect(felder(el, "Material")).toHaveLength(0);

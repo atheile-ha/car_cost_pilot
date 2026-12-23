@@ -451,14 +451,18 @@ def _kostenposten(t: dict, f: dict, fz: str, stand: list) -> None:
         )
 
     def mit_positionen(name, datum, kategorie, unterart, bezeichnung, paare, **mehr):
-        positionen = [{"bezeichnung": b, "betrag_cent": c} for b, c in paare]
+        # Ein dritter Wert ist Material/Teilenummer der Position.
+        positionen = [
+            {"bezeichnung": b, "betrag_cent": c} | ({"material": m[0]} if m else {})
+            for b, c, *m in paare
+        ]
         posten(
             name,
             datum,
             kategorie,
             unterart,
             bezeichnung,
-            sum(c for _, c in paare),
+            sum(p["betrag_cent"] for p in positionen),
             positionen=positionen,
             km=km_am(datum),
             durchgefuehrt_von="Musterwerkstatt",
@@ -512,8 +516,11 @@ def _kostenposten(t: dict, f: dict, fz: str, stand: list) -> None:
         "wartung",
         "Reparatur",
         "Bremsen vorn",
-        (("Scheiben", 11800), ("Beläge", 5400), ("Montage", 9000)),
-        material="Scheiben MW-4711, Beläge MW-0815",
+        (
+            ("Scheiben", 11800, "MW-4711"),
+            ("Beläge", 5400, "MW-0815"),
+            ("Montage", 9000),
+        ),
         bemerkung="Beläge hinten noch etwa 60 %, bei der nächsten Inspektion prüfen.",
         tags=["Arbeit"],
     )
