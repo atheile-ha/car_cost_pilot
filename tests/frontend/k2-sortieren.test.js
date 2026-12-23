@@ -254,3 +254,26 @@ describe("Namen und Unterarten", () => {
     expect(suche(el, '[aria-label="Unterarten anzeigen"]')[wartung].getAttribute("aria-pressed")).toBe("true");
   });
 });
+
+describe("Listen bei schmal: Sonderwerte", () => {
+  it("test_p14_regel_ohne_buchung_zeigt_einen_strich", async () => {
+    const { el } = await oeffnen({
+      bereich: "regeln",
+      antworten: { regeln: { eintraege: [{ ...REGEL, erzeugt_bis: null }] }, fahrzeuge: { eintraege: [{ id: "f1", name: "Testwagen 1" }] } },
+      narrow: true,
+    });
+    await ruhe(8);
+    expect(text(el)).toMatch(/Gebucht[^:]*:\s*–/);
+  });
+
+  it("test_p14_verwalter_hat_alle_rechte_ohne_schalter", async () => {
+    const { el } = await oeffnen({
+      bereich: "berechtigungen",
+      antworten: { berechtigungen: { eintraege: [], benutzer: [{ ...PERSON, admin: true }] } },
+      narrow: true,
+    });
+    await ruhe(8);
+    expect(text(el)).toContain("Alle Rechte");
+    expect(suche(el, "[role=switch]")).toEqual([]);
+  });
+});

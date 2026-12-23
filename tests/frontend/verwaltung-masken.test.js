@@ -1068,6 +1068,23 @@ describe("Regelmaske: Fahrzeug, Rhythmus und Unterart", () => {
     expect(gesendet(aufrufe)[0].werte.intervall_monate).toBe(4);
   });
 
+  it("test_p28 gewählter Rhythmus wird gesendet, eine Einnahme mit negativem Betrag", async () => {
+    const { el, aufrufe } = await oeffnen(null);
+    await nimm(el, "Fahrzeug", "Testwagen 1");
+    await nimm(el, "Kategorie", "Einnahme");
+    await nimm(el, "Rhythmus", "vierteljährlich");
+    setze(el, "Bezeichnung", "Zuschuss Muster");
+    setze(el, "Start", "2026-02-01");
+    for (const [name, wert] of [["ab Datum", "2026-02-01"], ["Betrag", "12,34"]]) {
+      const ziel = alle(el, name)[0];
+      ziel.value = wert;
+      sende(ziel, "input");
+      sende(ziel, "change");
+    }
+    await druecke(el, "Speichern");
+    expect(gesendet(aufrufe)[0].werte).toMatchObject({ intervall_monate: 3, betraege: [{ ab: "2026-02-01", betrag_cent: -1234 }] });
+  });
+
   it("test_p28 eine noch nie gebuchte Regel zeigt in der Liste einen Strich und keinen Rücksetzknopf", async () => {
     const { el } = await oeffnen({ ...REGEL, erzeugt_bis: null });
     expect(text(el)).toContain("–");

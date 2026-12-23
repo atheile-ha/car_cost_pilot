@@ -233,3 +233,12 @@ describe("Speichern", () => {
     expect(window.location.pathname).toContain("/car_cost_pilot/kosten");
   });
 });
+
+describe("Ohne Fahrzeug", () => {
+  it("test_p7_ohne_fahrzeug_steht_ein_hinweis_statt_des_formulars", async () => {
+    const { el } = await ansichtOeffnen(TANKEN, { antworten: { fahrzeuge: { eintraege: [] } } });
+    await ruhe(10);
+    expect(text(el)).toContain("Kein Fahrzeug zum Tanken.");
+    expect(feld(el, "Menge")).toBeUndefined();
+  });
+});
