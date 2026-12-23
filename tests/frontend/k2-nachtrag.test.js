@@ -5,6 +5,7 @@ import { aufraeumen, aufrufeVon, energieEintrag, RECHTE, ruhe, suche, text } fro
 import {
   benziner,
   beschriftung,
+  fehlertext,
   feld,
   istPflicht,
   knopf,
@@ -255,11 +256,17 @@ describe("Erste Fälligkeit", () => {
     expect(aufrufeVon(aufrufe, "kostenposten_speichern")).toHaveLength(0);
   });
 
-  it("test_N_D_leer wird nicht gespeichert", async () => {
+  // Ein Jahr mit fünf Stellen nimmt das Datumsfeld des Browsers an, ein Buchungsdatum ist es nicht.
+  it.each([
+    ["leer", ""],
+    ["mit fünfstelligem Jahr", "20270-03-01"],
+  ])("test_N_D_%s wird nicht gespeichert und am Feld gemeldet", async (_, wert) => {
     const { el, aufrufe } = await regelDialog();
-    setze(el, ERSTE, "");
+    setze(el, ERSTE, wert);
     await ruhe(3);
+    expect(feld(el, ERSTE).value).toBe(wert);
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, "regel_speichern")).toHaveLength(0);
+    expect(fehlertext(feld(el, ERSTE))).not.toBe("");
   });
 });
