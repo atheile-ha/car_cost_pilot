@@ -247,3 +247,16 @@ describe("AB-53 Absenden per Eingabetaste", () => {
     expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
   });
 });
+
+// AP7c-K2 B4: Ladeart ist eine Auswahl zwischen AC und DC.
+describe("Ladeart", () => {
+  it.each(["AC", "DC"])("test_p16_gewaehlte_ladeart_%s_wird_gespeichert", async (art) => {
+    const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: { id: "l1" } });
+    await fuellen(el);
+    setze(el, "Ladeart", art.toLowerCase());
+    await ruhe(4);
+    speichernKnopf(el).click();
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")[0].werte.ladeart).toBe(art.toLowerCase());
+  });
+});

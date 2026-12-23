@@ -226,6 +226,10 @@ describe("Speichern", () => {
     await sichern(el);
     expect(text(el)).toContain("AdBlue gespeichert");
     const formular = suche(el, "ccp-tanken")[0];
-    expect(suche(formular, "a, button").map((e) => e.textContent.trim()).filter((t) => t.includes("Kosten"))).not.toEqual([]);
+    const verweis = suche(formular, "a, button").find((e) => e.textContent.trim().includes("Kosten"));
+    expect(verweis, "Verweis auf Kosten").toBeTruthy();
+    verweis.click();
+    await ruhe(8);
+    expect(window.location.pathname).toContain("/car_cost_pilot/kosten");
   });
 });

@@ -214,3 +214,43 @@ describe("Aktiver Bereich der Bereichsleiste", () => {
     expect(gerollt).toContain(aktiv[0]);
   });
 });
+
+// AP7c-K2 C5: Namen bleiben ganz lesbar und brechen um; Unterarten gehören zur gewählten Kategorie.
+describe("Namen und Unterarten", () => {
+  const LANG = "Fahrten mit Anhänger zum Wertstoffhof";
+
+  it("test_p14_eingabetaste_schliesst_einen_langen_namen_ab", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahllisten: { ...liste(), tags: [LANG] }, auswahlwert_umbenennen: { geaendert: 1 } } });
+    const name = suche(el, "textarea").find((f) => f.value === LANG);
+    expect(name, "mehrzeiliges Namensfeld").toBeTruthy();
+    const verlassen = vi.spyOn(name, "blur");
+    const druck = (key) => {
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true });
+      name.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(druck("a")).toBe(false);
+    expect(verlassen).not.toHaveBeenCalled();
+    expect(druck("Enter"), "kein Zeilenumbruch im Namen").toBe(true);
+    expect(verlassen).toHaveBeenCalledTimes(1);
+    name.value = `${LANG} neu`;
+    name.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    const [gesendet] = aufrufeVon(aufrufe, "auswahlwert_umbenennen");
+    expect(gesendet).toMatchObject({ alt: LANG, neu: `${LANG} neu` });
+  });
+
+  it("test_p14_unterarten_folgen_der_gewaehlten_kategorie", async () => {
+    const { el } = await oeffnen();
+    const tasten = suche(el, '[aria-label="Unterarten anzeigen"]');
+    expect(tasten).toHaveLength(KATEGORIEN_REIHE.length);
+    const wartung = KATEGORIEN_REIHE.indexOf("wartung");
+    tasten[wartung === 0 ? 1 : 0].click();
+    await ruhe(6);
+    expect(griff(el, "Inspektion")).toBeUndefined();
+    suche(el, '[aria-label="Unterarten anzeigen"]')[wartung].click();
+    await ruhe(6);
+    expect(griff(el, "Inspektion")).toBeTruthy();
+    expect(suche(el, '[aria-label="Unterarten anzeigen"]')[wartung].getAttribute("aria-pressed")).toBe("true");
+  });
+});

@@ -304,3 +304,49 @@ describe("Meldungen nach dem Schließen", () => {
     expect(text(el)).not.toContain(meldung);
   });
 });
+
+// AP7c-K2 C3: Nachfragen liegen als kleiner Dialog obenauf und lassen sich ohne Folgen schließen.
+describe("Nachfragen schließen", () => {
+  const oberster = (el) => suche(el, "ccp-dialog").at(-1);
+  const schliesse = async (dialog) => {
+    dialog.dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+    await ruhe(10);
+  };
+
+  it("test_p11_schliessen_der_nachfrage_behaelt_die_eingaben", async () => {
+    const { el, aufrufe } = await verwaltung();
+    await oeffneFahrzeug(el);
+    setze(el, "Name", "Testwagen 9");
+    await druecke(el, "Abbrechen");
+    expect(text(el)).toContain("Änderungen verwerfen?");
+    await schliesse(oberster(el));
+    expect(text(el)).not.toContain("Änderungen verwerfen?");
+    expect(feld(el, "Name").value).toBe("Testwagen 9");
+    expect(aufrufeVon(aufrufe, "fahrzeug_speichern")).toHaveLength(0);
+  });
+
+  const schalte = async (antworten) => {
+    const r = await verwaltung({ fahrzeuge: [benziner(1, {}, { art: "kauf" })], antworten });
+    umschalten(schalter(r.el, "Fahrzeug ist aktiv"));
+    await ruhe(8);
+    return r;
+  };
+
+  it("test_p11_schliessen_des_aktiv_dialogs_speichert_nichts", async () => {
+    const { el, aufrufe } = await schalte({ besitz_speichern: { id: "b1" } });
+    expect(knopf(el, "Inaktiv setzen")).toBeTruthy();
+    await schliesse(oberster(el));
+    expect(knopf(el, "Inaktiv setzen")).toBeFalsy();
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(0);
+    expect(schalter(el, "Fahrzeug ist aktiv").checked).toBe(true);
+  });
+
+  it.each(["unauthorized", "unbekannt"])("test_p11_aktiv_dialog_bleibt_bei_fehler_%s_offen", async (code) => {
+    const { el, aufrufe } = await schalte({ besitz_speichern: wirfFehler(code) });
+    await druecke(el, "Inaktiv setzen");
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(1);
+    expect(knopf(el, "Inaktiv setzen"), "Dialog bleibt offen").toBeTruthy();
+    expect(text(el)).not.toContain("undefined");
+    expect(suche(el, "[role=alert]").map((a) => a.textContent.trim()).join("")).not.toBe("");
+  });
+});
