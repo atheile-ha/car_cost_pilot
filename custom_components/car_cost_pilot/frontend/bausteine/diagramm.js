@@ -5,6 +5,9 @@ import { detail, grundstile, knoepfe, tabellen } from "../stile.js";
 import { aktiveSprache, uebersetzer } from "../texte.js";
 import "./dialog.js";
 
+/** Gemeinsame Schaltfläche „Als Tabelle“ für Diagramme und Kostenband. */
+export const alsTabelle = (text, oeffnen) => html`<button type="button" class="knopf" @click=${oeffnen}>${text}</button>`;
+
 const HOEHE = 200;
 const LINKS = 52;
 const RECHTS = 12;
@@ -341,29 +344,64 @@ export class Diagramm extends LitElement {
       .titel=${t("tabelle_titel").replace("{name}", k.titel)}
       .sprache=${this.sprache}
       ?schmal=${this.schmal}
+      breit
       @ccp-schliessen=${() => (this._tabelle = false)}
     >
+      ${k.art === "saeulen" ? this._jahresTabelle(k, t) : this._punktTabelle(k)}
+    </ccp-dialog>`;
+  }
+
+  _zahl(w) {
+    return dezimal(w, this.konfig.stellen, this.konfig.stellen, this.sprache);
+  }
+
+  _punktTabelle(k) {
+    return html`<table>
+      <thead>
+        <tr>
+          <th>${k.kopf}</th>
+          ${k.reihen.map((r) => html`<th class="r">${r.name}<span class="einheit">${k.einheit}</span></th>`)}
+          ${k.quelle ? html`<th>${k.quelle}</th>` : ""}
+        </tr>
+      </thead>
+      <tbody>
+        ${k.punkte.map(
+          (p) => html`<tr>
+            <td>${p.text}</td>
+            ${p.werte.map((w) => html`<td class="r">${w === null ? "–" : `${p.marke ? "≈ " : ""}${this._zahl(w)}`}</td>`)}
+            ${k.quelle ? html`<td>${p.quelle}</td>` : ""}
+          </tr>`,
+        )}
+      </tbody>
+    </table>`;
+  }
+
+  /** Säulen sind Jahre: Reihen in den Zeilen, Jahre in den Spalten, unten die Summe. */
+  _jahresTabelle(k, t) {
+    const umbrechbar = (name) => name.split("/").map((teil, i, alle) => (i < alle.length - 1 ? html`${teil}/<wbr />` : teil));
+    const summe = (p) => p.werte.reduce((s, w) => s + w, 0);
+    return html`<div class="rollt" data-rollt>
       <table>
         <thead>
           <tr>
-            <th>${k.kopf}</th>
-            ${k.reihen.map((r) => html`<th class="r">${r.name} (${k.einheit})</th>`)}
-            ${k.quelle ? html`<th>${k.quelle}</th>` : ""}
+            <th class="fest">${t("kategorie")}</th>
+            ${k.punkte.map((p) => html`<th class="r">${p.text}<span class="einheit">${k.einheit}</span></th>`)}
           </tr>
         </thead>
         <tbody>
-          ${k.punkte.map(
-            (p) => html`<tr>
-              <td>${p.text}</td>
-              ${p.werte.map(
-                (w) => html`<td class="r">${w === null ? "–" : `${p.marke ? "≈ " : ""}${dezimal(w, k.stellen, k.stellen, this.sprache)}`}</td>`,
-              )}
-              ${k.quelle ? html`<td>${p.quelle}</td>` : ""}
+          ${k.reihen.map(
+            (r, i) => html`<tr>
+              <td class="fest">${umbrechbar(r.name)}</td>
+              ${k.punkte.map((p) => html`<td class="r">${this._zahl(p.werte[i])}</td>`)}
             </tr>`,
           )}
+          <tr class="summe">
+            <td class="fest">${t("gesamt")}</td>
+            ${k.punkte.map((p) => html`<td class="r">${this._zahl(summe(p))}</td>`)}
+          </tr>
         </tbody>
       </table>
-    </ccp-dialog>`;
+    </div>`;
   }
 
   render() {
@@ -375,7 +413,7 @@ export class Diagramm extends LitElement {
           <slot name="bedienung"></slot>
           ${k.ohneTabelle
             ? ""
-            : html`<button type="button" @click=${() => (this._tabelle = true)}>${uebersetzer(this.sprache)("als_tabelle")}</button>`}
+            : html`${alsTabelle(uebersetzer(this.sprache)("als_tabelle"), () => (this._tabelle = true))}`}
         </div>
       </div>
       <div class="diagramm">

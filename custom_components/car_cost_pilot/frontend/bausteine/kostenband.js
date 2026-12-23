@@ -6,6 +6,7 @@ import { texte } from "../texte.js";
 import { kategorieName } from "./diagramm.js";
 import "./dialog.js";
 import { umschaltgruppe } from "./wahl.js";
+import { alsTabelle } from "./diagramm.js";
 
 // Von diesen Zeilen erscheint höchstens die zur Besitzart passende.
 const NUR_BEI_BESITZ = { wertverlust: "kauf", leasing_miete: "leasing_miete", dienstwagen: "dienstwagen" };
@@ -121,7 +122,7 @@ export class Kostenband extends LitElement {
             bei: (w) => (this._jeKm = w === "km"),
             beschriftung: t.was_km_kostet,
           })}
-          <button type="button" class="knopf" @click=${() => (this._tabelle = true)}>${t.als_tabelle}</button>
+          ${alsTabelle(t.als_tabelle, () => (this._tabelle = true))}
         </div>
       </div>
       ${kauf
@@ -166,11 +167,12 @@ export class Kostenband extends LitElement {
       .titel=${t.tabelle_titel.replace("{name}", t.was_km_kostet)}
       .sprache=${this.sprache}
       ?schmal=${this.schmal}
+      breit
       @ccp-schliessen=${() => (this._tabelle = false)}
     >
       <table>
         <thead>
-          <tr><th>${t.kategorie}</th><th class="r">${t.betrag} (${einheit})</th><th class="r">${t.anteil}</th></tr>
+          <tr><th>${t.kategorie}</th><th class="r">${t.betrag}<span class="einheit">${einheit}</span></th><th class="r">${t.anteil}</th></tr>
         </thead>
         <tbody>
           ${zeilen.map(

@@ -167,6 +167,9 @@ tbody tr:hover { background: var(--ccp-ton); }
 th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
 td.r { white-space: nowrap; }
 th .einheit { display: block; font-weight: 400; white-space: nowrap; }
+.rollt { overflow-x: auto; }
+th.fest, td.fest { position: sticky; left: 0; background: var(--ccp-flaeche); }
+tr.summe td { font-weight: 600; }
 td small { display: block; color: var(--ccp-leise); font-size: 12px; }
 td .marke + .marke { margin-left: 4px; }
 td.aktionen { width: 1%; white-space: nowrap; padding: 4px 8px; text-align: right; }
