@@ -9,14 +9,13 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
-from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 
 PANEL_KENNUNG = DOMAIN
 _ORDNER = Path(__file__).parent / "frontend"
 # Prüfsumme der ausgelieferten Dateien, einmal je Start berechnet.
-_STAND: HassKey[str] = HassKey(f"{DOMAIN}_stand")
+_STAND = f"{DOMAIN}_stand"
 
 
 async def _version(hass: HomeAssistant) -> str:

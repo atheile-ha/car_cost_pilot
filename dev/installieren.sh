@@ -15,6 +15,9 @@ version() {
 }
 VERSION="$(version "$NEU")"
 COMMIT="$(git -C "$TMP/repo" rev-parse --short HEAD)"
+# Der Konfigurationsordner gehört root; deshalb wird über den Container geschrieben.
+# Erster Zugriff: Ohne laufenden Container bricht das Skript hier ab.
+docker exec "$CONTAINER" mkdir -p /config/custom_components
 # Gleiche Version mit anderem Inhalt: Der Stand lässt sich nicht an der Version erkennen.
 GLEICHE_VERSION=""
 if docker exec "$CONTAINER" test -f "$ZIEL/manifest.json"; then
@@ -24,8 +27,6 @@ if docker exec "$CONTAINER" test -f "$ZIEL/manifest.json"; then
     GLEICHE_VERSION="ja"
   fi
 fi
-# Der Konfigurationsordner gehört root; deshalb wird über den Container geschrieben.
-docker exec "$CONTAINER" mkdir -p /config/custom_components
 docker exec "$CONTAINER" rm -rf "$ZIEL"
 docker cp "$NEU" "$CONTAINER:$ZIEL"
 docker restart "$CONTAINER"
