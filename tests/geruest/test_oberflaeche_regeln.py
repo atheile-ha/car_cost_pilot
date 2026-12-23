@@ -48,7 +48,7 @@ VERBOTEN_MUSTER = {
 }
 NUR_IN = {
     # Einzige Ausnahme vom Verbot des Browserspeichers: höchstens einmal neu laden.
-    "sessionStorage": ("bruecke.js", re.compile(r"sessionStorage")),
+    "sessionStorage": ("bruecke.js", re.compile(r"\bsessionStorage\b")),
     "callWS": ("api.js", re.compile(r"\bcallWS\b")),
     "window": ("bruecke.js", re.compile(r"\bwindow\b")),
     "history": ("bruecke.js", re.compile(r"\bhistory\b")),
