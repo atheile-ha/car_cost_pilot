@@ -198,7 +198,7 @@ export class Kosten extends DialogeBasis {
           >
             ${e.bezeichnung}
           </button>`}${w.vorher ? html`<span class="marke">${t.vor_uebernahme}</span>` : nothing}${this._zusatz(w)
-        ? html`<small>${this._zusatz(w)}</small>`
+        ? html` <small>${this._zusatz(w)}</small>`
         : nothing}`;
   }
 

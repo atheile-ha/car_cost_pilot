@@ -20,7 +20,6 @@ export class Kostenband extends LitElement {
     hinweise: { attribute: false },
     _mit: { state: true },
     _jeKm: { state: true },
-    _aktiv: { state: true },
     _tabelle: { state: true },
   };
 
@@ -39,7 +38,6 @@ export class Kostenband extends LitElement {
       .gross small { font-size: 14px; font-weight: 400; color: var(--ccp-leise); }
       ul { list-style: none; margin: 0; padding: 0; }
       li { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr) 110px 52px; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; }
-      li.aktiv { background: color-mix(in srgb, var(--ccp-text) 10%, transparent); }
       li .zahl { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
       .balken { display: block; height: 16px; min-width: 4px; border-radius: 4px; }
       :host([schmal]) li { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -57,7 +55,6 @@ export class Kostenband extends LitElement {
     super();
     this._mit = true;
     this._jeKm = true;
-    this._aktiv = null;
     this._tabelle = false;
   }
 
@@ -80,22 +77,10 @@ export class Kostenband extends LitElement {
     return this.gefahren > 0 ? dezimal(cent / this.gefahren, 2, 2, this.sprache) : "–";
   }
 
-  _markiere(schluessel) {
-    this._aktiv = schluessel;
-  }
-
   /** `groesste` ist der Wert der größten Kategorie; ohne ihn (Einnahmen) gibt es keinen Balken. */
   _zeile(z, anteil, groesste = 0) {
     const s = z.schluessel;
-    return html`<li
-      class=${this._aktiv === s ? "aktiv" : ""}
-      tabindex="0"
-      @pointerenter=${() => this._markiere(s)}
-      @pointerleave=${() => this._markiere(null)}
-      @focusin=${() => this._markiere(s)}
-      @focusout=${() => this._markiere(null)}
-      @click=${() => this._markiere(s)}
-    >
+    return html`<li>
       <span>${z.name}</span>
       <span class="spur" aria-hidden="true">${groesste > 0 && z.cent > 0
         ? html`<i class="balken" style="width:${(100 * z.cent) / groesste}%;background:var(--ccp-d-${s})"></i>`

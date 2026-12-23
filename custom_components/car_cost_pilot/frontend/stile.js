@@ -17,6 +17,12 @@ export const variablen = css`
   --ccp-akzent-ton: color-mix(in srgb, var(--ccp-akzent) 14%, transparent);
   --ccp-hoehe: 36px;
   --ccp-knauf: #fff;
+  /* Gefahr-Schaltfläche: abgedunkelt, damit die helle Schrift lesbar bleibt (mindestens 4,5:1). */
+  --ccp-gefahr-flaeche: color-mix(in srgb, var(--ccp-fehler) 80%, #000);
+  --ccp-auf-gefahr: #fff;
+  /* Rollrand der Bereichsleiste: Abdeckung in der Farbe des Untergrunds, darunter der Schatten. */
+  --ccp-rollmaske: var(--ccp-grund);
+  --ccp-rollschatten: rgba(128, 128, 128, 0.6);
   --ccp-abdunkeln: rgba(0, 0, 0, 0.5);
   --ccp-schatten: rgba(0, 0, 0, 0.16);
   /* Datenfarben, feste Zuordnung je Kategorie. Wertverlust, Leasing und Dienstwagen teilen sich eine
@@ -70,8 +76,7 @@ export const knoepfe = css`
 .knopf.haupt { background: var(--ccp-akzent); border-color: transparent; color: var(--ccp-auf-akzent); }
 .knopf.haupt:hover { filter: brightness(1.06); }
 .knopf.gefahr { color: var(--ccp-fehler); }
-/* Abgedunkelt, damit die helle Schrift in beiden Darstellungen lesbar bleibt (mindestens 4,5:1). */
-.knopf.haupt.gefahr { background: color-mix(in srgb, var(--ccp-fehler) 80%, #000); color: #fff; }
+.knopf.haupt.gefahr { background: var(--ccp-gefahr-flaeche); color: var(--ccp-auf-gefahr); }
 .knopf.ohne { border-color: transparent; }
 .knopf[disabled] { opacity: 0.5; cursor: default; }
 .symbolknopf {
@@ -184,6 +189,7 @@ td.aktionen .symbolknopf { width: 32px; height: 32px; }
 .eintrag span, .eintrag b { min-width: 0; overflow-wrap: anywhere; }
 div.eintrag { cursor: auto; }
 .eintrag small { color: var(--ccp-leise); }
+.eintrag .ganz small { display: block; }
 `;
 
 export const formular = css`

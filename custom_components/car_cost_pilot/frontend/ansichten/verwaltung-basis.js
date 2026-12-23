@@ -30,6 +30,8 @@ const GRUND_FELD = {
   bezugsweg_passt_nicht: "bezugsweg",
 };
 
+const abgelehnteSpalte = (err) => /Ungültige (?:Angabe|Eingabe): (\w+)/.exec(err?.text)?.[1];
+
 export class VerwaltungBasis extends DialogeBasis {
   static properties = {
     ...DialogeBasis.properties,
@@ -70,10 +72,11 @@ export class VerwaltungBasis extends DialogeBasis {
     this._geaendert = false;
   }
 
-  /** Grund des Servers in Worten, sonst `null`. */
+  /** Grund oder abgelehnte Spalte des Servers in Worten, sonst `null`. */
   grundText(err) {
     const grund = GRUENDE.find((g) => err?.text?.includes(g));
-    return grund ? this.t.vw.grund[grund] : null;
+    if (grund) return this.t.vw.grund[grund];
+    return abgelehnteSpalte(err) ? this.t.vw.fehler_wert : null;
   }
 
   formularOeffnen(art, eintrag, werte) {
@@ -134,8 +137,8 @@ export class VerwaltungBasis extends DialogeBasis {
   /** Server-Antwort am passenden Feld oder als Meldung im Dialog. */
   async fehlerZeigen(err) {
     const grund = GRUENDE.find((g) => err?.text?.includes(g));
-    const spalte = /Ungültige (?:Angabe|Eingabe): (\w+)/.exec(err?.text)?.[1];
-    const text = this.grundText(err) ?? (spalte ? this.t.vw.fehler_wert : null);
+    const spalte = abgelehnteSpalte(err);
+    const text = this.grundText(err);
     const feld = GRUND_FELD[grund] ?? spalte;
     if (text && feld in this._w) return this.zeigeFehlerfelder({ [feld]: text });
     const weg = err?.code === "not_found";

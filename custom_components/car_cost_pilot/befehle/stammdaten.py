@@ -444,6 +444,7 @@ def _ladung_speichern() -> Befehl:
                     raise pruefungen.ungueltig(feld)
         else:
             vorher = vorhanden(a, "ladung", eintrag_id)
+            pruefen_aenderung(a, "ladung", "aendern", vorher, werte)
             _integration_schuetzen(vorher, "aendern", werte)
         if "fahrzeug_id" in werte and (
             vorher is None or werte["fahrzeug_id"] != vorher["fahrzeug_id"]
@@ -463,7 +464,6 @@ def _ladung_speichern() -> Befehl:
             pruefen_aenderung(a, "ladung", "anlegen", None, werte)
             eintrag_id = zugriff.anlegen(a.v, "ladung", werte, a.kontext)
         else:
-            pruefen_aenderung(a, "ladung", "aendern", vorher, werte)
             zugriff.aendern(a.v, "ladung", eintrag_id, werte, a.kontext)
         return gefiltert(a, "ladung", zugriff.lesen(a.v, "ladung", eintrag_id))
 

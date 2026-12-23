@@ -256,6 +256,11 @@ export class Diagramm extends LitElement {
         flex-direction: column;
         align-items: stretch;
       }
+      :host([schmal]) ccp-dialog th,
+      :host([schmal]) ccp-dialog td {
+        padding-left: 6px;
+        padding-right: 6px;
+      }
       :host([schmal]) .steuerung {
         justify-content: flex-end;
         flex-wrap: wrap;

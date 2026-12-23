@@ -95,10 +95,10 @@ export class Verwaltung extends AnsichtBasis {
         display: flex;
         overflow-x: auto;
         background:
-          linear-gradient(to right, var(--ccp-grund) 40%, transparent) left / 40px 100% no-repeat local,
-          linear-gradient(to left, var(--ccp-grund) 40%, transparent) right / 40px 100% no-repeat local,
-          radial-gradient(farthest-side at 0 50%, rgba(128, 128, 128, 0.6), transparent) left / 16px 100% no-repeat scroll,
-          radial-gradient(farthest-side at 100% 50%, rgba(128, 128, 128, 0.6), transparent) right / 16px 100% no-repeat scroll;
+          linear-gradient(to right, var(--ccp-rollmaske) 40%, transparent) left / 40px 100% no-repeat local,
+          linear-gradient(to left, var(--ccp-rollmaske) 40%, transparent) right / 40px 100% no-repeat local,
+          radial-gradient(farthest-side at 0 50%, var(--ccp-rollschatten), transparent) left / 16px 100% no-repeat scroll,
+          radial-gradient(farthest-side at 100% 50%, var(--ccp-rollschatten), transparent) right / 16px 100% no-repeat scroll;
       }
       .abschnitte button {
         white-space: nowrap;
