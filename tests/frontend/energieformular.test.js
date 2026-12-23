@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   TANKEN, alleElemente, ansichtOeffnen, benziner, feld, fehlertext, istAn, knopf, ruhe, schalter, setze, suche,
-  tankung, text, uhr, uhrZurueck, umschalten, ungueltig,
+  tankung, text, uhr, uhrZurueck, umschalten, ungueltig, waehle,
 } from "./hilfen-erfassung.js";
 import { vorbereiten } from "./hilfen-ap7b.js";
-import { aufraeumen, aufrufeVon } from "./hilfen.js";
+import { aufraeumen, aufrufeVon, wirfOhneCode } from "./hilfen.js";
 
 const FAHRZEUGE = {
   benzin: {},
@@ -240,5 +240,95 @@ describe("Ohne Fahrzeug", () => {
     await ruhe(10);
     expect(text(el)).toContain("Kein Fahrzeug zum Tanken.");
     expect(feld(el, "Menge")).toBeUndefined();
+  });
+});
+
+describe("Ladevorgang nach unklarem Ausgang", () => {
+  it.each([
+    ["schon_gespeichert", (w) => [ladung({ ...w, id: "l9" })], 1],
+    ["anderer_Eintrag", (w) => [ladung({ ...w, id: "l9", km: 1 })], 2],
+    [
+      "Liste_nicht_lesbar",
+      () => {
+        throw new Error("weg");
+      },
+      2,
+    ],
+  ])("test_p7_erneutes_Speichern_%s", async (_n, vorhanden, sendungen) => {
+    let gesendet = null;
+    const r = await ansichtOeffnen(TANKEN, {
+      antworten: {
+        fahrzeuge: { eintraege: [benziner(1, FAHRZEUGE.elektro)] },
+        tankungen: { eintraege: [] },
+        ladungen: () => ({ eintraege: gesendet ? vorhanden(gesendet) : [] }),
+        ladung_speichern: (n) => {
+          if (gesendet) return { id: "n2" };
+          gesendet = n.werte;
+          return wirfOhneCode();
+        },
+      },
+      warteAuf: "Kilometerstand",
+    });
+    await ausfuellen(r.el, STROM);
+    await sichern(r.el);
+    expect(suche(r.el, "[role=alert]").length).toBeGreaterThan(0);
+    await sichern(r.el);
+    expect(aufrufeVon(r.aufrufe, "ladung_speichern")).toHaveLength(sendungen);
+  });
+
+  it("test_p7_AdBlue_bei_Verbindungsfehler_bleiben_die_Eingaben", async () => {
+    const r = await ansichtOeffnen(TANKEN, {
+      antworten: {
+        fahrzeuge: { eintraege: [benziner(1, FAHRZEUGE.diesel)] },
+        tankungen: { eintraege: [] },
+        adblue_speichern: wirfOhneCode(),
+      },
+      warteAuf: "Kilometerstand",
+    });
+    knopf(r.el, "AdBlue").click();
+    await ruhe(6);
+    await ausfuellen(r.el, { Kilometerstand: "1500", Menge: "10", Gesamtpreis: "15" });
+    await sichern(r.el);
+    expect(suche(r.el, "[role=alert]").map((a) => a.textContent.trim()).join("")).toContain("AdBlue");
+    expect(feld(r.el, "Menge").value).toBe("10");
+  });
+});
+
+describe("Ladevorgang: Preis je kWh, Ladeart und Kurs", () => {
+  it.each([
+    ["abc", true],
+    ["0", false],
+  ])("test_p7_ohne_Menge_Preis_je_%s", async (je, fehler) => {
+    const { el, aufrufe } = await oeffneForm("Ladevorgang", { fahrzeug: "elektro" });
+    await ausfuellen(el, { Kilometerstand: "1500", "Preis je": je });
+    await sichern(el);
+    expect(geschrieben(aufrufe)).toEqual([]);
+    expect(feld(el, "Menge").getAttribute("aria-invalid")).toBe("true");
+    expect(feld(el, "Preis je").getAttribute("aria-invalid") === "true").toBe(fehler);
+  });
+
+  it("test_p7_gewaehlte_Ladeart_wird_gesendet", async () => {
+    const { el, aufrufe } = await oeffneForm("Ladevorgang", { fahrzeug: "elektro" });
+    await ausfuellen(el, STROM);
+    const art = feld(el, "Ladeart");
+    if (art?.tagName === "SELECT") setze(el, "Ladeart", "dc");
+    else await waehle(el, "Ladeart", "DC");
+    await ruhe(3);
+    await sichern(el);
+    expect(geschrieben(aufrufe)[0].werte.ladeart).toBe("dc");
+  });
+
+  it("test_p7_Kurs_aus_dem_letzten_Ladevorgang_derselben_Waehrung", async () => {
+    const fremd = (id, start, kurs) => ladung({ id, start, km: 100, waehrung: "CHF", kurs_eur: kurs, original_betrag_cent: 700 });
+    const { el } = await oeffneForm("Ladevorgang", {
+      fahrzeug: "elektro",
+      ladungen: [fremd("a", "2026-10-01T10:00:00+02:00", "1.01"), fremd("b", "2026-11-02T10:00:00+01:00", "1.05")],
+    });
+    const w = feld(el, "Währung");
+    if (w.tagName === "SELECT") setze(el, "Währung", "CHF");
+    else await waehle(el, "Währung", "CHF");
+    await ruhe(6);
+    expect(feld(el, "Kurs").value.replace(",", ".")).toBe("1.05");
+    expect(text(el)).toContain("02.11.2026");
   });
 });

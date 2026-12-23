@@ -1,6 +1,6 @@
 // AP7c-K2 Teil C, Pflichtprüfung 14: Sortieren, schmale Listen, aktiver Bereich. Alle Daten sind erfunden.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KATEGORIEN_REIHE, aufraeumen, aufrufeVon, ruhe, suche, text, wirfFehler } from "./hilfen.js";
+import { KATEGORIEN_REIHE, aufraeumen, aufrufeVon, aufschiebbar, ruhe, suche, text, wirfFehler } from "./hilfen.js";
 import { feld, setze } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -275,5 +275,81 @@ describe("Listen bei schmal: Sonderwerte", () => {
     await ruhe(8);
     expect(text(el)).toContain("Alle Rechte");
     expect(suche(el, "[role=switch]")).toEqual([]);
+  });
+});
+
+describe("Sortieren: Randfälle", () => {
+  const NAMEN = ["Urlaub", "Arbeit", "Ausflug"];
+
+  it.each([
+    ["andere_taste", "Urlaub", "a"],
+    ["pfeil_hoch_am_anfang", "Urlaub", "ArrowUp"],
+    ["pfeil_runter_am_ende", "Ausflug", "ArrowDown"],
+  ])("test_p14_tastatur_ohne_wirkung_%s", async (_n, name, key) => {
+    const { el, aufrufe } = await oeffnen();
+    taste(el, name, key);
+    await ruhe(8);
+    expect(gespeichert(aufrufe)).toEqual([]);
+    expect(reihenfolge(el, NAMEN)).toEqual(NAMEN);
+  });
+
+  it("test_p14_rechte_maustaste_und_bewegen_ohne_festhalten_verschieben_nichts", async () => {
+    const { el, aufrufe } = await oeffnen();
+    lege(el, "Urlaub");
+    const g = griff(el, "Urlaub");
+    g.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true, cancelable: true, button: 2, clientY: 20 }));
+    zeiger(g, "pointermove", unten(2));
+    zeiger(g, "pointerup", unten(2));
+    await ruhe(8);
+    expect(gespeichert(aufrufe)).toEqual([]);
+    expect(reihenfolge(el, NAMEN)).toEqual(NAMEN);
+  });
+
+  it("test_p14_ziehen_unter_die_letzte_zeile_setzt_ans_ende", async () => {
+    const { el, aufrufe } = await oeffnen();
+    await ziehe(el, "Urlaub", [10 * HOEHE]);
+    expect(gespeichert(aufrufe)).toHaveLength(1);
+    expect(gespeichert(aufrufe)[0].werte).toEqual(["Arbeit", "Ausflug", "Urlaub"]);
+  });
+
+  it("test_p14_waehrend_des_speicherns_wird_nicht_erneut_gesendet", async () => {
+    const offen = aufschiebbar();
+    const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: () => offen.versprechen } });
+    taste(el, "Urlaub", "ArrowDown");
+    await ruhe(4);
+    taste(el, "Urlaub", "ArrowDown");
+    lege(el, "Arbeit");
+    zeiger(griff(el, "Arbeit"), "pointerdown", 20);
+    zeiger(griff(el, "Arbeit"), "pointerup", unten(2));
+    await ruhe(4);
+    expect(gespeichert(aufrufe)).toHaveLength(1);
+    offen.aufloesen({});
+    await ruhe(8);
+  });
+});
+
+describe("Listen bei schmal: Eintrag antippen", () => {
+  it.each([
+    ["regeln", { regeln: { eintraege: [REGEL] }, fahrzeuge: { eintraege: [{ id: "f1", name: "Testwagen 1" }] } }, "Beitrag Muster"],
+    [
+      "protokoll",
+      {
+        protokoll: {
+          eintraege: [{ id: "x1", zeitpunkt: "2026-12-01T10:00:00+00:00", benutzer: "u2", aktion: "aendern", tabelle: "kostenposten", eintrag_id: "p1", vorher: null, nachher: null }],
+          gesamt: 1,
+        },
+        berechtigungen: { eintraege: [], benutzer: [PERSON] },
+      },
+      "Testperson Zwei",
+    ],
+  ])("test_p14_%s_antippen_oeffnet_den_eintrag", async (bereich, antworten, inhalt) => {
+    const { el } = await oeffnen({ bereich, antworten, narrow: true });
+    await ruhe(8);
+    expect(suche(el, "ccp-dialog")).toHaveLength(0);
+    const eintrag = suche(el, "button").find((b) => b.textContent.includes(inhalt));
+    expect(eintrag, "antippbarer Eintrag").toBeTruthy();
+    eintrag.click();
+    await ruhe(10);
+    expect(suche(el, "ccp-dialog").length).toBeGreaterThan(0);
   });
 });

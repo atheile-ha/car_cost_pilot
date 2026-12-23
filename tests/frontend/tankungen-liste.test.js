@@ -878,4 +878,41 @@ describe("Energie mit Ladevorgängen", () => {
     const { el } = await nurStrom([], { antworten: { ladungen: wirfFehler("ungueltige_daten", "Servertext-Laden") } });
     expect(text(el)).toContain("Servertext-Laden");
   });
+
+  it("Merker eines Ladevorgangs stehen als Text in der Einzelansicht", async () => {
+    const { el } = await nurStrom([ladung(1, { merker: ["reset", "km_geschaetzt"] })]);
+    await klick(knopf(el, "Details"));
+    expect(text(el)).toContain("Bordcomputer zurückgesetzt");
+    expect(text(el)).toMatch(/geschätzt/);
+  });
+
+  const voll = () => ladung(1, { soc_vor: null, soc_nach: 100 });
+  const bearbeite = async () => {
+    const r = await nurStrom([voll()], { antworten: { ladungen: { eintraege: [voll()] }, ladung_speichern: { id: "l1" } } });
+    await klick(symbolKnopf(r.el, "Bearbeiten"));
+    expect(istAn(schalter(r.el, "Vollgeladen")), "voll geladener Eintrag").toBe(true);
+    return r;
+  };
+
+  it("test_p7_Bearbeiten eines Ladevorgangs sendet nur Geändertes mit der Kennung", async () => {
+    const { el, aufrufe } = await bearbeite();
+    setze(el, "Menge", "25");
+    await ruhe(3);
+    await klick(speicherKnopf(el));
+    const [gesendet] = aufrufeVon(aufrufe, "ladung_speichern");
+    expect(gesendet.eintrag_id).toBe("l1");
+    expect(gesendet.werte.wh_gemessen).toBe(25000);
+    for (const unveraendert of ["km", "soc_nach", "ladeart", "start", "kommentar"]) expect(gesendet.werte, unveraendert).not.toHaveProperty(unveraendert);
+  });
+
+  it("test_p7_Vollgeladen beim Bearbeiten ausschalten entfernt den Bordcomputerwert", async () => {
+    const { el, aufrufe } = await bearbeite();
+    umschalten(schalter(el, "Vollgeladen"));
+    await ruhe(3);
+    await klick(speicherKnopf(el));
+    const [gesendet] = aufrufeVon(aufrufe, "ladung_speichern");
+    expect(gesendet.eintrag_id).toBe("l1");
+    expect(gesendet.werte.anzeige_verbrauch).toBeNull();
+    expect(gesendet.werte.soc_nach ?? null).toBeNull();
+  });
 });

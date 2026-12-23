@@ -350,3 +350,116 @@ describe("Nachfragen schließen", () => {
     expect(suche(el, "[role=alert]").map((a) => a.textContent.trim()).join("")).not.toBe("");
   });
 });
+
+describe("Besitzdialog: Abbrechen und Löschen", () => {
+  const starte = async (antworten = {}) => {
+    const r = await verwaltung({
+      fahrzeuge: [benziner(1, {}, { art: "kauf", bezugsweg: "haendlerkauf" })],
+      antworten: { fahrzeug_speichern: { id: "f1" }, besitz_loeschen: {}, ...antworten },
+    });
+    await oeffneFahrzeug(r.el);
+    await druecke(r.el, "Besitz bearbeiten");
+    return r;
+  };
+  const oberster = (el) => suche(el, "ccp-dialog").at(-1);
+  const zu = async (el) => {
+    oberster(el).dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+    await ruhe(10);
+  };
+
+  it.each(["Schaltfläche", "Kreuz"])("test_p11_ohne_Aenderung_schliesst_%s_ohne_Nachfrage", async (weg) => {
+    const { el } = await starte();
+    if (weg === "Kreuz") await zu(el);
+    else await druecke(oberster(el), "Abbrechen");
+    expect(text(el)).not.toContain("Änderungen verwerfen?");
+    expect(feld(el, "Kaufpreis")).toBeFalsy();
+    expect(feld(el, "Hersteller")).toBeTruthy();
+  });
+
+  it("test_p11_mit_Aenderung_fragt_der_Besitzdialog_nach", async () => {
+    const { el, aufrufe } = await starte();
+    setze(el, "Kaufpreis", "21000");
+    await druecke(oberster(el), "Abbrechen");
+    expect(text(el)).toContain("Änderungen verwerfen?");
+    await druecke(el, "Weiter bearbeiten");
+    expect(feld(el, "Kaufpreis").value).toBe("21000");
+    await druecke(oberster(el), "Abbrechen");
+    await druecke(el, "Verwerfen");
+    expect(feld(el, "Kaufpreis")).toBeFalsy();
+    expect(feld(el, "Hersteller")).toBeTruthy();
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(0);
+  });
+
+  it("test_p11_Besitz_loeschen_fragt_nach_und_laesst_den_Fahrzeugdialog_offen", async () => {
+    const { el, aufrufe } = await starte();
+    await druecke(el, "Besitz löschen");
+    expect(aufrufeVon(aufrufe, "besitz_loeschen")).toHaveLength(0);
+    await druecke(el, "Ja, löschen");
+    expect(aufrufeVon(aufrufe, "besitz_loeschen")).toHaveLength(1);
+    expect(feld(el, "Hersteller")).toBeTruthy();
+    expect(knopf(el, "Besitz erfassen")).toBeTruthy();
+  });
+
+  it.each(["unauthorized", "not_found", "ungueltige_daten"])("test_p11_Fehler_%s_beim_Besitz_legt_nichts_doppelt_an", async (code) => {
+    const { el, aufrufe } = await starte({ besitz_speichern: wirfFehler(code, "unbekannter_grund") });
+    setze(el, "Kaufpreis", "21000");
+    await druecke(el, "Übernehmen");
+    await druecke(el, "Speichern");
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(1);
+    expect(aufrufeVon(aufrufe, "fahrzeug_speichern")).toHaveLength(1);
+    expect(text(el)).not.toContain("undefined");
+    if (code === "ungueltige_daten") expect(text(el)).toContain("Besitz: ");
+  });
+});
+
+describe("Aktiv-Dialog: Eingaben", () => {
+  const starte = async () => {
+    const r = await verwaltung({ fahrzeuge: [benziner(1, {}, { art: "kauf" })], antworten: { besitz_speichern: { id: "b1" } } });
+    umschalten(schalter(r.el, "Fahrzeug ist aktiv"));
+    await ruhe(8);
+    return r;
+  };
+
+  it.each([
+    ["ohne_Datum", "Ende", ""],
+    ["ungueltiger_Verkaufspreis", "Verkaufspreis", "abc"],
+  ])("test_p11_%s_wird_nichts_gesendet", async (_n, name, wert) => {
+    const { el, aufrufe } = await starte();
+    setze(el, name, wert);
+    await ruhe(3);
+    await druecke(el, "Inaktiv setzen");
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(0);
+    expect(feld(el, name).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("test_p11_doppelt_tippen_sendet_einmal_und_Abbrechen_sendet_nichts", async () => {
+    const { el, aufrufe } = await starte();
+    const b = knopf(el, "Inaktiv setzen");
+    b.click();
+    b.click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(1);
+  });
+
+  it("test_p11_Abbrechen_im_Aktiv_Dialog_sendet_nichts", async () => {
+    const { el, aufrufe } = await starte();
+    await druecke(el, "Abbrechen");
+    expect(knopf(el, "Inaktiv setzen")).toBeFalsy();
+    expect(aufrufeVon(aufrufe, "besitz_speichern")).toHaveLength(0);
+  });
+});
+
+describe("Kraftstoffart ohne Standardsorte", () => {
+  it("test_p11_Wechsel_ohne_Standardsorte_meldet_keine_entfernte_Sorte", async () => {
+    const { el, aufrufe } = await verwaltung({
+      fahrzeuge: [benziner(1, { kraftstoffsorte_standard: null })],
+      antworten: { fahrzeug_speichern: { id: "f1" } },
+    });
+    await oeffneFahrzeug(el);
+    await nimm(el, "Kraftstoffart", "Diesel");
+    await druecke(el, "Speichern");
+    const [gesendet] = aufrufeVon(aufrufe, "fahrzeug_speichern");
+    expect(gesendet.werte.kraftstoffart).toBe("diesel");
+    expect(gesendet.werte.kraftstoffsorte_standard ?? null).toBeNull();
+  });
+});
