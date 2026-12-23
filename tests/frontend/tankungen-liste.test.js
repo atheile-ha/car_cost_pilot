@@ -712,3 +712,170 @@ describe("Verbrauch aus dem Füllstand und ausgeschlossene Zwischenstücke", () 
     expect(text(dialog)).toContain("aus Füllstand berechnet");
   });
 });
+
+// AP7c-K2 A2, C6: Tankungen und Ladevorgänge in der Ansicht "Energie".
+describe("Energie mit Ladevorgängen", () => {
+  const phev = () => benziner(1, { antrieb: "phev" });
+  const elektro = () => benziner(1, { kraftstoffart: "strom", antrieb: "elektro" });
+  const ladung = (n, extra = {}) => ({
+    id: `l${n}`,
+    fahrzeug_id: "f1",
+    start: tagN(n),
+    km: 12000 + n,
+    wh_gemessen: 20000,
+    betrag_cent: 800,
+    soc_vor: 20,
+    soc_nach: 80,
+    ladeart: "ac",
+    herkunft: "manuell",
+    anzeige_verbrauch: 17.5,
+    tags: ["Urlaub"],
+    merker: [],
+    kommentar: `Säule ${n}`,
+    erstellt_von: "u1",
+    ...extra,
+  });
+  const beide = (tankungen, ladungen, extra = {}) =>
+    liste(tankungen, { fahrzeuge: [phev()], antworten: { ladungen: { eintraege: ladungen } }, ...extra });
+  const nurStrom = (ladungen, extra = {}) =>
+    liste([], { fahrzeuge: [elektro()], antworten: { ladungen: { eintraege: ladungen } }, ...extra });
+  const eine = () => [tankung(1, { zeitpunkt: tagN(1), kraftstoffsorte: "SORTE-TANK" })];
+
+  it("Plug-in-Hybrid: eine Liste nach Datum mit Art je Eintrag, Filter und Hinweis zu den Stromkosten", async () => {
+    const { el } = await beide(eine(), [ladung(2), ladung(0, { kommentar: "früher", tags: ["Alt"] })]);
+    const t = text(el);
+    expect(t).toContain("Stromkosten zählen noch nicht in den Kosten je Kilometer");
+    expect(t.indexOf("Urlaub")).toBeLessThan(t.indexOf("SORTE-TANK"));
+    expect(t.indexOf("SORTE-TANK")).toBeLessThan(t.indexOf("Alt"));
+    expect(t).toContain("20,00 kWh");
+    expect(t).toContain("0,40 €/kWh");
+    expect(t).toContain("20 % – 80 %");
+    expect(t).toContain("Ladevorgang");
+
+    await klick(knopf(el, "Ladungen"));
+    expect(text(el)).not.toContain("SORTE-TANK");
+    expect(text(el)).toContain("Urlaub");
+    expect(knopf(el, "Neuer Ladevorgang")).toBeTruthy();
+    await klick(knopf(el, "Tankungen"));
+    expect(text(el)).toContain("SORTE-TANK");
+    expect(text(el)).not.toContain("Urlaub");
+    await klick(knopf(el, "Alle"));
+    expect(text(el)).toContain("SORTE-TANK");
+    expect(text(el)).toContain("Urlaub");
+  });
+
+  it("die Einzelansicht eines Ladevorgangs zeigt Ladestand, Ladeart und Preis je kWh", async () => {
+    const { el } = await nurStrom([ladung(1)]);
+    await klick(knopf(el, "Details"));
+    const t = text(el);
+    for (const wort of ["Ladestand", "20 % – 80 %", "Ladeart", "AC", "17,5", "Preis je kWh", "0,40 €/kWh", "Säule 1"]) {
+      expect(t).toContain(wort);
+    }
+  });
+
+  it("Liste und Einzelansicht beschriften den Bordcomputerwert eines Ladevorgangs", async () => {
+    const { el } = await nurStrom([ladung(1)]);
+    expect(text(el)).toContain("Bordcomputer");
+    await klick(knopf(el, "Details"));
+    expect(suche(el, "dt").map((d) => d.textContent.trim())).toContain("Bordcomputer");
+  });
+
+  const loeschKnoepfe = (el) =>
+    suche(el, "button").filter((b) => [b.getAttribute("aria-label"), b.textContent.trim()].includes("Löschen"));
+
+  it("Elektrofahrzeug: nur Ladevorgänge, kein Filter, Neu öffnet das Formular für Strom", async () => {
+    const { el, aufrufe } = await nurStrom([ladung(1)]);
+    expect(aufrufeVon(aufrufe, "tankungen")).toEqual([]);
+    expect(knopf(el, "Tankungen")).toBeUndefined();
+    expect(text(el)).toContain("Preis je kWh");
+    await klick(knopf(el, "Neuer Ladevorgang"));
+    expect(labels(el, "Ladeart").length).toBeGreaterThan(0);
+    expect(labels(el, "Kraftstoffsorte")).toHaveLength(0);
+  });
+
+  it("ohne Ladevorgänge steht ein eigener Leertext", async () => {
+    const { el } = await nurStrom([]);
+    expect(text(el)).toContain("Noch keine Ladevorgänge erfasst.");
+  });
+
+  it("fehlende Angaben bleiben leer und erscheinen nicht als null oder NaN", async () => {
+    const leer = {
+      km: null,
+      wh_gemessen: null,
+      betrag_cent: null,
+      soc_vor: null,
+      soc_nach: null,
+      ladeart: null,
+      anzeige_verbrauch: null,
+      tags: null,
+      merker: null,
+      kommentar: null,
+    };
+    const { el } = await nurStrom([ladung(1, leer), ladung(2, { soc_vor: null })]);
+    expect(text(el)).toContain("– – 80 %");
+    expect(text(el)).not.toMatch(/undefined|NaN|null/);
+  });
+
+  it("Einträge aus der Lade-Integration sind gekennzeichnet und nicht löschbar", async () => {
+    const { el } = await nurStrom([ladung(1, { herkunft: "integration" })]);
+    expect(text(el)).toContain("aus Lade-Integration");
+    expect(loeschKnoepfe(el)).toHaveLength(0);
+    await klick(knopf(el, "Details"));
+    expect(loeschKnoepfe(el)).toHaveLength(0);
+  });
+
+  it("Löschen eines Ladevorgangs sendet ladung_loeschen", async () => {
+    const { el, aufrufe } = await nurStrom([ladung(1)], {
+      antworten: { ladungen: { eintraege: [ladung(1)] }, ladung_loeschen: {} },
+    });
+    await klick(knopf(el, "Details"));
+    await klick(tasten(el, "Löschen")[0]);
+    await klick(knopf(el, "Ja, löschen"));
+    expect(aufrufeVon(aufrufe, "ladung_loeschen")).toEqual([{ type: "car_cost_pilot/ladung_loeschen", eintrag_id: "l1" }]);
+    expect(aufrufeVon(aufrufe, "tankung_loeschen")).toEqual([]);
+  });
+
+  const symbolKnopf = (el, name) => suche(el, "button").find((b) => b.getAttribute("aria-label") === name);
+
+  it("Bearbeiten eines Ladevorgangs öffnet das Formular für Strom", async () => {
+    const { el } = await beide(eine(), [ladung(2)]);
+    await klick(knopf(el, "Ladungen"));
+    await klick(symbolKnopf(el, "Bearbeiten"));
+    expect(labels(el, "Ladeart").length).toBeGreaterThan(0);
+    expect(labels(el, "Kraftstoffsorte")).toHaveLength(0);
+  });
+
+  it("Neu beim Plug-in-Hybrid wählt die Art im Dialog", async () => {
+    const { el } = await beide(eine(), []);
+    await klick(knopf(el, "Neue Tankung"));
+    expect(labels(el, "Kraftstoffsorte").length).toBeGreaterThan(0);
+    await klick(knopf(el, "Ladevorgang"));
+    expect(labels(el, "Ladeart").length).toBeGreaterThan(0);
+    expect(labels(el, "Kraftstoffsorte")).toHaveLength(0);
+  });
+
+  it("Neu bei gesetztem Filter Ladungen öffnet den Ladevorgang ohne weitere Wahl", async () => {
+    const { el } = await beide(eine(), [ladung(2)]);
+    await klick(knopf(el, "Ladungen"));
+    await klick(knopf(el, "Neuer Ladevorgang"));
+    expect(labels(el, "Ladeart").length).toBeGreaterThan(0);
+    expect(tasten(el, "Ladevorgang")).toHaveLength(0);
+  });
+
+  it.each(["Enter", " "])("am Handy öffnet die Taste „%s“ die Einzelansicht", async (key) => {
+    const { el } = await beide(eine(), [ladung(2)], { narrow: true });
+    const eintrag = suche(el, '[role="button"]').find((k) => k.textContent.includes("Urlaub"));
+    expect(eintrag.textContent).toContain("20 % – 80 %");
+    eintrag.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    await ruhe(4);
+    expect(text(el)).not.toContain("Säule 2");
+    eintrag.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await ruhe(6);
+    expect(text(el)).toContain("Säule 2");
+  });
+
+  it("schlägt das Laden der Ladevorgänge fehl, steht der Grund da", async () => {
+    const { el } = await nurStrom([], { antworten: { ladungen: wirfFehler("ungueltige_daten", "Servertext-Laden") } });
+    expect(text(el)).toContain("Servertext-Laden");
+  });
+});
