@@ -260,6 +260,76 @@ describe("Tankungen: Liste und Dialoge (C3, C4)", () => {
   });
 });
 
+describe("Ladungen in „Energie“ (A2, C2, C3, C6)", () => {
+  const laden = {
+    id: "l1", fahrzeug_id: "f1", start: "2026-11-05T10:00:00+01:00", km: 2000, wh_gemessen: 20000, betrag_cent: 877,
+    soc_vor: null, soc_nach: 100, erstellt_von: "u1", tags: [],
+  };
+  const hybrid = () => benziner(1, { antrieb: "phev", akku_netto_wh: 12000 });
+  const elektro = () => benziner(1, { antrieb: "elektro", kraftstoffart: "strom" });
+  async function liste({ fahrzeug = hybrid(), tankungen = [], narrow = false } = {}) {
+    return rahmen({
+      route: adr("tankungen"),
+      rechte: RECHTE.admin,
+      narrow,
+      fahrzeuge: [fahrzeug],
+      antworten: {
+        tankungsliste: { eintraege: tankungen },
+        tankungen: { eintraege: tankungen },
+        ladungen: { eintraege: [laden] },
+      },
+      warteAuf: "8,77",
+    });
+  }
+
+  it("test_p7_Plug-in-Hybrid: eine Liste, Filter Alle, Tankungen, Ladungen", async () => {
+    const { el } = await liste({ tankungen: [tankung(1, { km: 5000, betrag_cent: 6543 })] });
+    const zeigt = () => ["65,43", "8,77"].map((w) => text(el).includes(w));
+    expect(zeigt()).toEqual([true, true]);
+    await klick(el, "Ladungen");
+    expect(zeigt()).toEqual([false, true]);
+    await klick(el, "Tankungen");
+    expect(zeigt()).toEqual([true, false]);
+    await klick(el, "Alle");
+    expect(zeigt()).toEqual([true, true]);
+  });
+
+  it("test_p7_Elektrofahrzeug nennt die Menge in kWh", async () => {
+    const { el } = await liste({ fahrzeug: elektro() });
+    expect(text(el)).toContain("kWh");
+  });
+
+  it("test_p4_eine Ladung wird erst nach der Nachfrage gelöscht", async () => {
+    const { el, aufrufe } = await liste({ fahrzeug: elektro() });
+    await klick(el, "Details");
+    await klick(el, "Löschen");
+    expect(aufrufeVon(aufrufe, "ladung_loeschen")).toHaveLength(0);
+    await klick(el, "Ja, löschen");
+    expect(aufrufeVon(aufrufe, "ladung_loeschen").map((a) => a.eintrag_id)).toEqual(["l1"]);
+    expect(aufrufeVon(aufrufe, "tankung_loeschen")).toHaveLength(0);
+  });
+
+  it("test_p6_das x der kleinen Nachfrage nimmt nur die Frage zurück", async () => {
+    const { el, aufrufe } = await liste({ fahrzeug: elektro() });
+    await klick(el, "Details");
+    await klick(el, "Löschen");
+    expect(dialoge(el)).toHaveLength(2);
+    const frage = dialoge(el).find((d) => text(d).includes("In den Papierkorb?"));
+    frage.dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+    await ruhe(6);
+    expect(dialoge(el)).toHaveLength(1);
+    expect(aufrufeVon(aufrufe, "ladung_loeschen")).toHaveLength(0);
+  });
+
+  it.each(["Enter", " "])("test_p9_Handy: der Eintrag öffnet sich mit der Taste „%s“", async (key) => {
+    const { el } = await liste({ fahrzeug: elektro(), narrow: true });
+    const eintrag = suche(el, "[role=button][tabindex]").find((b) => b.textContent.includes("8,77"));
+    eintrag.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
+    await ruhe(6);
+    expect(dialoge(el)).toHaveLength(1);
+  });
+});
+
 describe("Fußzeile der Formulardialoge (B4, C3)", () => {
   const fuss = (el) => suche(el, '[slot="fuss"]').filter((f) => dialoge(el).some((d) => d.contains(f)));
   const tasten = (f) => f.flatMap((x) => suche(x, "button"));

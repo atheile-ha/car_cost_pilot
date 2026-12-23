@@ -140,7 +140,14 @@ describe("Liste des Auswahlfelds", () => {
     expect(bis).toBeLessThanOrEqual(220);
   });
 
-  it("test_p5_liste_ragt_nicht_ueber_den_rechten_rand", async () => {
+  it("test_p5_niedriges_fenster_mit_mehr_platz_oben_begrenzt_die_hoehe_nach_oben", async () => {
+    const { stil } = await offen({ oben: 200, hoehe: 300 });
+    const { von, bis } = kanten(stil(), 300);
+    expect(bis).toBeLessThanOrEqual(200);
+    expect(von).toBeGreaterThanOrEqual(0);
+  });
+
+  it("test_p5_liste_ragt_nicht_ueber_den_rechten_rand",async () => {
     const { stil } = await offen({ oben: 100, breite: 360, links: 200, feldBreite: 280 });
     expect(px(stil().left)).toBeGreaterThanOrEqual(0);
     expect(px(stil().left) + px(stil().width)).toBeLessThanOrEqual(360);

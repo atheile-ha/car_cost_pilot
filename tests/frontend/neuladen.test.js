@@ -106,7 +106,17 @@ describe("Neuladen bei neuem Stand", () => {
     expect(leiste(el)).toBe(true);
   });
 
-  it("test_p2_Über zeigt Version und Stand", async () => {
+  it("test_p2_Unsichtbarwerden liest den Stand nicht", async () => {
+    const { el, hass } = await formular();
+    setze(el, "Kilometerstand", "1");
+    hass.panels = { car_cost_pilot: { config: { version: "0.7.22", stand: NEUER } } };
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await ruhe(5);
+    expect(leiste(el)).toBe(false);
+  });
+
+  it("test_p2_Über zeigt Version und Stand",async () => {
     const { hass } = erzeugeHass({});
     const el = await oeffne(hass, { route: adr("verwaltung") });
     el.panel = { config: { version: "0.7.22", stand: EIGENER } };
