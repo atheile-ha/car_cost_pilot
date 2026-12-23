@@ -37,7 +37,6 @@ VERBOTEN_WOERTER = (
     "fetch",
     "XMLHttpRequest",
     "localStorage",
-    "sessionStorage",
     "indexedDB",
     "console",
 )
@@ -48,6 +47,8 @@ VERBOTEN_MUSTER = {
     "new Function": re.compile(r"\bnew\s+Function\b"),
 }
 NUR_IN = {
+    # Einzige Ausnahme vom Verbot des Browserspeichers: höchstens einmal neu laden.
+    "sessionStorage": ("bruecke.js", re.compile(r"sessionStorage")),
     "callWS": ("api.js", re.compile(r"\bcallWS\b")),
     "window": ("bruecke.js", re.compile(r"\bwindow\b")),
     "history": ("bruecke.js", re.compile(r"\bhistory\b")),
@@ -239,7 +240,6 @@ VERSTOESSE = {
     "fetch": "fetch('/x');",
     "XMLHttpRequest": "new XMLHttpRequest();",
     "localStorage": "localStorage.setItem('a', 'b');",
-    "sessionStorage": "sessionStorage.getItem('a');",
     "indexedDB": "indexedDB.open('a');",
     "document.cookie": "const c = document.cookie;",
     "console": "console.log(x);",
@@ -264,6 +264,7 @@ def test_selbsttest_erkennt_absolute_adressen(text):
     ("name", "quelle"),
     [
         ("panel.js", "hass.callWS({});"),
+        ("panel.js", "sessionStorage.getItem('a');"),
         ("ansichten.js", "const w = window.innerWidth;"),
         ("panel.js", "history.pushState(null, '', '/x');"),
         ("panel.js", "window.dispatchEvent(new Event('location-changed'));"),
@@ -278,6 +279,7 @@ def test_selbsttest_erkennt_falschen_ort(name, quelle):
     ("name", "quelle"),
     [
         ("api.js", "hass.callWS({});"),
+        ("bruecke.js", "window.sessionStorage.setItem('a', 'b');"),
         ("bruecke.js", "window.history.pushState(null, '', '/x');"),
         ("bruecke.js", "window.dispatchEvent(new CustomEvent('location-changed'));"),
         (

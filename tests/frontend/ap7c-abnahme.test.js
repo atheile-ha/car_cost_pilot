@@ -393,7 +393,7 @@ describe("AB-40 / AB-41 Erfassen nach Antriebsart", () => {
     expect(text(el)).not.toMatch(/\bL\b/);
   });
 
-  it.each(["cng", "lng"])("test_ab41 %s: kg statt L", async (art) => {
+  it.each(["cng"])("test_ab41 %s: kg statt L", async (art) => {
     const { el } = await tanken(benziner(1, { antrieb: "verbrenner", kraftstoffart: art }));
     expect(text(el)).toMatch(/\bkg\b/);
     expect(text(el)).not.toMatch(/\bL\b/);

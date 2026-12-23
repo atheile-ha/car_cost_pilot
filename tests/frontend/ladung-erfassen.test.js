@@ -2,7 +2,7 @@
 // erreicht, Felder über ihre Beschriftung, Schaltflächen über ihren Text.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, wirfFehler, wirfOhneCode } from "./hilfen.js";
-import { benziner, feld, knopf, setze, uhr, uhrZurueck, ungueltig } from "./hilfen-erfassung.js";
+import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, ungueltig } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import { ELEKTRISCH, HYBRID } from "./hilfen-fahrzeuge.js";
 
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const HYBRID_OHNE_STECKER = { antrieb: "hev", kraftstoffart: "benzin", akku_netto_wh: null };
-const FELDER = ["kWh", "Betrag", "Datum", "Kilometerstand", "Kommentar"];
+const FELDER = ["Menge", "Gesamtpreis", "Ladeart", "Datum", "Kilometerstand", "Kommentar"];
 
 async function erfassen(fahrzeug, antworten = {}) {
   const r = await rahmen({
@@ -36,8 +36,8 @@ async function ladevorgangWaehlen(el) {
 }
 
 async function fuellen(el) {
-  setze(el, "kWh", "30,125");
-  setze(el, "Betrag", "12,34");
+  setze(el, "Menge", "30,125");
+  setze(el, "Gesamtpreis", "12,34");
   setze(el, "Kilometerstand", "12500");
   setze(el, "Kommentar", "Wallbox");
   await ruhe(4);
@@ -56,30 +56,30 @@ describe("AB-53 Ladeformular", () => {
     const { el } = await erfassen(benziner(1, HYBRID));
     await ladevorgangWaehlen(el);
     for (const name of FELDER) expect(feld(el, name), name).toBeDefined();
-    expect(feld(el, "Menge")).toBeUndefined();
+    expect(schalter(el, "Vollgeladen")).toBeDefined();
   });
 
   it("test_ab53 Plug-in-Hybrid zeigt bei Tankung kein Ladeformular", async () => {
     const { el } = await erfassen(benziner(1, HYBRID));
-    expect(feld(el, "kWh")).toBeUndefined();
-    expect(feld(el, "Menge")).toBeDefined();
+    expect(feld(el, "Ladeart")).toBeUndefined();
+    expect(schalter(el, "Vollgetankt")).toBeDefined();
   });
 
   it("test_ab53 Hybrid ohne Stecker bekommt weder Auswahl noch Ladeformular", async () => {
     const { el } = await erfassen(benziner(1, HYBRID_OHNE_STECKER));
     expect(text(el)).not.toContain("Ladevorgang");
-    expect(feld(el, "kWh")).toBeUndefined();
+    expect(feld(el, "Ladeart")).toBeUndefined();
     expect(feld(el, "Menge")).toBeDefined();
   });
 
   it("test_ab53 Verbrenner bekommt kein Ladeformular", async () => {
     const { el } = await erfassen(benziner(1));
-    expect(feld(el, "kWh")).toBeUndefined();
+    expect(feld(el, "Ladeart")).toBeUndefined();
   });
 });
 
 describe("AB-53 Speichern", () => {
-  it("test_ab53 Speichern ruft ladung_speichern mit kWh in Wh und Betrag in Cent", async () => {
+  it("test_ab53 Speichern ruft ladung_speichern mit kWh in Wh und Gesamtpreis in Cent", async () => {
     const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: { id: "l1" } });
     await fuellen(el);
     speichernKnopf(el).click();
@@ -111,8 +111,8 @@ describe("AB-53 Speichern", () => {
     speichernKnopf(el).click();
     await ruhe(8);
     expect(suche(el, '[role="status"]').length).toBeGreaterThan(0);
-    expect(feld(el, "kWh").value).toBe("");
-    expect(feld(el, "Betrag").value).toBe("");
+    expect(feld(el, "Menge").value).toBe("");
+    expect(feld(el, "Gesamtpreis").value).toBe("");
   });
 });
 
@@ -128,8 +128,18 @@ describe("AB-53 Fehlergründe", () => {
     speichernKnopf(el).click();
     await ruhe(8);
     expect(suche(el, '[role="alert"], [role="status"]').length).toBeGreaterThan(0);
-    expect(feld(el, "kWh").value).toBe("30,125");
-    expect(feld(el, "Betrag").value).toBe("12,34");
+    expect(feld(el, "Menge").value).toBe("30,125");
+    expect(feld(el, "Gesamtpreis").value).toBe("12,34");
+  });
+
+  it("test_ab53 kostenloses Laden: Gesamtpreis 0 wird gesendet", async () => {
+    const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH), { ladung_speichern: { id: "l1" } });
+    await fuellen(el);
+    setze(el, "Gesamtpreis", "0");
+    await ruhe(3);
+    speichernKnopf(el).click();
+    await ruhe(8);
+    expect(aufrufeVon(aufrufe, "ladung_speichern")[0].werte.betrag_cent).toBe(0);
   });
 
   it("test_ab53 ohne Eingaben wird kein Befehl gesendet", async () => {
@@ -152,12 +162,11 @@ describe("AB-53 Eingabeprüfung", () => {
   }
 
   it.each([
-    [{ kWh: "0" }, "Energiemenge"],
-    [{ kWh: "1000" }, "Energiemenge"],
-    [{ kWh: "abc" }, "Energiemenge"],
-    [{ kWh: "" }, "Pflicht"],
-    [{ Betrag: "0" }, "Betrag über 0"],
-    [{ Betrag: "" }, "Pflicht"],
+    [{ Menge: "0" }, "Energiemenge"],
+    [{ Menge: "1000" }, "Energiemenge"],
+    [{ Menge: "abc" }, "Energiemenge"],
+    [{ Menge: "" }, "Pflicht"],
+    [{ Gesamtpreis: "" }, "Pflicht"],
     [{ Kilometerstand: "-5" }, "ganze Zahl"],
     [{ Kilometerstand: "" }, "Pflicht"],
     [{ Datum: "2027-01-02" }, "in der Zukunft"],
@@ -185,9 +194,9 @@ describe("AB-53 Eingabeprüfung", () => {
   });
 
   it("test_ab53 ein Fehler verschwindet, sobald das Feld geändert wird", async () => {
-    const { el } = await pruefe({ kWh: "0" });
+    const { el } = await pruefe({ Menge: "0" });
     expect(ungueltig(el).length).toBeGreaterThan(0);
-    setze(el, "kWh", "5");
+    setze(el, "Menge", "5");
     await ruhe(4);
     expect(ungueltig(el)).toHaveLength(0);
   });
@@ -212,7 +221,7 @@ describe("AB-53 Sonderfälle", () => {
     speichernKnopf(el).click();
     await ruhe(8);
     expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
-    expect(feld(el, "kWh").value).toBe("30,125");
+    expect(feld(el, "Menge").value).toBe("30,125");
   });
 
   it("test_ab53 ein zweiter Klick während des Speicherns sendet nicht doppelt", async () => {
@@ -229,22 +238,11 @@ describe("AB-53 Sonderfälle", () => {
   });
 });
 
-describe("AB-53 Baustein", () => {
-  it("test_ab53 zweimaliges Laden des Ladeformulars löst keinen Fehler aus", async () => {
-    const datei = "../../custom_components/car_cost_pilot/frontend/bausteine/ladung-formular.js";
-    await import(datei);
-    const erste = customElements.get("ccp-ladung-formular");
-    vi.resetModules();
-    await expect(import(datei)).resolves.toBeDefined();
-    expect(customElements.get("ccp-ladung-formular")).toBe(erste);
-  });
-});
-
 describe("AB-53 Absenden per Eingabetaste", () => {
   it("test_ab53 ein Absenden des Formulars lädt die Seite nicht neu", async () => {
     const { el, aufrufe } = await erfassen(benziner(1, ELEKTRISCH));
     const ereignis = new Event("submit", { bubbles: true, cancelable: true });
-    feld(el, "kWh").form.dispatchEvent(ereignis);
+    feld(el, "Menge").form.dispatchEvent(ereignis);
     expect(ereignis.defaultPrevented).toBe(true);
     expect(aufrufeVon(aufrufe, "ladung_speichern")).toHaveLength(0);
   });

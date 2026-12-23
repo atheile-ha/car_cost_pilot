@@ -62,9 +62,9 @@ const wert = (el, name) => feld(el, name).value;
 describe("Anordnung (C2)", () => {
   it("zeigt ohne Aufklappen alle Felder in der festgelegten Reihenfolge", async () => {
     const { el } = await bereit();
-    const namen = ["Kilometerstand", "Menge", "Preis je Liter", "Gesamtpreis", "Kraftstoffsorte", "Bordcomputer"];
+    const namen = ["Kilometerstand", "Menge", "Preis je Liter", "Gesamtpreis", "Kraftstoffsorte"];
     const ctrls = namen.map((n) => feld(el, n));
-    ctrls.push(schalter(el, "Vollgetankt"), feld(el, "Datum"), feld(el, "Uhrzeit"));
+    ctrls.push(schalter(el, "Vollgetankt"), feld(el, "Bordcomputer"), feld(el, "Datum"), feld(el, "Uhrzeit"));
     for (const c of ctrls) {
       expect(c).toBeTruthy();
       expect(sichtbarOhneAufklappen(c)).toBe(true);
