@@ -1,5 +1,5 @@
 // Element `car-cost-pilot-panel`: Zustand, Kopfzeile, Navigation und aktive Ansicht.
-import { LitElement, html, nothing } from "./vendor/lit/lit-all.min.js";
+import { LitElement, css, html, nothing } from "./vendor/lit/lit-all.min.js";
 import "./ansichten/kein-zugriff.js";
 import { ANSICHTEN, navigationsEintraege } from "./ansichten.js";
 import { erzeugeApi } from "./api.js";
@@ -29,7 +29,8 @@ class CarCostPilotPanel extends LitElement {
     _inaktivZeigen: { state: true },
   };
 
-  static styles = [variablen, grundstile, knoepfe, rahmen];
+  static styles = [variablen, grundstile, knoepfe, rahmen,
+    css`:host { background: var(--ccp-grund); min-height: 100vh; min-height: 100dvh; }`];
 
   constructor() {
     super();
