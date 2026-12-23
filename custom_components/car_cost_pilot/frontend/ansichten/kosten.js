@@ -61,6 +61,11 @@ export class Kosten extends DialogeBasis {
         margin: 0;
         padding: 0;
       }
+      .positionsliste small {
+        display: block;
+        color: var(--ccp-leise);
+        font-size: 12px;
+      }
       .positionsliste li {
         display: flex;
         justify-content: space-between;
@@ -225,7 +230,7 @@ export class Kosten extends DialogeBasis {
             <h3>${t.positionen}</h3>
             <ul class="positionsliste">
               ${positionen.map(
-                (p) => html`<li><span>${p.bezeichnung}</span><span class="zahl">${betrag(p.betrag_cent, this.sprache)}</span></li>`,
+                (p) => html`<li><span>${p.bezeichnung}${p.material ? html` <small>${p.material}</small>` : nothing}</span><span class="zahl">${betrag(p.betrag_cent, this.sprache)}</span></li>`,
               )}
               <li><b>${t.gesamtbetrag}</b><b class="zahl">${w.betrag}</b></li>
             </ul>

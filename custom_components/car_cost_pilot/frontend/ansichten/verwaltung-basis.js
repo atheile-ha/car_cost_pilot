@@ -13,6 +13,7 @@ const GRUENDE = [
   "rate_fehlt",
   "staffel_fehlt",
   "sorte_passt_nicht",
+  "unterart_passt_nicht",
   "bezugsweg_passt_nicht",
   "fahrzeug_geloescht",
   "kein_jpeg",
@@ -27,6 +28,7 @@ const GRUND_FELD = {
   rate_fehlt: "rate_cent",
   staffel_fehlt: "km_modell",
   sorte_passt_nicht: "kraftstoffsorte_standard",
+  unterart_passt_nicht: "unterart",
   bezugsweg_passt_nicht: "bezugsweg",
 };
 

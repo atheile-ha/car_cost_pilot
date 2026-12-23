@@ -356,19 +356,6 @@ export class Tankungen extends DialogeBasis {
     </button>`;
   }
 
-  _detailsKnopf(e) {
-    return html`<button
-      type="button"
-      class="knopf ohne"
-      @click=${(ev) => {
-        ev.stopPropagation();
-        this.oeffne("details", e);
-      }}
-    >
-      ${this.t.details}
-    </button>`;
-  }
-
   _tabelle(sichtbar) {
     const t = this.t;
     const [tanken, laden] = this._arten(this._fahrzeug);
@@ -392,8 +379,12 @@ export class Tankungen extends DialogeBasis {
         <tbody>
           ${sichtbar.map((e) => {
             const w = this._werte(e);
-            return html`<tr @click=${() => this.oeffne("details", e)}>
-              <td>${this._artSymbol(e)} ${w.datum}${this._detailsKnopf(e)}</td>
+            return html`<tr
+              tabindex="0"
+              @click=${() => this.oeffne("details", e)}
+              @keydown=${(ev) => this._eintragTaste(ev, e)}
+            >
+              <td>${this._artSymbol(e)} ${w.datum}</td>
               <td class="r">${w.km}${w.gefahren ? html`<small>+${w.gefahren}</small>` : nothing}</td>
               <td class="r">${w.menge}</td>
               <td class="r">${w.je_liter}</td>

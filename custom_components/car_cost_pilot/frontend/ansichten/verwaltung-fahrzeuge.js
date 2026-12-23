@@ -26,8 +26,8 @@ const WEGE = {
 const wegOffen = (b) => b?.art === "kauf" && b.bezugsweg === "freier_markt";
 const PROFIL = {
   tankung: ["anzeige_verbrauch", "kraftstoffsorte", "tags", "kommentar"],
-  kostenposten: ["unterart", "km", "durchgefuehrt_von", "material", "bemerkung"],
-  wartung: ["unterart", "km", "durchgefuehrt_von", "material", "bemerkung"],
+  kostenposten: ["unterart", "km", "durchgefuehrt_von", "bemerkung"],
+  wartung: ["unterart", "km", "durchgefuehrt_von", "bemerkung"],
 };
 
 export class VerwaltungFahrzeuge extends VerwaltungBasis {

@@ -116,7 +116,8 @@ def _positionen(wert: Any) -> bool:
         and bool(wert)
         and all(
             isinstance(position, dict)
-            and position.keys() == {"bezeichnung", "betrag_cent"}
+            and position.keys() - {"material"} == {"bezeichnung", "betrag_cent"}
+            and isinstance(position.get("material"), str | None)
             and isinstance(position["bezeichnung"], str)
             and _ganzzahl(position["betrag_cent"])
             for position in wert

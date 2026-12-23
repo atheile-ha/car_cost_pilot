@@ -55,6 +55,7 @@ def _speichern(tabelle: str) -> Befehl:
     def ausfuehren(a: Anfrage, daten: dict) -> dict | None:
         werte = dict(daten["werte"])
         eintrag_id = daten.get("eintrag_id")
+        vorher = None
         if eintrag_id is None:
             pruefen_aenderung(a, tabelle, "anlegen", None, werte)
             eintrag_id = zugriff.anlegen(a.v, tabelle, werte, a.kontext)
@@ -69,7 +70,9 @@ def _speichern(tabelle: str) -> Befehl:
         # Geprüft wird der Stand nach der Änderung; ein Fehler verwirft alles.
         if tabelle == "fahrzeug":
             _sorte_pruefen(a, datensatz, werte)
-        elif tabelle == "regel":
+        elif tabelle in ("kostenposten", "regel"):
+            _unterart_pruefen(a, datensatz, vorher)
+        if tabelle == "regel":
             return _regel_gespeichert(a, datensatz, werte)
         return gefiltert(a, tabelle, datensatz)
 
@@ -78,6 +81,17 @@ def _speichern(tabelle: str) -> Befehl:
         "kostenposten": "kostenposten_schreiben",
     }.get(tabelle, "stammdaten_schreiben")
     return Befehl(vorgang, schema.speichern(tabelle), ausfuehren)
+
+
+def _unterart_pruefen(a: Anfrage, datensatz: dict, vorher: dict | None) -> None:
+    """Die Unterart muss zur Kategorie passen; ein unverändertes Paar bleibt gültig."""
+    paar = (datensatz["kategorie"], datensatz["unterart"])
+    if not paar[1] or (vorher and paar == (vorher["kategorie"], vorher["unterart"])):
+        return
+    if paar[1] not in _wirksam(a)["unterarten"].get(paar[0], ()):
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte unterart.", "unterart", "unterart_passt_nicht"
+        )
 
 
 def _sorte_pruefen(a: Anfrage, fahrzeug: dict, werte: dict) -> None:
@@ -515,14 +529,18 @@ def _vorschlaege(a: Anfrage, daten: dict) -> dict:
     zaehler: dict[str, list] = {}
     for fid in fahrzeuge:
         for posten in zugriff.auflisten(a.v, "kostenposten", fid):
-            wert = (posten[feld] or "").strip()
-            if not wert or len(wert) > _MAX_VORSCHLAGSLAENGE:
-                continue
             if not alle and posten.get("erstellt_von") != a.benutzer.id:
                 continue
-            eintrag = zaehler.setdefault(wert.casefold(), [{}, ""])
-            eintrag[0][wert] = eintrag[0].get(wert, 0) + 1
-            eintrag[1] = max(eintrag[1], posten["datum"])
+            quellen = [posten]
+            if feld == "material":
+                quellen += posten["positionen"] or []
+            for quelle in quellen:
+                wert = (quelle.get(feld) or "").strip()
+                if not wert or len(wert) > _MAX_VORSCHLAGSLAENGE:
+                    continue
+                eintrag = zaehler.setdefault(wert.casefold(), [{}, ""])
+                eintrag[0][wert] = eintrag[0].get(wert, 0) + 1
+                eintrag[1] = max(eintrag[1], posten["datum"])
     rangfolge = []
     for schreibweisen, neuestes in zaehler.values():
         haeufig = max(schreibweisen, key=lambda s: schreibweisen[s])
