@@ -20,8 +20,7 @@ const PFADE = {
   winkel: svg`<path d="M9 6l6 6-6 6"/>`,
   zurueck: svg`<path d="M15 5l-7 7 7 7"/>`,
   menue: svg`<path d="M4 7h16M4 12h16M4 17h16"/>`,
-  hoch: svg`<path d="M6 14l6-6 6 6"/>`,
-  runter: svg`<path d="M6 10l6 6 6-6"/>`,
+  griff: svg`<path d="M5 9.5h14M5 14.5h14"/>`,
   auge: svg`<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.5"/>`,
 };
 

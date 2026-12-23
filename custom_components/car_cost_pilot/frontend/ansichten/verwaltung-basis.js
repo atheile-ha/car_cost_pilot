@@ -12,6 +12,8 @@ const GRUENDE = [
   "kaufpreis_fehlt",
   "rate_fehlt",
   "staffel_fehlt",
+  "sorte_passt_nicht",
+  "bezugsweg_passt_nicht",
   "fahrzeug_geloescht",
   "kein_jpeg",
   "metadaten",
@@ -24,6 +26,8 @@ const GRUND_FELD = {
   kaufpreis_fehlt: "kaufpreis_cent",
   rate_fehlt: "rate_cent",
   staffel_fehlt: "km_modell",
+  sorte_passt_nicht: "kraftstoffsorte_standard",
+  bezugsweg_passt_nicht: "bezugsweg",
 };
 
 export class VerwaltungBasis extends DialogeBasis {
@@ -134,11 +138,10 @@ export class VerwaltungBasis extends DialogeBasis {
     const text = this.grundText(err) ?? (spalte ? this.t.vw.fehler_wert : null);
     const feld = GRUND_FELD[grund] ?? spalte;
     if (text && feld in this._w) return this.zeigeFehlerfelder({ [feld]: text });
+    const weg = err?.code === "not_found";
+    if (weg) this.schliesse();
     this._meldeFehler(text ? { ...err, text } : err);
-    if (err?.code === "not_found") {
-      this.schliesse();
-      await this.lade();
-    }
+    if (weg) await this.lade();
   }
 
   /** Führt genau einen Befehl zugleich aus. */
@@ -166,16 +169,6 @@ export class VerwaltungBasis extends DialogeBasis {
 
   formularFuss() {
     const t = this.t;
-    const frage = this._frage;
-    if (frage) {
-      return html`<div slot="fuss" class="dialogfuss-inhalt">
-        <span class="links">${frage.text}</span>
-        <button type="button" class="knopf" @click=${() => (this._frage = false)}>${t.abbrechen}</button>
-        <button type="button" class="knopf haupt gefahr" ?disabled=${this._formLaeuft} @click=${frage.tun}>
-          ${frage.ja}
-        </button>
-      </div>`;
-    }
     const loeschen = this.loeschKnopf();
     return html`<div slot="fuss" class="dialogfuss-inhalt">
       ${loeschen

@@ -2,10 +2,11 @@
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { besitzdauer, datum, dezimal, mengeneinheit, zahl, zustand } from "../format.js";
 import { schalterfeld } from "../formular.js";
-import { karten, formular } from "../stile.js";
+import { karten, formular, knoepfe } from "../stile.js";
 import { istInaktiv } from "../bausteine/wahl.js";
 import { AnsichtBasis } from "./basis.js";
 import "./fahrzeug-detail.js";
+import "./verwaltung-fahrzeuge.js";
 
 export class Fahrzeuge extends AnsichtBasis {
   static properties = {
@@ -15,12 +16,14 @@ export class Fahrzeuge extends AnsichtBasis {
     zeitzone: {},
     unterpfad: {},
     inaktivAnzeigen: { type: Boolean },
+    _neu: { state: true },
   };
 
   static styles = [
     AnsichtBasis.styles,
     karten,
     formular,
+    knoepfe,
     css`
       a.karte {
         display: block;
@@ -32,6 +35,11 @@ export class Fahrzeuge extends AnsichtBasis {
         outline-offset: 2px;
       }
       .kopfzeile {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
         margin-bottom: 12px;
       }
       .foto {
@@ -94,7 +102,25 @@ export class Fahrzeuge extends AnsichtBasis {
         bei: (an) =>
           this.dispatchEvent(new CustomEvent("ccp-inaktive-schalten", { detail: { an }, bubbles: true, composed: true })),
       })}
-    </div>`;
+        ${this.rechte?.verwalten
+          ? html`<button type="button" class="knopf" @click=${() => (this._neu = true)}>${this.t.plus_fahrzeug}</button>`
+          : nothing}
+      </div>
+      ${this._neu
+        ? html`<ccp-verwaltung-fahrzeuge
+            .nurNeu=${true}
+            .api=${this.api}
+            .sprache=${this.sprache}
+            .heute=${this.heute}
+            ?schmal=${this.schmal}
+            .rechte=${this.rechte}
+            .zeitzone=${this.zeitzone}
+            @ccp-fertig=${() => {
+              this._neu = false;
+              this.lade();
+            }}
+          ></ccp-verwaltung-fahrzeuge>`
+        : nothing}`;
   }
 
   inhalt() {
@@ -145,11 +171,15 @@ export class Fahrzeuge extends AnsichtBasis {
         <dt>${zst === "zustand_beendet" ? t.besitzdauer : t.in_besitz}</dt>
         <dd>${besitzdauer(k.zeit.besitzmonate, this.sprache)}</dd>
         <dt>${t.kilometerstand}</dt>
-        <dd>${zahl(k.km.km_aktuell, this.sprache)}</dd>
+        <dd>${this._km(k.km.km_aktuell)}</dd>
         <dt>${t.km_seit_uebernahme}</dt>
-        <dd>${zahl(k.km.gefahren, this.sprache)}</dd>
+        <dd>${this._km(k.km.gefahren)}</dd>
       </dl>
       ${this._hinweise(k)}`;
+  }
+
+  _km(wert) {
+    return zahl(typeof wert === "number" ? Math.round(wert) : wert, this.sprache);
   }
 
   _kosten(f, k) {

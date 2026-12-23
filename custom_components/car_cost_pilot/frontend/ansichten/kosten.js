@@ -340,8 +340,8 @@ export class Kosten extends DialogeBasis {
         >
           <span class="leise zahl">${w.datum}</span>
           <b class="r zahl">${w.betrag}</b>
-          <span>${this._bezeichnung(e, w, true)}</span>
-          <span class="leise">${w.kategorie}${w.unterart ? ` / ${w.unterart}` : ""}</span>
+          <span class="ganz">${this._bezeichnung(e, w, true)}</span>
+          <span class="leise ganz">${w.kategorie}${w.unterart ? ` / ${w.unterart}` : ""}</span>
         </div>`;
       })}
     </div>`;

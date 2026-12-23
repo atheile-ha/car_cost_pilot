@@ -27,7 +27,6 @@ export class FahrzeugDetail extends DialogeBasis {
     _w: { state: true },
     _fe: { state: true },
     _laeuft: { state: true },
-    _loeschFrage: { state: true },
   };
 
   static styles = [
@@ -47,7 +46,6 @@ export class FahrzeugDetail extends DialogeBasis {
       .gross { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
       .karte h2 { margin: 0 0 8px; font-size: 14px; }
       .karte .leise, .karte .hinweis { margin: 4px 0; }
-      .bestaetigung { display: flex; gap: 8px; align-items: center; }
       .wertkurz { display: grid; grid-template-columns: max-content max-content; align-items: baseline; gap: 4px 32px; margin: 0; }
       .wertkurz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
       .wertfuss { display: flex; justify-content: space-between; gap: 8px; margin-top: 32px; }
@@ -64,7 +62,6 @@ export class FahrzeugDetail extends DialogeBasis {
     this._foto = null;
     this._w = null;
     this._fe = {};
-    this._loeschFrage = false;
   }
 
   updated(geaendert) {
@@ -502,7 +499,6 @@ export class FahrzeugDetail extends DialogeBasis {
       ? { datum: x.datum, wert: festText(x.wert_cent, 2, ","), quelle: x.quelle_art ?? "schaetzung" }
       : { datum: "", wert: "", quelle: "schaetzung" };
     this._fe = {};
-    this._loeschFrage = false;
     this.oeffne("restwert", x);
   }
 
@@ -525,19 +521,21 @@ export class FahrzeugDetail extends DialogeBasis {
         optionen: QUELLEN.map((q) => ({ wert: q, text: t.quelle_art[q] })),
         leer: false,
       })}
-      ${eintrag && this._loeschFrage
-        ? html`<div class="bestaetigung">
-            <button type="button" class="knopf" @click=${() => (this._loeschFrage = false)}>${t.abbrechen}</button>
-            <button type="button" class="knopf gefahr" ?disabled=${this._laeuft} @click=${() => this._wertLoeschen(eintrag)}>${t.wert_loeschen}</button>
-          </div>`
-        : nothing}
-      <div class="aktionen">
-        ${eintrag && !this._loeschFrage
-          ? html`<button type="button" class="knopf" @click=${() => (this._loeschFrage = true)}>${t.wert_loeschen}</button>`
-          : nothing}
-        <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
-        <button type="submit" class="knopf haupt" ?disabled=${this._laeuft}>${t.speichern}</button>
-      </div>
+      ${this._frage
+        ? nothing
+        : html`<div class="aktionen">
+            ${eintrag
+              ? html`<button
+                  type="button"
+                  class="knopf"
+                  @click=${() => (this._frage = { text: t.papierkorb_frage, ja: t.wert_loeschen, tun: () => this._wertLoeschen(eintrag) })}
+                >
+                  ${t.wert_loeschen}
+                </button>`
+              : nothing}
+            <button type="button" class="knopf" @click=${() => this.schliesse()}>${t.abbrechen}</button>
+            <button type="submit" class="knopf haupt" ?disabled=${this._laeuft}>${t.speichern}</button>
+          </div>`}
     </form>`;
   }
 
@@ -572,6 +570,7 @@ export class FahrzeugDetail extends DialogeBasis {
       this.schliesse();
       await this.neuLaden();
     } catch (err) {
+      this._frage = false;
       this._meldeFehler(err);
     } finally {
       this._laeuft = false;

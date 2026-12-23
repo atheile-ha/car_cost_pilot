@@ -17,6 +17,7 @@ class CcpDialog extends LitElement {
     sprache: { type: String },
     schmal: { type: Boolean, reflect: true },
     breit: { type: Boolean, reflect: true },
+    klein: { type: Boolean, reflect: true },
   };
 
   static styles = [grundstile, knoepfe, dialog];
@@ -59,6 +60,7 @@ class CcpDialog extends LitElement {
     return html`<dialog aria-labelledby="titel" @cancel=${(e) => this._abbruch(e)}>
       <div class="dialogkopf">
         <h2 id="titel">${this.titel}</h2>
+        <slot name="kopf"></slot>
         <button
           type="button"
           class="symbolknopf"

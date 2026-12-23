@@ -9,7 +9,21 @@ import { VerwaltungBasis } from "./verwaltung-basis.js";
 
 const ANTRIEBE = ["verbrenner", "hev", "phev", "elektro"];
 const KRAFTSTOFFE = ["benzin", "diesel", "lpg", "cng"];
+const BESITZ_FELDER = [
+  "art", "bezugsweg", "finanzierung", "beginn", "anmeldedatum", "ende", "ende_geplant", "km_beginn",
+  "kaufpreis_cent", "verkaufspreis_cent", "rate_cent", "sonderzahlung_cent", "versicherung_inklusive",
+  "vereinbarte_laufleistung_km", "laufleistung_bezug", "km_modell", "satz_mehr_eur_km", "satz_minder_eur_km",
+  "bruttolistenpreis_cent", "zinssatz",
+];
 const ARTEN = ["kauf", "leasing_miete", "dienstwagen"];
+/** Bezugswege je Besitzart. */
+const WEGE = {
+  kauf: ["firmenangehoerige", "haendlerkauf", "privatkauf"],
+  leasing_miete: ["firmenangehoerige", "freier_markt"],
+  dienstwagen: ["firmenangehoerige", "freier_markt"],
+};
+/** Alter Kauf mit freiem Anbieter: gültig, aber noch nicht festgelegt. */
+const wegOffen = (b) => b?.art === "kauf" && b.bezugsweg === "freier_markt";
 const PROFIL = {
   tankung: ["anzeige_verbrauch", "kraftstoffsorte", "tags", "kommentar"],
   kostenposten: ["unterart", "km", "durchgefuehrt_von", "material", "bemerkung"],
@@ -17,6 +31,14 @@ const PROFIL = {
 };
 
 export class VerwaltungFahrzeuge extends VerwaltungBasis {
+  static properties = {
+    ...VerwaltungBasis.properties,
+    /** Nur den Dialog für ein neues Fahrzeug zeigen. */
+    nurNeu: { attribute: false },
+    _besitz: { state: true },
+    _aktiv: { state: true },
+  };
+
   static styles = [
     ...VerwaltungBasis.styles,
     css`
@@ -49,11 +71,17 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       }
       :host([schmal]) td:first-child {
         grid-column: 1;
-        grid-row: 1 / span 3;
+        grid-row: 1 / span 4;
         align-self: center;
       }
       :host([schmal]) td .foto {
         width: 100%;
+      }
+      .aktivschalter {
+        margin: 0 0 8px;
+      }
+      h2 + .aktivschalter {
+        margin: 0;
       }
     `,
   ];
@@ -67,6 +95,31 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     return { fahrzeuge: fahrzeuge.eintraege, sorten: listen.kraftstoffsorten, bilder: { ...bilder?.bilder } };
   }
 
+  constructor() {
+    super();
+    this.nurNeu = false;
+    this._besitz = null;
+    this._besitzNeu = null;
+    this._aktiv = null;
+  }
+
+  async lade() {
+    await super.lade();
+    if (this.nurNeu && this._daten && !this._dialog && !this._geoeffnet) {
+      this._geoeffnet = true;
+      this._fahrzeugOeffnen(null);
+    }
+  }
+
+  schliesse() {
+    const offen = !!this._dialog;
+    super.schliesse();
+    this._besitz = null;
+    this._besitzNeu = null;
+    this._aktiv = null;
+    if (offen && this.nurNeu) this.dispatchEvent(new CustomEvent("ccp-fertig"));
+  }
+
   _zahlText(n, stellen) {
     return n == null ? "" : festText(n, stellen, this.sprache === "en" ? "." : ",", true);
   }
@@ -76,6 +129,10 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     this._foto = null;
     this._fotoFehler = null;
     this._profilGeaendert = false;
+    this._besitz = null;
+    this._besitzNeu = null;
+    this._tankPruefen = false;
+    this._sorteGeleert = false;
     this.formularOeffnen(f ? "aendern" : "neu", f, {
       name: f?.name ?? "",
       hersteller: f?.hersteller ?? "",
@@ -131,19 +188,32 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     return { werte, fehler };
   }
 
-  speichere() {
-    return this._dialog.art === "besitz" ? this._besitzSpeichern() : this._fahrzeugSpeichern();
+  _setze(k, v) {
+    const alt = this._w[k];
+    super._setze(k, v);
+    if (k === "kraftstoffart" && v !== alt) this._kraftstoffGewechselt(alt, v);
+    if (k === "art" && this._besitz && !WEGE[v]?.includes(this._w.bezugsweg)) this._w = { ...this._w, bezugsweg: "" };
   }
 
-  _fahrzeugSpeichern() {
+  /** Die Zahl im Tank bleibt, die Einheit wechselt; eine unpassende Sorte entfällt. */
+  _kraftstoffGewechselt(alt, neu) {
+    this._tankPruefen ||= !!alt && !!this._w.tankvolumen_ml && mengeneinheit(alt) !== mengeneinheit(neu);
+    const sorte = this._w.kraftstoffsorte_standard;
+    this._sorteGeleert = !!sorte && !(this._daten.sorten[neu] ?? []).includes(sorte);
+    if (this._sorteGeleert) this._w = { ...this._w, kraftstoffsorte_standard: "" };
+  }
+
+  speichere() {
     const { werte, fehler } = this._fahrzeugWerte();
     if (Object.keys(fehler).length) return this.zeigeFehlerfelder(fehler);
     return this.senden(async () => {
       const id = this._dialog.eintrag?.id;
+      const besitz = this._besitzNeu;
       const neu = await this.api.befehl("fahrzeug_speichern", id ? { eintrag_id: id, werte } : { werte });
-      // Ab hier ist das Fahrzeug gespeichert; ein Fehler beim Foto darf es nicht doppelt anlegen.
+      // Ab hier ist das Fahrzeug gespeichert; ein späterer Fehler darf es nicht doppelt anlegen.
       this._dialog = { art: "aendern", eintrag: { ...this._dialog.eintrag, ...werte, ...neu } };
       const fahrzeug_id = this._dialog.eintrag.id;
+      if (besitz && !(await this._besitzSenden(besitz.werte, fahrzeug_id))) return this.lade();
       if (this._foto === "entfernen") await this.api.befehl("fahrzeugbild_loeschen", { fahrzeug_id });
       else if (this._foto) await this.api.befehl("fahrzeugbild_speichern", { fahrzeug_id, ...this._foto });
       await this.fertig();
@@ -220,7 +290,6 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
   }
 
   formularKoerper() {
-    if (this._dialog.art === "besitz") return this._besitzKoerper();
     const t = this.t;
     const w = this._w;
     const f = this._dialog.eintrag;
@@ -239,13 +308,14 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
             })}
         ${elektro
           ? nothing
-          : this.textFeld("tankvolumen_ml", t.tankvolumen, { modus: "decimal", einheit: mengeneinheit(w.kraftstoffart), hinweis: t.vw.tank_hinweis })}
+          : this.textFeld("tankvolumen_ml", t.tankvolumen, { modus: "decimal", einheit: mengeneinheit(w.kraftstoffart), hinweis: this._tankPruefen ? t.vw.bitte_pruefen : t.vw.tank_hinweis })}
         ${elektrisch
           ? this.textFeld("akku_netto_wh", t.vw.akku, { pflicht: true, modus: "decimal", einheit: "kWh" })
           : nothing}
         ${this.textFeld("kennzeichen", t.kennzeichen)} ${this.textFeld("fin", t.fin)}
         ${this.textFeld("baujahr", t.baujahr, { modus: "numeric" })}
         ${elektro ? nothing : this.wahlFeld("kraftstoffsorte_standard", t.kraftstoffsorte_standard, sorten)}
+        ${this._sorteGeleert && !elektro ? html`<p class="hinweis ganz" role="status">${t.vw.sorte_geleert}</p>` : nothing}
         ${this.textFeld("notiz", t.vw.notiz, { zeilen: 2 })} ${this._fotoHtml(f)}
       </div>
       <details>
@@ -270,18 +340,38 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
             : nothing}
         </div>
       </details>
-      ${this._profilHtml()} ${f ? this._besitzKarte(f) : nothing}`;
+      ${this._profilHtml()} ${this._besitzKarte(f)}`;
+  }
+
+  /** Speichert den vorgemerkten Besitz; bei einem Fehler bleibt der Dialog offen und nennt den Grund. */
+  async _besitzSenden(werte, fahrzeug_id) {
+    const { eintrag } = this._dialog;
+    const id = eintrag.besitz?.id;
+    const daten = { ...werte, fahrzeug_id };
+    if (!id) for (const k of Object.keys(daten)) if (daten[k] === null) delete daten[k];
+    try {
+      const neu = await this.api.befehl("besitz_speichern", id ? { eintrag_id: id, werte: daten } : { werte: daten });
+      this._dialog = { art: "aendern", eintrag: { ...eintrag, besitz: { ...eintrag.besitz, ...daten, ...neu } } };
+      this._besitzNeu = null;
+      return true;
+    } catch (err) {
+      if (err?.code === "unauthorized" || err?.code === "not_found") throw err;
+      this._meldeFehler({ ...err, text: `${this.t.vw.besitz}: ${this.grundText(err) ?? err?.text ?? this.t.fehler_intern}` });
+      return false;
+    }
   }
 
   _besitzKarte(f) {
     const t = this.t;
-    const b = f.besitz;
+    const b = this._besitzNeu ? this._besitzNeu.werte : f?.besitz;
     const zeile = (name, wert) => (wert == null ? nothing : html`<div>${name}: ${wert}</div>`);
     const geld = (c) => (c == null ? null : betrag(c, this.sprache));
     return html`<div class="karte">
       <h3>${t.vw.besitz}</h3>
+      ${this._besitzNeu ? html`<span class="marke">${t.vw.nicht_gespeichert}</span>` : nothing}
       ${b
-        ? html`${zeile(t.vw.art, t.vw.besitzart[b.art])} ${zeile(t.vw.bezugsweg, t.vw.weg[b.bezugsweg])}
+        ? html`${zeile(t.vw.art, t.vw.besitzart[b.art])}
+          ${zeile(t.vw.bezugsweg, wegOffen(b) ? t.vw.weg_offen : t.vw.weg[b.bezugsweg])}
           ${zeile(t.vw.beginn, datum(b.beginn, this.sprache))}
           ${zeile(t.vw.ende, b.ende ? datum(b.ende, this.sprache) : null)}
           ${zeile(t.kaufpreis, geld(b.kaufpreis_cent))} ${zeile(t.verkaufspreis, geld(b.verkaufspreis_cent))}
@@ -293,18 +383,16 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     </div>`;
   }
 
+  /** Zweiter Dialog über dem Fahrzeug; die Eingaben darunter bleiben erhalten. */
   _besitzOeffnen(f) {
-    if (this._geaendert) {
-      this._verwerfen = true;
-      return;
-    }
-    const b = f.besitz ?? {};
+    const b = f?.besitz ?? {};
     const geld = (c) => (c == null ? "" : festText(c, 2, this.sprache === "en" ? "." : ","));
     const komma = (s) => (s == null ? "" : this.sprache === "en" ? String(s) : String(s).replace(".", ","));
     const text = (v) => (v == null ? "" : String(v));
-    this.formularOeffnen("besitz", f, {
+    this._besitz = { altWeg: wegOffen(this._besitzNeu?.werte ?? b), geaendert: this._geaendert, fehler: this._f };
+    const gespeichert = {
       art: b.art ?? "",
-      bezugsweg: b.bezugsweg ?? "",
+      bezugsweg: wegOffen(b) ? "" : (b.bezugsweg ?? ""),
       finanzierung: b.finanzierung ?? "netto",
       beginn: b.beginn ?? "",
       anmeldedatum: b.anmeldedatum ?? "",
@@ -323,16 +411,36 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       satz_minder_eur_km: komma(b.satz_minder_eur_km),
       bruttolistenpreis_cent: geld(b.bruttolistenpreis_cent),
       zinssatz: komma(b.zinssatz),
-    });
+    };
+    this._w = { ...this._w, ...gespeichert, ...this._besitzNeu?.roh };
+    this._f = {};
+    this._geaendert = false;
   }
 
-  _besitzSpeichern() {
+  _besitzZu(uebernommen = false) {
+    this._f = this._besitz.fehler;
+    this._geaendert = uebernommen || this._besitz.geaendert;
+    this._besitz = null;
+    this._frage = false;
+  }
+
+  _besitzAbbrechen() {
+    if (!this._geaendert) return this._besitzZu();
+    const t = this.t;
+    this._frage = {
+      text: t.verwerfen_frage,
+      ja: t.verwerfen,
+      nein: t.weiter_bearbeiten,
+      tun: () => this._besitzZu(),
+    };
+  }
+
+  /** Prüft die Felder und legt die Angaben im Fahrzeugdialog ab; gesendet wird erst mit dem Fahrzeug. */
+  _besitzUebernehmen() {
     const t = this.t;
     const w = this._w;
     const fehler = {};
-    const f = this._dialog.eintrag;
     const werte = {
-      fahrzeug_id: f.id,
       art: w.art,
       bezugsweg: w.bezugsweg,
       finanzierung: w.finanzierung,
@@ -341,7 +449,8 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
       ende: w.ende || null,
       ende_geplant: w.ende_geplant ? 1 : 0,
     };
-    for (const k of ["art", "bezugsweg", "beginn"]) if (!w[k]) fehler[k] = t.fehler_pflicht;
+    if (!werte.bezugsweg && this._besitz.altWeg && w.art === "kauf") werte.bezugsweg = "freier_markt";
+    for (const k of ["art", "bezugsweg", "beginn"]) if (!werte[k]) fehler[k] = t.fehler_pflicht;
     const zahl = (k, lesen, meldung, pflicht = false) => {
       const text = w[k].trim();
       werte[k] = text ? lesen(text) : null;
@@ -371,12 +480,9 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     }
     if (werte.km_modell !== "satz") werte.satz_mehr_eur_km = werte.satz_minder_eur_km = null;
     if (Object.keys(fehler).length) return this.zeigeFehlerfelder(fehler);
-    const id = f.besitz?.id;
-    if (!id) for (const k of Object.keys(werte)) if (werte[k] === null) delete werte[k];
-    return this.senden(async () => {
-      await this.api.befehl("besitz_speichern", id ? { eintrag_id: id, werte } : { werte });
-      await this.fertig();
-    });
+    const roh = Object.fromEntries(BESITZ_FELDER.map((k) => [k, w[k]]));
+    this._besitzNeu = { werte, roh };
+    this._besitzZu(true);
   }
 
   _besitzKoerper() {
@@ -388,7 +494,15 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
     const paare = (texte) => Object.entries(texte);
     return html`<div class="formular">
         ${this.wahlFeld("art", t.vw.art, ARTEN.map((a) => [a, t.vw.besitzart[a]]), { pflicht: true })}
-        ${this.wahlFeld("bezugsweg", t.vw.bezugsweg, paare(t.vw.weg), { pflicht: true })}
+        ${this.wahlFeld(
+          "bezugsweg",
+          t.vw.bezugsweg,
+          (WEGE[w.art] ?? Object.keys(t.vw.weg)).map((k) => [k, t.vw.weg[k]]),
+          { pflicht: true },
+        )}
+        ${this._besitz.altWeg && w.art === "kauf" && !w.bezugsweg
+          ? html`<p class="hinweis ganz">${t.vw.weg_offen}. ${t.vw.weg_hinweis}</p>`
+          : nothing}
         ${datumFeld("beginn", t.vw.beginn, true)}
         ${this.textFeld("km_beginn", t.vw.km_beginn, { pflicht: true, modus: "numeric", einheit: "km" })}
         ${datumFeld("anmeldedatum", t.vw.anmeldedatum)} ${datumFeld("ende", t.vw.ende)}
@@ -432,28 +546,175 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
   loeschKnopf() {
     const t = this.t;
     const { art, eintrag } = this._dialog;
-    if (art === "neu" || (art === "besitz" && !eintrag.besitz)) return null;
-    const besitz = art === "besitz";
+    if (art === "neu") return null;
     return {
-      text: besitz ? t.vw.besitz_loeschen : t.vw.fahrzeug_loeschen,
+      text: t.vw.fahrzeug_loeschen,
       frage: {
-        text: besitz ? t.papierkorb_frage : t.vw.fahrzeug_frage.replace("{name}", eintrag.name),
-        ja: besitz ? t.ja_loeschen : t.vw.ja_papierkorb,
+        text: t.vw.fahrzeug_frage.replace("{name}", eintrag.name),
+        ja: t.vw.ja_papierkorb,
         tun: () =>
           this.senden(async () => {
-            if (besitz) await this.api.befehl("besitz_loeschen", { eintrag_id: eintrag.besitz.id });
-            else await this.api.befehl("fahrzeug_loeschen", { eintrag_id: eintrag.id });
+            await this.api.befehl("fahrzeug_loeschen", { eintrag_id: eintrag.id });
             await this.fertig();
           }),
       },
     };
   }
 
-  dialogTitel(art) {
-    return art === "besitz" ? this.t.vw.besitz : this.t.fahrzeug;
+  dialogTitel() {
+    return this.t.fahrzeug;
+  }
+
+  kopfHtml() {
+    return html`<div slot="kopf">${this._aktivSchalter(this._dialog.eintrag, !!this._besitzNeu)}</div>`;
+  }
+
+  zusatzHtml() {
+    return html`${this._besitz ? this._besitzDialog() : nothing} ${this._aktiv ? this._aktivDialog() : nothing}`;
+  }
+
+  _besitzDialog() {
+    const t = this.t;
+    const f = this._dialog.eintrag;
+    const frage = {
+      text: t.papierkorb_frage,
+      ja: t.ja_loeschen,
+      tun: () => {
+        this._besitzZu();
+        return this.senden(async () => {
+          await this.api.befehl("besitz_loeschen", { eintrag_id: f.besitz.id });
+          this._besitzNeu = null;
+          this._dialog = { art: "aendern", eintrag: { ...this._dialog.eintrag, besitz: null } };
+          await this.lade();
+        });
+      },
+    };
+    return html`<ccp-dialog
+      .titel=${t.vw.besitz}
+      .sprache=${this.sprache}
+      ?schmal=${this.schmal}
+      @ccp-schliessen=${(ev) => {
+        ev.stopPropagation();
+        this._besitzZu();
+      }}
+    >
+      ${this._besitzKoerper()}
+      ${this._frage
+        ? nothing
+        : html`<div slot="fuss" class="dialogfuss-inhalt">
+            ${f?.besitz
+              ? html`<button type="button" class="knopf links" @click=${() => (this._frage = frage)}>
+                  ${t.vw.besitz_loeschen}
+                </button>`
+              : nothing}
+            <button type="button" class="knopf" @click=${() => this._besitzAbbrechen()}>${t.abbrechen}</button>
+            <button type="button" class="knopf haupt" @click=${() => this._besitzUebernehmen()}>
+              ${t.vw.uebernehmen}
+            </button>
+          </div>`}
+    </ccp-dialog>`;
+  }
+
+  /** Aktiv heißt: kein eingetretenes Ende. Ohne gespeicherten Besitz ist der Schalter gesperrt. */
+  _aktivSchalter(f, vorgemerkt = false) {
+    const t = this.t;
+    const b = f?.besitz;
+    const grund = vorgemerkt ? t.vw.erst_speichern : b ? null : t.vw.erst_besitz;
+    return html`<label class="schalter aktivschalter">
+      <input
+        type="checkbox"
+        role="switch"
+        .checked=${!!b && zustand(b, this.heute) !== "zustand_beendet"}
+        ?disabled=${!!grund}
+        @click=${(e) => {
+          e.preventDefault();
+          const aktiv = zustand(b, this.heute) !== "zustand_beendet";
+          this._aktiv = { f, ein: !aktiv, datum: this.heute, preis: "", fehler: {}, meldung: null };
+        }}
+      />
+      <span>${t.vw.ist_aktiv}${grund ? html` <span class="leise">(${grund})</span>` : nothing}</span>
+    </label>`;
+  }
+
+  _aktivDialog() {
+    const t = this.t;
+    const a = this._aktiv;
+    const b = a.f.besitz;
+    const zu = () => (this._aktiv = null);
+    const feld = (k, label, o) =>
+      eingabefeld({
+        id: `aktiv_${k}`,
+        label,
+        wert: a[k],
+        fehler: a.fehler[k],
+        ...o,
+        bei: (v) => (this._aktiv = { ...this._aktiv, [k]: v, fehler: {} }),
+      });
+    return html`<ccp-dialog
+      klein
+      .titel=${t.bitte_bestaetigen}
+      .sprache=${this.sprache}
+      @ccp-schliessen=${(ev) => {
+        ev.stopPropagation();
+        zu();
+      }}
+    >
+      <p>${(a.ein ? t.vw.aktiv_ein_text : t.vw.aktiv_aus_text).replace("{name}", a.f.name)}</p>
+      ${a.ein
+        ? b.verkaufspreis_cent != null
+          ? html`<p>${t.vw.verkaufspreis_weg}</p>`
+          : nothing
+        : html`<div class="formular">
+            ${feld("datum", t.vw.ende, { art: "date" })}
+            ${b.art === "kauf"
+              ? feld("preis", t.verkaufspreis, { optional: t.optional, modus: "decimal", einheit: "€" })
+              : nothing}
+          </div>`}
+      ${a.meldung ? html`<p class="meldung fehler" role="alert">${a.meldung}</p>` : nothing}
+      <div slot="fuss" class="dialogfuss-inhalt">
+        <button type="button" class="knopf" @click=${zu}>${t.abbrechen}</button>
+        <button type="button" class="knopf haupt" @click=${() => this._aktivSpeichern()}>
+          ${a.ein ? t.vw.aktiv_ein_ja : t.vw.aktiv_aus_ja}
+        </button>
+      </div>
+    </ccp-dialog>`;
+  }
+
+  async _aktivSpeichern() {
+    const t = this.t;
+    const { f, ein, datum: tag, preis } = this._aktiv;
+    const werte = { fahrzeug_id: f.id, ende: ein ? null : tag, ende_geplant: 0 };
+    const fehler = {};
+    if (ein) {
+      if (f.besitz.verkaufspreis_cent != null) werte.verkaufspreis_cent = null;
+    } else {
+      if (!tag) fehler.datum = t.fehler_pflicht;
+      if (preis.trim()) {
+        werte.verkaufspreis_cent = betragZuCent(preis.trim());
+        if (werte.verkaufspreis_cent === null) fehler.preis = t.fehler_betrag;
+      }
+    }
+    if (Object.keys(fehler).length) return (this._aktiv = { ...this._aktiv, fehler });
+    if (this._beschaeftigt) return;
+    this._beschaeftigt = true;
+    try {
+      await this.api.befehl("besitz_speichern", { eintrag_id: f.besitz.id, werte });
+      this._aktiv = null;
+      const eintrag = this._dialog?.eintrag;
+      if (eintrag) this._dialog = { ...this._dialog, eintrag: { ...eintrag, besitz: { ...eintrag.besitz, ...werte } } };
+      else this._meldung = { text: t.gespeichert, fehler: false };
+      this._datenGeaendert();
+      await this.lade();
+    } catch (err) {
+      this._aktiv = { ...this._aktiv, meldung: this.grundText(err) ?? err?.text ?? t.fehler_intern };
+      if (err?.code === "unauthorized") this._meldeFehler(err);
+    } finally {
+      this._beschaeftigt = false;
+    }
   }
 
   inhalt() {
+    if (this.nurNeu) return this.dialogHtml();
     const t = this.t;
     const { fahrzeuge, bilder } = this._daten;
     const besitz = (b) => (b ? `${t.vw.besitzart[b.art]}, ${datum(b.beginn, this.sprache)}` : t.vw.kein_besitz);
@@ -468,6 +729,7 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
             <th>${t.vw.name}</th>
             <th>${t.antrieb_name}</th>
             <th>${t.vw.besitz}</th>
+            <th>${t.vw.status}</th>
           </tr>
         </thead>
         <tbody>
@@ -482,11 +744,12 @@ export class VerwaltungFahrzeuge extends VerwaltungBasis {
               </td>
               <td>${t.vw.antrieb[f.antrieb]}</td>
               <td>${besitz(f.besitz)}</td>
+              <td @click=${(e) => e.stopPropagation()}>${this._aktivSchalter(f)}</td>
             </tr>`,
           )}
         </tbody>
       </table>
-      ${this.dialogHtml()}`;
+      ${this._dialog ? this.dialogHtml() : this._aktiv ? this._aktivDialog() : nothing}`;
   }
 }
 

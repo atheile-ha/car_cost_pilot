@@ -71,6 +71,7 @@ export function regelfelder({ w, f, t, sprache, bei, info, umschalten, mitZeitra
       text: t.vw.modus_info_text,
       offen: info.modus,
       bei: () => umschalten("modus"),
+      klasse: "modus",
     })}
     ${mitZeitraum
       ? mitErklaerung({

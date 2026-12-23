@@ -180,16 +180,21 @@ td.aktionen .symbolknopf { width: 32px; height: 32px; }
 .eintrag:last-child { border-bottom: 0; }
 .eintrag b { font-size: 16px; font-weight: 600; }
 .eintrag .r { text-align: right; }
+.eintrag .ganz { grid-column: 1 / -1; }
+.eintrag span, .eintrag b { min-width: 0; overflow-wrap: anywhere; }
+div.eintrag { cursor: auto; }
+.eintrag small { color: var(--ccp-leise); }
 `;
 
 export const formular = css`
-.formular { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.formular { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .mit-info { display: flex; align-items: flex-start; gap: 4px; }
 .mit-info > :first-child { flex: 1; min-width: 0; }
 .mit-info .symbolknopf { margin-top: 20px; }
 .schalterzelle .mit-info .symbolknopf { margin-top: 0; }
 .formular > .ganz { grid-column: 1 / -1; }
 :host([schmal]) .formular { gap: 14px 12px; }
+:host([schmal]) .formular .modus { grid-column: 1 / -1; }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .feld > label, .feld > .beschriftung { font-size: 13px; font-weight: 600; }
 .feldfuss { display: block; min-height: 16px; font-size: 12px; line-height: 16px; }
@@ -225,8 +230,9 @@ export const dialog = css`
 dialog { border: 0; padding: 0; width: min(640px, calc(100% - 48px)); max-height: calc(100% - 48px); border-radius: 16px;
   background: var(--ccp-flaeche); color: var(--ccp-text); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
-/* Dialoge mit Tabellen: so breit wie nötig. */
-:host([breit]) dialog { width: fit-content; min-width: min(640px, calc(100% - 48px)); max-width: min(1200px, calc(100vw - 48px)); }
+/* Dialoge mit Tabellen: feste Breite, weil eingebettete Ansichten ihre Spaltenbreite nicht nach außen melden. */
+:host([breit]) dialog { width: min(1200px, calc(100% - 48px)); }
+:host([klein]) dialog { width: min(420px, calc(100% - 32px)); }
 dialog::backdrop { background: var(--ccp-abdunkeln); }
 .dialogkopf, .dialogfuss { display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 24px; flex: none; }
 .dialogkopf h2 { flex: 1; }

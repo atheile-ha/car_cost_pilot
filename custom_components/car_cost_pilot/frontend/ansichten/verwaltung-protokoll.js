@@ -111,7 +111,18 @@ export class VerwaltungProtokoll extends VerwaltungBasis {
           },
         })}
       </div>
-      <table class="tabelle">
+      ${this.schmal
+        ? html`<div class="eintraege">
+            ${eintraege.map(
+              (e) => html`<button type="button" class="eintrag" @click=${() => this.oeffne("details", e)}>
+                <b>${zeitpunktAnzeige(e.zeitpunkt, this.zeitzone)}</b>
+                <span class="r">${this._name(e)}</span>
+                <span class="ganz">${t.vw.aktionen[e.aktion.replace(/^import$/, "einfuhr")]} · ${t.vw.tabellen[e.tabelle]}</span>
+                <span class="ganz">${this._eintragsname(e)}</span>
+              </button>`,
+            )}
+          </div>`
+        : html`<table class="tabelle">
         <thead>
           <tr>
             <th>${t.vw.zeitpunkt}</th>
@@ -132,7 +143,7 @@ export class VerwaltungProtokoll extends VerwaltungBasis {
             </tr>`,
           )}
         </tbody>
-      </table>
+      </table>`}
       <div class="werkzeuge">
         <button type="button" class="knopf" ?disabled=${this._seite <= 1} @click=${() => this._blaettern(this._seite - 1)}>
           ${t.zurueck}

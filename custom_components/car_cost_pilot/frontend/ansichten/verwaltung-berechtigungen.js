@@ -46,26 +46,42 @@ export class VerwaltungBerechtigungen extends VerwaltungBasis {
       schalterfeld({ label, an: !!this._rechte(id)[k], bei: (an) => this._schalte(id, k, an) });
     return html`${this.meldungHtml()}
       <p>${t.vw.rechte_erklaerung}</p>
-      <table class="tabelle">
-        <tbody>
-          ${this._daten.benutzer.map(
-            (b) => html`<tr>
-              <td>
-                ${b.name}
-                ${b.admin ? html`<span class="marke">${t.vw.admin}</span>` : ""}
-                ${b.aktiv === false ? html`<span class="marke">${t.inaktiv}</span>` : ""}
-              </td>
-              ${b.admin
-                ? html`<td colspan="3">${t.vw.alle_rechte}</td>`
-                : html`<td>${schalter(b.id, "erfassen", t.vw.erfassen)}</td>
-                    <td>${schalter(b.id, "finanzdetails", t.vw.finanzdetails)}</td>
-                    <td class="aktionen">
-                      <button type="button" class="knopf" @click=${() => this._speichern(b.id)}>${t.speichern}</button>
-                    </td>`}
-            </tr>`,
-          )}
-        </tbody>
-      </table>`;
+      ${this.schmal
+        ? html`<div class="eintraege">
+            ${this._daten.benutzer.map(
+              (b) => html`<div class="eintrag">
+                <b class="ganz">${b.name} ${this._marken(b)}</b>
+                ${b.admin
+                  ? html`<span class="ganz">${t.vw.alle_rechte}</span>`
+                  : html`<div class="ganz">${schalter(b.id, "erfassen", t.vw.erfassen)}</div>
+                      <div class="ganz">${schalter(b.id, "finanzdetails", t.vw.finanzdetails)}</div>
+                      <div class="ganz werkzeuge">${this._speicherknopf(b)}</div>`}
+              </div>`,
+            )}
+          </div>`
+        : html`<table class="tabelle">
+            <tbody>
+              ${this._daten.benutzer.map(
+                (b) => html`<tr>
+                  <td>${b.name} ${this._marken(b)}</td>
+                  ${b.admin
+                    ? html`<td colspan="3">${t.vw.alle_rechte}</td>`
+                    : html`<td>${schalter(b.id, "erfassen", t.vw.erfassen)}</td>
+                        <td>${schalter(b.id, "finanzdetails", t.vw.finanzdetails)}</td>
+                        <td class="aktionen">${this._speicherknopf(b)}</td>`}
+                </tr>`,
+              )}
+            </tbody>
+          </table>`}`;
+  }
+
+  _marken(b) {
+    return html`${b.admin ? html`<span class="marke">${this.t.vw.admin}</span>` : ""}
+    ${b.aktiv === false ? html`<span class="marke">${this.t.inaktiv}</span>` : ""}`;
+  }
+
+  _speicherknopf(b) {
+    return html`<button type="button" class="knopf" @click=${() => this._speichern(b.id)}>${this.t.speichern}</button>`;
   }
 }
 

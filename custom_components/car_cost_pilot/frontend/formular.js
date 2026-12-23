@@ -126,9 +126,15 @@ export function auswahlfeld(f) {
 }
 
 /** Schalter mit Beschriftung. */
-export function schalterfeld({ label, an, bei }) {
+export function schalterfeld({ label, an, bei, gesperrt = false }) {
   return html`<label class="schalter">
-    <input type="checkbox" role="switch" .checked=${an} @change=${(e) => bei(e.target.checked)} />
+    <input
+      type="checkbox"
+      role="switch"
+      .checked=${an}
+      ?disabled=${gesperrt}
+      @change=${(e) => bei(e.target.checked)}
+    />
     ${label}
   </label>`;
 }

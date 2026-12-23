@@ -4,7 +4,7 @@ import { schluesselfeld } from "../formular.js";
 import { datum, zeitpunktAnzeige } from "../format.js";
 import { VerwaltungBasis } from "./verwaltung-basis.js";
 
-const TABELLEN = ["fahrzeug", "besitz", "restwert", "regel", "tankung", "kostenposten"];
+const TABELLEN = ["fahrzeug", "besitz", "restwert", "regel", "tankung", "ladung", "kostenposten"];
 const TAG_MS = 86400000;
 
 export class VerwaltungPapierkorb extends VerwaltungBasis {
@@ -100,38 +100,60 @@ export class VerwaltungPapierkorb extends VerwaltungBasis {
         })}
       </div>
       ${eintraege.length === 0 ? html`<p class="leer">${t.vw.korb_leer}</p>` : ""}
-      <table class="tabelle">
-        <thead>
-          <tr>
-            <th>${t.vw.tabelle}</th>
-            <th>${t.vw.eintrag}</th>
-            <th>${t.fahrzeug}</th>
-            <th>${t.vw.geloescht_am}</th>
-            <th class="r">${t.vw.tage_rest}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${eintraege.map(
-            (e) => html`<tr>
-              <td>${t.vw.tabellen[e.tabelle]}</td>
-              <td>${this._name(e)}</td>
-              <td>${e.fahrzeug}</td>
-              <td>${zeitpunktAnzeige(e.geloescht_am, this.zeitzone)}</td>
-              <td class="r">${this._rest(e)}</td>
-              <td class="aktionen">
-                <button type="button" class="knopf" @click=${() => this._wiederherstellen(e)}>
-                  ${t.vw.wiederherstellen}
-                </button>
-                <button type="button" class="knopf" @click=${() => this.formularOeffnen("endgueltig", e, {})}>
-                  ${t.vw.endgueltig}
-                </button>
-              </td>
-            </tr>`,
-          )}
-        </tbody>
-      </table>
+      ${this.schmal ? this._liste(eintraege) : this._tabellenform(eintraege)}
       ${this.dialogHtml()}`;
+  }
+  _knoepfe(e) {
+    return html`<button type="button" class="knopf" @click=${() => this._wiederherstellen(e)}>
+        ${this.t.vw.wiederherstellen}
+      </button>
+      <button type="button" class="knopf" @click=${() => this.formularOeffnen("endgueltig", e, {})}>
+        ${this.t.vw.endgueltig}
+      </button>`;
+  }
+
+  _liste(eintraege) {
+    const t = this.t;
+    return html`<div class="eintraege">
+      ${eintraege.map(
+        (e) => html`<div class="eintrag">
+          <b>${this._name(e)}</b>
+          <span class="r">${t.vw.tabellen[e.tabelle]}</span>
+          <span>${e.fahrzeug}</span>
+          <span class="r">${t.vw.tage_rest}: ${this._rest(e)}</span>
+          <small class="ganz">${t.vw.geloescht_am} ${zeitpunktAnzeige(e.geloescht_am, this.zeitzone)}</small>
+          <div class="ganz werkzeuge">${this._knoepfe(e)}</div>
+        </div>`,
+      )}
+    </div>`;
+  }
+
+  _tabellenform(eintraege) {
+    const t = this.t;
+    return html`<table class="tabelle">
+      <thead>
+        <tr>
+          <th>${t.vw.tabelle}</th>
+          <th>${t.vw.eintrag}</th>
+          <th>${t.fahrzeug}</th>
+          <th>${t.vw.geloescht_am}</th>
+          <th class="r">${t.vw.tage_rest}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${eintraege.map(
+          (e) => html`<tr>
+            <td>${t.vw.tabellen[e.tabelle]}</td>
+            <td>${this._name(e)}</td>
+            <td>${e.fahrzeug}</td>
+            <td>${zeitpunktAnzeige(e.geloescht_am, this.zeitzone)}</td>
+            <td class="r">${this._rest(e)}</td>
+            <td class="aktionen">${this._knoepfe(e)}</td>
+          </tr>`,
+        )}
+      </tbody>
+    </table>`;
   }
 }
 

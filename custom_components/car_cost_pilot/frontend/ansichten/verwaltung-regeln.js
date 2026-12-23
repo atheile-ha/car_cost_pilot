@@ -224,32 +224,50 @@ export class VerwaltungRegeln extends VerwaltungBasis {
         const eigene = regeln.filter((r) => r.fahrzeug_id === f.id);
         if (!eigene.length) return nothing;
         return html`<h3>${f.name}</h3>
-          <table class="tabelle">
-            <thead>
-              <tr>
-                <th>${t.bezeichnung}</th>
-                <th>${t.kategorie}</th>
-                <th class="r">${t.betrag}</th>
-                <th>${t.vw.rhythmus}</th>
-                <th>${t.vw.modus}</th>
-                <th>${t.vw.gebucht_bis}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${eigene.map(
-                (r) => html`<tr @click=${() => this._oeffnen(r)}>
-                  <td><button type="button" class="zeilenknopf">${r.bezeichnung}</button></td>
-                  <td>${t.kat[r.kategorie]}</td>
-                  <td class="r">${betrag(this._aktuell(r), this.sprache)}</td>
-                  <td>${takt(r.intervall_monate)}</td>
-                  <td>${t.vw.modusart[r.modus]}</td>
-                  <td>${r.erzeugt_bis ? datum(r.erzeugt_bis, this.sprache) : "–"}</td>
-                </tr>`,
-              )}
-            </tbody>
-          </table>`;
+          ${this.schmal ? this._liste(eigene, takt) : this._tabellenform(eigene, takt)}`;
       })}
       ${this.dialogHtml()}`;
+  }
+  _liste(regeln, takt) {
+    const t = this.t;
+    return html`<div class="eintraege">
+      ${regeln.map(
+        (r) => html`<button type="button" class="eintrag" @click=${() => this._oeffnen(r)}>
+          <b>${r.bezeichnung}</b>
+          <span class="r">${betrag(this._aktuell(r), this.sprache)}</span>
+          <span class="ganz">${t.kat[r.kategorie]} · ${takt(r.intervall_monate)} · ${t.vw.modusart[r.modus]}</span>
+          <small class="ganz">${t.vw.gebucht_bis}: ${r.erzeugt_bis ? datum(r.erzeugt_bis, this.sprache) : "–"}</small>
+        </button>`,
+      )}
+    </div>`;
+  }
+
+  _tabellenform(regeln, takt) {
+    const t = this.t;
+    return html`<table class="tabelle">
+      <thead>
+        <tr>
+          <th>${t.bezeichnung}</th>
+          <th>${t.kategorie}</th>
+          <th class="r">${t.betrag}</th>
+          <th>${t.vw.rhythmus}</th>
+          <th>${t.vw.modus}</th>
+          <th>${t.vw.gebucht_bis}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${regeln.map(
+          (r) => html`<tr @click=${() => this._oeffnen(r)}>
+            <td><button type="button" class="zeilenknopf">${r.bezeichnung}</button></td>
+            <td>${t.kat[r.kategorie]}</td>
+            <td class="r">${betrag(this._aktuell(r), this.sprache)}</td>
+            <td>${takt(r.intervall_monate)}</td>
+            <td>${t.vw.modusart[r.modus]}</td>
+            <td>${r.erzeugt_bis ? datum(r.erzeugt_bis, this.sprache) : "–"}</td>
+          </tr>`,
+        )}
+      </tbody>
+    </table>`;
   }
 }
 
