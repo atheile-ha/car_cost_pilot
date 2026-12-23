@@ -153,10 +153,10 @@ describe("Liste", () => {
   });
 
   it("schmal: weitere Angaben stehen ohne Symbole in der Karte", async () => {
-    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bemerkung: "Winterreifen", km: 12345 })] });
+    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bezeichnung: "Zeile-K", bemerkung: "Winterreifen" })] });
     expect(el.querySelectorAll("svg, ha-icon").length).toBe(0);
     expect(tasten(el, "Details")).toHaveLength(0);
-    const eintrag = eintragZeile(el, "12.345");
+    const eintrag = eintragZeile(el, "Zeile-K");
     expect(eintrag, "antippbarer Eintrag").toBeTruthy();
     await klick(eintrag);
     expect(text(el)).toContain("Winterreifen");

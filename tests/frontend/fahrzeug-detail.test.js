@@ -977,8 +977,10 @@ describe("Popups Kosten und Energie mit den eingebetteten Ansichten", () => {
     expect(spalten(ansicht)).toEqual(soll.spalten);
     expect(tasten(ansicht)).toEqual(soll.tasten);
     expect(text(ansicht)).not.toContain("Testwagen 2");
-    expect(aufrufeVon(aufrufe, befehl).map((a) => a.fahrzeug_id)).toContain("f1");
-    expect(aufrufeVon(aufrufe, befehl).map((a) => a.fahrzeug_id)).not.toContain("f2");
+    // Abrufe mit Status gehören zum Zähler der offenen Posten über alle Fahrzeuge.
+    const geladen = aufrufeVon(aufrufe, befehl).filter((a) => !a.status).map((a) => a.fahrzeug_id);
+    expect(geladen).toContain("f1");
+    expect(geladen).not.toContain("f2");
   });
 
   it("test_p9_nach_loeschen_im_popup_laedt_die_detailansicht_beim_schliessen_neu", async () => {
@@ -999,7 +1001,7 @@ describe("Popups Kosten und Energie mit den eingebetteten Ansichten", () => {
     await ruhe(8);
     knopf(el, "Löschen").click();
     await ruhe(8);
-    suche(suche(el, "ccp-dialog").at(-1), "button").find((b) => /Löschen|Papierkorb/.test(b.textContent)).click();
+    suche(suche(el, "ccp-dialog").at(-1), "button").find((b) => /löschen/i.test(b.textContent)).click();
     await ruhe(12);
     expect(aufrufeVon(aufrufe, "kostenposten_loeschen")).toHaveLength(1);
     await schliesse();

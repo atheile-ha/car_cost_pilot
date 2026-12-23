@@ -268,7 +268,7 @@ describe("Besitz", () => {
     await nimm(el, "Art", "Kauf");
     await nimm(el, "Bezugsweg", "Privatkauf");
     setze(el, "Beginn", "2026-01-01");
-    setze(el, "Kilometerstand", "10");
+    setze(el, "Kilometerstand bei Beginn", "10");
     setze(el, "Kaufpreis", "20000,50");
     await uebernimmUndSpeichere(el);
     expect(aufrufeVon(aufrufe, "besitz_speichern")[0].werte.kaufpreis_cent).toBe(2000050);
@@ -764,13 +764,13 @@ describe("Besitzmaske: Prüfungen und Befehle", () => {
     await nimm(el, "Art", art);
     await nimm(el, "Bezugsweg", art === "Kauf" ? "Privatkauf" : "freier Anbieter");
     setze(el, "Beginn", "2026-01-01");
-    setze(el, "Kilometerstand", "10");
+    setze(el, "Kilometerstand bei Beginn", "10");
   };
 
   it("test_p28 eine leere Maske meldet die Pflichtfelder", async () => {
     const { el, aufrufe } = await dialog();
     await druecke(el, "Übernehmen");
-    for (const name of ["Art", "Beginn", "Kilometerstand"]) expect(fehlertext(feld(el, name)), name).toBeTruthy();
+    for (const name of ["Art", "Beginn", "Kilometerstand bei Beginn"]) expect(fehlertext(feld(el, name)), name).toBeTruthy();
     expect(gesendet(aufrufe)).toHaveLength(0);
   });
 

@@ -88,8 +88,9 @@ describe("Laden", () => {
     const breit = suche(el, "button");
     expect(breit.map((b) => b.textContent.replace(/\s+/g, " ").trim())).toEqual(["+ Fahrzeug"]);
     el.narrow = true;
-    await ruhe();
-    expect(suche(el, "button").length).toBeGreaterThan(breit.length);
+    await warte(el, (t) => t.includes("+ Fahrzeug") && t.includes("Testwagen 1"));
+    const namen = suche(el, "button").map((b) => (b.getAttribute("aria-label") ?? b.textContent).replace(/\s+/g, " ").trim());
+    expect(namen).toEqual(expect.arrayContaining(["+ Fahrzeug", "Menü"]));
   });
 
   it("anderer Benutzer: Rechte werden neu geladen, alte Daten verschwinden", async () => {

@@ -136,18 +136,9 @@ const zeilen = (el) =>
     .filter((z) => /%|Gesamt/.test(z.textContent));
 const zeile = (el, name) => zeilen(el).find((z) => z.textContent.includes(name));
 const ORDNUNG = ["Wertverlust", "Kraftstoff", "Versicherung", "Wartung", "Pflege"];
-const band = (el) => suche(el, '[aria-label="Zusammensetzung der Kosten"]')[0];
-const segment = (el, name) =>
-  alleElemente(band(el)).find((e) =>
-    [e.getAttribute?.("title"), e.getAttribute?.("aria-label")].some((t) => t?.includes(name)),
-  );
-
-async function zeigen(ziel) {
-  for (const n of ["pointerover", "pointerenter", "mouseover", "mouseenter", "focusin", "focus"]) {
-    ziel.dispatchEvent(new Event(n, { bubbles: !n.endsWith("enter") && n !== "focus", composed: true }));
-  }
-  await ruhe(3);
-}
+/** Balken einer Zeile: Elemente mit Längenangabe. */
+const balken = (z) => alleElemente(z).filter((e) => e.style?.width);
+const laenge = (el, name) => parseFloat(balken(zeile(el, name))[0].style.width);
 
 describe("Kostenband", () => {
   it("test_p13 AB-03 die Legende folgt der Größe, Zeilen ohne Kosten fehlen, Einnahmen stehen abgesetzt", async () => {
@@ -160,7 +151,9 @@ describe("Kostenband", () => {
     const t = text(el);
     expect(t).toContain("Einnahmen (nicht im Balken)");
     expect(t.indexOf("Einnahmen (nicht im Balken)")).toBeGreaterThan(t.indexOf("Pflege"));
-    expect(segment(el, "Einnahme")).toBeUndefined();
+    const einnahme = suche(el, "li").find((z) => z.textContent.includes("Einnahme"));
+    expect(einnahme, "Zeile der Einnahmen").toBeTruthy();
+    expect(balken(einnahme)).toEqual([]);
   });
 
   it("test_p13 AB-04 „Je km“ zeigt zwei Nachkommastellen und den Anteil in Prozent", async () => {
@@ -206,20 +199,20 @@ describe("Kostenband", () => {
     expect(zeile(el, "Wertverlust")).toBeUndefined();
   });
 
-  it("test_p13 Segment und Zeile heben sich gegenseitig hervor; Tooltip und Mindestbreite", async () => {
+  it("test_p9 je Kategorie eine Zeile mit eigenem Balken relativ zur größten, mit Wert, Einheit und Anteil", async () => {
     const { el } = await detail({ k: bandZahlen() });
-    const s = segment(el, "Pflege");
-    expect(s, "Segment mit Tooltip").toBeTruthy();
-    expect(s.getAttribute("title") ?? s.getAttribute("aria-label")).toMatch(/0,05/);
-    expect(s.style.minWidth === "4px" || /min-width:\s*4px/.test(stile(el))).toBe(true);
-    expect(norm(s.textContent)).toBe("");
-    const zeileVorher = zeile(el, "Pflege").outerHTML;
-    await zeigen(segment(el, "Pflege"));
-    expect(zeile(el, "Pflege").outerHTML).not.toBe(zeileVorher);
-    aufraeumen();
-    const neu = await detail({ k: bandZahlen() });
-    const vorher = band(neu.el).outerHTML;
-    await zeigen(zeile(neu.el, "Pflege"));
-    expect(band(neu.el).outerHTML).not.toBe(vorher);
+    knopf(el, "Gesamt").click();
+    await ruhe(6);
+    for (const n of ORDNUNG) {
+      expect(balken(zeile(el, n)), n).toHaveLength(1);
+      expect(norm(zeile(el, n).textContent), n).toMatch(/€.*\d ?%/);
+    }
+    const groesste = Math.max(...ORDNUNG.map((n) => laenge(el, n)));
+    expect(groesste).toBeCloseTo(100, 0);
+    // Kraftstoff 1.500 €, Versicherung 600 €, Wartung 300 €
+    expect(laenge(el, "Versicherung") / laenge(el, "Kraftstoff")).toBeCloseTo(0.4, 2);
+    expect(laenge(el, "Wartung") / laenge(el, "Kraftstoff")).toBeCloseTo(0.2, 2);
+    expect(norm(zeile(el, "Gesamt").textContent)).toMatch(/8\.400,03 ?€/);
+    expect(suche(el, '[aria-label="Zusammensetzung der Kosten"]')).toEqual([]);
   });
 });

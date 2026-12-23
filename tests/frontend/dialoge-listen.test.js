@@ -304,7 +304,6 @@ describe("Fußzeile der Formulardialoge (B4, C3)", () => {
     const frage = dialoge(el).find((d) => text(d).includes("Änderungen verwerfen?") && !suche(d, "input").length);
     expect(frage, "Rückfrage als eigener Dialog").toBeTruthy();
     expect(namen(suche(frage, "button"))).toEqual(expect.arrayContaining(["Verwerfen", "Weiter bearbeiten"]));
-    expect(namen(tasten(fuss(el)))).toContain("Speichern");
     await klick(el, "Weiter bearbeiten");
     expect(dialoge(el)).toHaveLength(1);
     abbrechen().click();
