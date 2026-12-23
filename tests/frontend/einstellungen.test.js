@@ -166,6 +166,38 @@ describe("Kategorien", () => {
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
   });
 
+  it("test_p9_die Farbtaste einer Zeile wählt die Kategorie für die Unterarten", async () => {
+    const { el } = await oeffnen({ auswahl: liste({ unterarten: { pflege: ["Wäsche von Hand"] } }) });
+    const wert = () => suche(el, "input").some((i) => i.value === "Wäsche von Hand");
+    const wahl = () => inZeile(zeile(el, "Kat 4"), "Unterarten anzeigen");
+    expect(wert()).toBe(false);
+    wahl().click();
+    await ruhe(4);
+    expect(wahl().getAttribute("aria-pressed")).toBe("true");
+    expect(wert()).toBe(true);
+  });
+
+  it("test_p9_ein langer Name bricht um und wird mit der Eingabetaste übernommen", async () => {
+    const lang = "Versicherung und Schutzbrief für alle Fahrten";
+    const auswahl = liste();
+    auswahl.kategorien[0].name = lang;
+    const { el, aufrufe } = await oeffnen({ auswahl });
+    const feldLang = suche(el, "textarea").find((t) => t.value === lang);
+    expect(feldLang).toBeTruthy();
+    feldLang.focus();
+    feldLang.value = `${lang} neu`;
+    const taste = (key) => {
+      const ereignis = new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true });
+      feldLang.dispatchEvent(ereignis);
+      return ereignis.defaultPrevented;
+    };
+    expect(taste("a")).toBe(false);
+    expect(taste("Enter")).toBe(true);
+    feldLang.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")[0].werte[0].name).toBe(`${lang} neu`);
+  });
+
   it("Umbenennen ändert vorhandene Einträge: Hinweis ist sichtbar", async () => {
     const { el } = await oeffnen();
     expect(text(el)).toContain("Umbenennen ändert auch vorhandene Einträge.");
