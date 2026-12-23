@@ -181,6 +181,30 @@ async def test_p4_loeschen_hat_die_rechte_der_tankungen(umgebung, profil, fremd)
     assert (geloescht is not None) == antwort["success"]
 
 
+@pytest.mark.parametrize(
+    "werte",
+    [
+        {"soc_vor": 90},
+        {"start": "2099-01-01T12:00:00+01:00"},
+        {"betrag_cent": 1},
+    ],
+    ids=["ladestand", "zukunft", "gueltig"],
+)
+async def test_p4_n1_fremde_ladung_prueft_zuerst_die_berechtigung(umgebung, werte):
+    """N1: kein fachlicher Fehler, bevor die Berechtigung feststeht."""
+    fz = await _fahrzeug(umgebung)
+    fremd = await _neu(umgebung, fz, soc_vor=20, soc_nach=80)
+    vorher = await umgebung.dump()
+    await umgebung.erwarte(
+        "unauthorized",
+        "ladung_speichern",
+        "erfassen",
+        eintrag_id=fremd["id"],
+        werte=werte,
+    )
+    assert await umgebung.dump() == vorher
+
+
 async def test_p4_geloeschte_ladung_kommt_aus_dem_papierkorb_zurueck(umgebung):
     fz = await _fahrzeug(umgebung)
     neu = await _neu(umgebung, fz)
