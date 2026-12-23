@@ -7,24 +7,9 @@ import pytest
 
 from custom_components.car_cost_pilot.kern.daten import zugriff
 
+from ..rechnen.test_feiertage import ERSTE_WERKTAGE
 from .hilfen import kontext, rufe
 from .test_regelbuchung import buchen, erzeugt_bis, posten, regel
-
-# Erster Werktag (Montag bis Freitag ohne bundesweite Feiertage), Januar bis Dezember
-ERSTE_WERKTAGE = {
-    2024: (2, 1, 1, 2, 2, 3, 1, 1, 2, 1, 1, 2),
-    2025: (2, 3, 3, 1, 2, 2, 1, 1, 1, 1, 3, 1),
-    2026: (2, 2, 2, 1, 4, 1, 1, 3, 1, 1, 2, 1),
-    2027: (4, 1, 1, 1, 3, 1, 1, 2, 1, 1, 1, 1),
-    2028: (3, 1, 1, 3, 2, 1, 3, 1, 1, 2, 1, 1),
-    2029: (2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 1, 3),
-    2030: (2, 1, 1, 1, 2, 3, 1, 1, 2, 1, 1, 2),
-    2031: (2, 3, 3, 1, 2, 3, 1, 1, 1, 1, 3, 1),
-    2032: (2, 2, 1, 1, 3, 1, 1, 2, 1, 1, 1, 1),
-    2033: (3, 1, 1, 1, 2, 1, 1, 1, 1, 4, 1, 1),
-    2034: (2, 1, 1, 3, 2, 1, 3, 1, 1, 2, 1, 1),
-    2035: (2, 1, 1, 2, 2, 1, 2, 1, 3, 1, 1, 3),
-}
 
 
 def _monatsregel(db, jahr: int, monat: int, tag: int = 1):
