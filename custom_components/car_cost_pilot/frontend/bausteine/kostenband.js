@@ -3,10 +3,9 @@ import { LitElement, css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, dezimal } from "../format.js";
 import { auswahl, detail, grundstile, knoepfe } from "../stile.js";
 import { texte } from "../texte.js";
-import { kategorieName } from "./diagramm.js";
+import { alsTabelle, kategorieName } from "./diagramm.js";
 import "./dialog.js";
 import { umschaltgruppe } from "./wahl.js";
-import { alsTabelle } from "./diagramm.js";
 
 // Von diesen Zeilen erscheint höchstens die zur Besitzart passende.
 const NUR_BEI_BESITZ = { wertverlust: "kauf", leasing_miete: "leasing_miete", dienstwagen: "dienstwagen" };
@@ -38,7 +37,8 @@ export class Kostenband extends LitElement {
       .wertverlustwahl { margin-top: 8px; }
       .gross { margin: 12px 0 0; font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
       .gross small { font-size: 14px; font-weight: 400; color: var(--ccp-leise); }
-      .band i { min-width: 4px; cursor: pointer; }
+      .band { display: flex; gap: 2px; height: 8px; margin: 12px 0; }
+      .band i { display: block; border-radius: 4px; min-width: 4px; cursor: pointer; }
       .band i.aktiv { outline: 2px solid var(--ccp-text); }
       ul { list-style: none; margin: 0; padding: 0; }
       li { display: grid; grid-template-columns: 10px minmax(0, 1fr) 110px 52px; gap: 8px; align-items: center; padding: 4px; border-radius: 6px; }
@@ -49,6 +49,7 @@ export class Kostenband extends LitElement {
       table { width: 100%; border-collapse: collapse; }
       th, td { padding: 4px 8px 4px 0; text-align: left; }
       .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      th .einheit { display: block; font-weight: 400; color: var(--ccp-leise); }
     `,
   ];
 

@@ -241,7 +241,7 @@ export class Diagramm extends LitElement {
         align-items: center;
         flex-wrap: wrap;
         gap: 4px 12px;
-        margin: 20px 0 4px;
+        margin: 0 0 4px;
       }
       .kopf h2 {
         margin: 0;
