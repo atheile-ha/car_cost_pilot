@@ -285,7 +285,21 @@ def test_p5_kontrast_der_gefahr_schaltflaeche(darstellung):
         rf':host\(\[eigen="{darstellung}"\]\)\s*\{{[^}}]*--ccp-fehler:\s*(#\w+)', stile
     )
     fehler = _rgb(eigen.group(1) if eigen else basis[0])
-    flaeche = eigenschaften["background"]
+
+    def aufgeloest(wert: str) -> str:
+        """Ersetzt eine eigene Variable durch ihre Vereinbarung (je Darstellung)."""
+        name = re.fullmatch(r"var\((--ccp-[\w-]+)\)", wert)
+        if not name or name.group(1) == "--ccp-fehler":
+            return wert
+        vereinbarung = rf"{name.group(1)}:\s*([^;}}]+)"
+        eigener = re.search(
+            rf':host\(\[eigen="{darstellung}"\]\)\s*\{{[^}}]*{vereinbarung}', stile
+        )
+        treffer = eigener or re.search(vereinbarung, stile)
+        assert treffer, name.group(1)
+        return aufgeloest(treffer.group(1).strip())
+
+    flaeche = aufgeloest(eigenschaften["background"])
     mischung = re.fullmatch(
         r"color-mix\(in srgb,\s*var\(--ccp-fehler\)\s+(\d+)%,\s*(#\w+)\)", flaeche
     )
@@ -299,7 +313,10 @@ def test_p5_kontrast_der_gefahr_schaltflaeche(darstellung):
         assert flaeche == "var(--ccp-fehler)", flaeche
         flaeche_rgb = fehler
     hell, dunkel = sorted(
-        (_helligkeit(_rgb(eigenschaften["color"])), _helligkeit(flaeche_rgb)),
+        (
+            _helligkeit(_rgb(aufgeloest(eigenschaften["color"]))),
+            _helligkeit(flaeche_rgb),
+        ),
         reverse=True,
     )
     assert (hell + 0.05) / (dunkel + 0.05) >= 4.5

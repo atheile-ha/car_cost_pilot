@@ -83,7 +83,8 @@ describe("Laden", () => {
 
   it("Wechsel von narrow zeichnet neu und zeigt den Menüknopf", async () => {
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
-    const el = await oeffne(hass);
+    // Mit Adresse der Ansicht: ohne sie gilt nach dem Wechsel die Startansicht „Erfassen“.
+    const el = await oeffne(hass, { route: adr("fahrzeuge") });
     await warte(el, (t) => t.includes("Testwagen 1"));
     const breit = suche(el, "button");
     expect(breit.map((b) => b.textContent.replace(/\s+/g, " ").trim())).toEqual(["+ Fahrzeug"]);
