@@ -18,11 +18,17 @@ from ..kern.daten import (
     protokoll,
     zugriff,
 )
-from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
+from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden, UngueltigeDaten
 from ..laufzeit import Export, Laufzeit
 from . import schema
 from .grundlagen import Anfrage, Befehl, VorschauUngueltig
-from .stammdaten import einstellung_speichern, liste, pruefen_aenderung
+from .stammdaten import (
+    STANDARD_LAND,
+    STANDARD_WAEHRUNG,
+    einstellung_speichern,
+    liste,
+    pruefen_aenderung,
+)
 
 # Stand des Abgleichs mit der Lade-Integration; bis dahin leer
 _SYNC = ("last_sequence", "api_generation")
@@ -61,7 +67,16 @@ def _berechtigungen(a: Anfrage, daten: dict) -> dict:
     return ergebnis
 
 
+def _keine_admins(a: Anfrage, benutzer_id: str) -> None:
+    """Admins haben immer alle Rechte; Einträge für sie wären wirkungslos."""
+    if any(p["admin"] and p["id"] == benutzer_id for p in a.zusatz):
+        raise UngueltigeDaten(
+            "Admins haben immer alle Rechte; Einträge für Admins sind nicht möglich."
+        )
+
+
 def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
+    _keine_admins(a, daten["benutzer_id"])
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     art = "anlegen" if vorher is None else "aendern"
     pruefen_aenderung(a, "berechtigung", art, vorher, daten)
@@ -76,6 +91,7 @@ def _berechtigung_speichern(a: Anfrage, daten: dict) -> dict:
 
 
 def _berechtigung_entfernen(a: Anfrage, daten: dict) -> dict:
+    _keine_admins(a, daten["benutzer_id"])
     vorher = zugriff.berechtigung_lesen(a.v, daten["benutzer_id"])
     if vorher is None:
         raise NichtGefunden(NICHT_VORHANDEN)
@@ -94,6 +110,10 @@ def _einstellungen(a: Anfrage, daten: dict) -> dict:
         ),
         "protokoll_monate": zugriff.einstellung_lesen(
             a.v, "protokoll_monate", protokoll.STANDARD_MONATE
+        ),
+        "standard_land": zugriff.einstellung_lesen(a.v, "standard_land", STANDARD_LAND),
+        "standard_waehrung": zugriff.einstellung_lesen(
+            a.v, "standard_waehrung", STANDARD_WAEHRUNG
         ),
         "sync": {name: wert for name, wert in sync.items() if wert is not fehlt},
     }
@@ -190,10 +210,16 @@ BEFEHLE = {
         vorbereiten=_personen,
     ),
     "berechtigung_speichern": Befehl(
-        "berechtigungen_verwalten", schema.BERECHTIGUNG, _berechtigung_speichern
+        "berechtigungen_verwalten",
+        schema.BERECHTIGUNG,
+        _berechtigung_speichern,
+        vorbereiten=_personen,
     ),
     "berechtigung_entfernen": Befehl(
-        "berechtigungen_verwalten", schema.BENUTZER_WAHL, _berechtigung_entfernen
+        "berechtigungen_verwalten",
+        schema.BENUTZER_WAHL,
+        _berechtigung_entfernen,
+        vorbereiten=_personen,
     ),
     "einstellungen": Befehl("einstellungen_verwalten", schema.LEER, _einstellungen),
     "einstellungen_speichern": Befehl(

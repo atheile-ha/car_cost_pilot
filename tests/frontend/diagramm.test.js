@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aufraeumen, ruhe, suche, text } from "./hilfen.js";
 import { vorbereiten } from "./hilfen-ap7b.js";
-import { detail, jahreswerte, kennzahlen, verlaufspunkte } from "./hilfen-fahrzeuge.js";
+import { detail, jahreswerte, kennzahlen, tabellenDialoge, verlaufspunkte } from "./hilfen-fahrzeuge.js";
 import { teilung } from "../../custom_components/car_cost_pilot/frontend/bausteine/diagramm.js";
 
 beforeEach(() => vorbereiten());
@@ -46,17 +46,21 @@ describe("Diagramme der Detailansicht", () => {
   it("die Beschriftung der Achse enthält keine gleichen Marken bei kleinem Schritt", async () => {
     const punkte = verlaufspunkte(4).eintraege.map((p, i) => ({ ...p, je_km: 0.05 + i * 0.01, je_km_ohne_wertverlust: 0.04 + i * 0.01 }));
     const { el } = await detail({ antworten: { verlauf: { eintraege: punkte } } });
-    const marken = suche(el, "svg text").map((t) => t.textContent.trim()).filter((t) => /^[-−]?\d/.test(t));
-    expect(marken.length).toBeGreaterThan(0);
-    const rechte = marken.filter((m) => !/\d{2}\.\d{2}/.test(m));
-    expect(new Set(rechte).size).toBe(rechte.length);
+    // Nur die Werteachse (Zahlen mit Komma); auf der Zeitachse darf sich ein Tag in einem anderen Monat wiederholen.
+    const diagramme = suche(el, "svg")
+      .map((svg) => suche(svg, "text").map((t) => t.textContent.trim()).filter((t) => /^[-−]?\d+,\d+$/.test(t)))
+      .filter((marken) => marken.length > 0);
+    expect(diagramme.length).toBeGreaterThan(0);
+    for (const marken of diagramme) expect(new Set(marken).size, marken.join(" | ")).toBe(marken.length);
   });
 
-  it("die Tabelle enthält dieselben Werte wie das Diagramm", async () => {
+  it("test_p10 die Tabelle enthält dieselben Werte wie das Diagramm und steht nur im Dialog", async () => {
     const { el } = await detail({ antworten: { kalenderjahre: { eintraege: jahreswerte(3) } } });
-    const tabellen = suche(el, "table");
-    expect(tabellen.length).toBeGreaterThan(0);
-    const alle = tabellen.map((t) => t.textContent).join(" ");
+    expect(suche(el, "table")).toEqual([]);
+    const dialoge = await tabellenDialoge(el);
+    expect(dialoge.length).toBeGreaterThan(0);
+    for (const d of dialoge) expect(d.inhalt).toContain("– Tabelle");
+    const alle = dialoge.map((d) => d.tabellen).join(" ");
     for (const j of [2024, 2025, 2026]) expect(alle).toContain(String(j));
     const diagramm = suche(el, '[role="img"]').map((d) => d.getAttribute("aria-label") ?? "").join(" ");
     expect(diagramm.length).toBeGreaterThan(0);
@@ -64,7 +68,7 @@ describe("Diagramme der Detailansicht", () => {
 
   it("eine leere Reihe zeigt einen Satz statt eines leeren Diagramms", async () => {
     const { el } = await detail({ antworten: { kalenderjahre: { eintraege: [] }, verlauf: { eintraege: [] } } });
-    expect(text(el)).toMatch(/Noch keine|Keine Daten|Ab 2\.000 km/);
+    expect(text(el)).toContain("Für dieses Fahrzeug wurden noch keine Daten erfasst");
     expect(suche(el, '[role="img"]').every((d) => (d.getAttribute("aria-label") ?? "").length > 0)).toBe(true);
   });
 
@@ -127,5 +131,72 @@ describe("Diagramme der Detailansicht", () => {
       d.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
       await ruhe(3);
     }
+  });
+});
+
+describe("Näherungen aus dem Füllstand im Diagramm", () => {
+  const punkt = (datum, wert, marke = false) => ({
+    datum,
+    text: datum,
+    werte: [wert],
+    marke,
+    quelle: marke ? "aus Füllstand berechnet" : "Volltankung",
+  });
+  async function diagramm(punkte) {
+    const d = document.createElement("ccp-diagramm");
+    d.sprache = "de";
+    d.konfig = {
+      art: "linien",
+      titel: "Verbrauch",
+      kopf: "Datum",
+      einheit: "L/100 km",
+      stellen: 2,
+      punkte,
+      reihen: [{ name: "Berechnet", farbe: "--ccp-akzent" }, { name: "Anzeige", farbe: "--ccp-leise" }].slice(0, punkte[0].werte.length),
+      quelle: "Quelle",
+    };
+    document.body.appendChild(d);
+    await ruhe(3);
+    return d;
+  }
+  const grafik = (d) => suche(d, "svg")[0];
+
+  it("test_p04_naeherung_traegt_zeichen_legende_und_quelle", async () => {
+    const d = await diagramm([punkt("2026-01-10", 6.5), punkt("2026-03-10", 7.25, true)]);
+    expect(suche(d, "path.punkt-naeherung").length).toBeGreaterThan(0);
+    expect(text(d)).toContain("◇ ≈ aus Füllstand");
+    expect(grafik(d).getAttribute("aria-label")).toContain("≈ 7,25 L/100 km");
+    expect(grafik(d).getAttribute("aria-label")).toContain("aus Füllstand berechnet");
+    grafik(d).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    grafik(d).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await ruhe(3);
+    const tipp = suche(d, "[role=tooltip]")[0];
+    expect(tipp.textContent).toContain("≈ 7,25");
+    expect(tipp.textContent).toContain("aus Füllstand berechnet");
+    suche(d, "button").find((b) => b.textContent.trim() === "Als Tabelle").click();
+    await ruhe(3);
+    const zellen = suche(d, "td").map((z) => z.textContent.trim());
+    expect(zellen).toContain("≈ 7,25");
+    expect(zellen).toContain("6,50");
+  });
+
+  it("test_p04_ohne_naeherung_keine_kennzeichnung_und_fehlende_werte_als_strich", async () => {
+    const d = await diagramm([
+      { ...punkt("2026-01-10", 6.5), werte: [6.5, null] },
+      { ...punkt("2026-03-10", 7), werte: [7, 7.5] },
+    ]);
+    expect(suche(d, "path.punkt-naeherung")).toHaveLength(0);
+    expect(text(d)).not.toContain("≈");
+    suche(d, "button").find((b) => b.textContent.trim() === "Als Tabelle").click();
+    await ruhe(3);
+    expect(suche(d, "td").map((z) => z.textContent.trim())).toContain("–");
+  });
+
+  it("test_p04_einzelner_messpunkt_steht_mittig", async () => {
+    const d = await diagramm([punkt("2026-01-10", 6.5, true)]);
+    const marke = suche(d, "path.punkt-naeherung")[0];
+    const x = Number(marke.getAttribute("d").match(/-?[\d.]+/)[0]);
+    const breite = Number(grafik(d).getAttribute("viewBox").split(" ")[2]);
+    expect(Math.abs(x - breite / 2)).toBeLessThan(40);
   });
 });

@@ -53,9 +53,11 @@ async function buchen(r) {
 describe("Abruf je Fahrzeug", () => {
   it("fragt jedes Fahrzeug, auch beendete, mit status offen ab", async () => {
     const fahrzeuge = [benziner(1), benziner(2, {}, { ende: "2025-01-01" }), benziner(3, { kraftstoffart: "strom", antrieb: "elektro" })];
-    const { aufrufe } = await oeffnen({ fahrzeuge });
+    const posten = (n) => ({ eintraege: [offen(1, { id: n.fahrzeug_id, fahrzeug_id: n.fahrzeug_id, bezeichnung: `Rate ${n.fahrzeug_id}` })] });
+    const { el, aufrufe } = await oeffnen({ fahrzeuge, antworten: { kostenposten: posten }, warteAuf: "Rate f1" });
+    for (const id of ["f1", "f2", "f3"]) expect(text(el)).toContain(`Rate ${id}`);
     const abrufe = aufrufeVon(aufrufe, "kostenposten");
-    expect(abrufe.map((a) => a.fahrzeug_id)).toEqual(["f1", "f2", "f3"]);
+    expect([...new Set(abrufe.map((a) => a.fahrzeug_id))]).toEqual(["f1", "f2", "f3"]);
     for (const a of abrufe) expect(a.status).toBe("offen");
   });
 

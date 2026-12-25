@@ -16,7 +16,13 @@ from .hilfen_ap05 import DEMODATEN, vorschau
 from .hilfen_ha import kontext
 from .hilfen_ws import Umgebung
 
-NAMEN = {"Musterkombi", "Stadtflitzer", "Pendlerlimousine", "Stromer"}
+NAMEN = {
+    "Musterkombi",
+    "Stadtflitzer",
+    "Pendlerlimousine",
+    "Stromer",
+    "Erdgaskombi",
+}
 
 
 @pytest.fixture
@@ -38,6 +44,7 @@ async def test_fix_006_admin_sieht_demofahrzeuge_mit_kaufpreis(instanz):
         2150000,
         1380000,
         3290000,
+        1760000,
         None,
     }
 

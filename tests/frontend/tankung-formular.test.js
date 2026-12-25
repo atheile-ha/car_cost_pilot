@@ -31,6 +31,8 @@ import {
   uhrZurueck,
   umschalten,
   ungueltig,
+  waehle,
+  enthaelt,
 } from "./hilfen-erfassung.js";
 import { adr, DIESEL, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 import fremd from "./fremdwaehrung.json";
@@ -60,9 +62,9 @@ const wert = (el, name) => feld(el, name).value;
 describe("Anordnung (C2)", () => {
   it("zeigt ohne Aufklappen alle Felder in der festgelegten Reihenfolge", async () => {
     const { el } = await bereit();
-    const namen = ["Kilometerstand", "Menge", "Preis je Liter", "Gesamtpreis", "Kraftstoffsorte", "Bordcomputer"];
+    const namen = ["Kilometerstand", "Menge", "Preis je Liter", "Gesamtpreis", "Kraftstoffsorte"];
     const ctrls = namen.map((n) => feld(el, n));
-    ctrls.push(schalter(el, "Vollgetankt"), feld(el, "Datum"), feld(el, "Uhrzeit"));
+    ctrls.push(schalter(el, "Vollgetankt"), feld(el, "Bordcomputer"), feld(el, "Datum"), feld(el, "Uhrzeit"));
     for (const c of ctrls) {
       expect(c).toBeTruthy();
       expect(sichtbarOhneAufklappen(c)).toBe(true);
@@ -90,15 +92,12 @@ describe("Anordnung (C2)", () => {
     expect(beschriftung(bord.labels[0])).not.toContain("(optional)");
   });
 
-  it("Land, Währung, Tags, Kommentar und die Merker liegen im aufklappbaren Bereich", async () => {
+  it("Land, Währung, Tags und Kommentar liegen im aufklappbaren Bereich", async () => {
     const { el } = await bereit();
     const zusammen = suche(el, "details").find((d) => d.textContent.includes("Land, Währung, Tags, Kommentar"));
     expect(zusammen).toBeTruthy();
     expect(zusammen.open).toBe(false);
-    for (const n of ["Land", "Währung", "Kommentar"]) expect(zusammen.contains(feld(el, n))).toBe(true);
-    for (const n of ["Anzeige geschätzt", "km geschätzt", "Tankinhalt geschätzt", "Bordcomputer zurückgesetzt"]) {
-      expect(zusammen.contains(schalter(el, n))).toBe(true);
-    }
+    for (const n of ["Land", "Währung", "Kommentar"]) expect(enthaelt(zusammen, feld(el, n))).toBe(true);
   });
 
   it("Kilometerstand nennt die Kilometer seit der letzten Tankung", async () => {
@@ -255,7 +254,7 @@ describe("Preis (C1, Pflichtprüfung 7)", () => {
   describe("Fremdwährung", () => {
     async function mitFremd(kurs = "0,0402") {
       const r = await mitMenge("40");
-      setze(r.el, "Währung", fremd.waehrung);
+      await waehle(r.el, "Währung", fremd.waehrung);
       await ruhe(4);
       setze(r.el, "Preis je Liter", "37,5");
       setze(r.el, "Kurs", kurs);
@@ -295,10 +294,10 @@ describe("Füllstand (C2, Pflichtprüfung 8)", () => {
 
   it("ist bei Vollgetankt nicht sichtbar und erscheint bei Teilbetankung", async () => {
     const { el } = await bereit();
-    expect(feld(el, "Füllstand danach")).toBeUndefined();
+    expect(feld(el, "Füllstand nachher")).toBeUndefined();
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(4);
-    const f = feld(el, "Füllstand danach");
+    const f = feld(el, "Füllstand nachher");
     expect(f).toBeTruthy();
     expect(sichtbarOhneAufklappen(f)).toBe(true);
     expect(istPflicht(f)).toBe(false);
@@ -309,7 +308,7 @@ describe("Füllstand (C2, Pflichtprüfung 8)", () => {
     await fuelle(el, GUELTIG);
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(4);
-    setze(el, "Füllstand danach", "60");
+    setze(el, "Füllstand nachher", "60");
     await absenden(el);
     expect(werteVon(aufrufe)).toMatchObject({ voll: 0, fuellstand_prozent: 60 });
   });
@@ -319,7 +318,7 @@ describe("Füllstand (C2, Pflichtprüfung 8)", () => {
     await fuelle(el, GUELTIG);
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(4);
-    setze(el, "Füllstand danach", "60");
+    setze(el, "Füllstand nachher", "60");
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(4);
     await absenden(el);
@@ -349,10 +348,10 @@ describe("Füllstand (C2, Pflichtprüfung 8)", () => {
     await fuelle(el, GUELTIG);
     umschalten(schalter(el, "Vollgetankt"));
     await ruhe(4);
-    setze(el, "Füllstand danach", eingabe);
+    setze(el, "Füllstand nachher", eingabe);
     await absenden(el);
     expect(gesendet(aufrufe)).toHaveLength(gueltig ? 1 : 0);
-    expect(ungueltig(el).includes(feld(el, "Füllstand danach"))).toBe(!gueltig);
+    expect(ungueltig(el).includes(feld(el, "Füllstand nachher"))).toBe(!gueltig);
   });
 });
 
@@ -395,7 +394,7 @@ describe("AdBlue (C2, Pflichtprüfung 8)", () => {
   it("der AdBlue-Betrag bleibt bei Fremdwährung in Euro", async () => {
     const { el, aufrufe } = await bereit({ fahrzeuge: [diesel()] });
     await fuelle(el, { km: "5000", liter: "40" });
-    setze(el, "Währung", fremd.waehrung);
+    await waehle(el, "Währung", fremd.waehrung);
     await ruhe(4);
     setze(el, "Preis je Liter", "37,5");
     setze(el, "Kurs", "0,0402");

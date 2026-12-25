@@ -184,6 +184,19 @@ def test_restwert_nach_ende_des_frueheren_besitzes_uebergangen():
     assert k.kosten.wertverlust.restwert_cent == 1_620_000
 
 
+@pytest.mark.parametrize("datum", ["2031-06-01", "2031-09-01"])
+def test_p24_restwert_ab_beginn_des_naechsten_besitzes_zaehlt_nicht(datum):
+    b1 = kauf(beginn="2030-01-01", kaufpreis_cent=2_000_000)
+    b2 = besitz(beginn="2031-06-01", km_beginn=30_000)
+    frueher = restwert("2030-07-02", 1_800_000)
+
+    def wert(restwerte):
+        fall = daten([b1, b2], restwerte=restwerte)
+        return kz.kennzahlen(fall, d("2031-03-01")).kosten.wertverlust.restwert_cent
+
+    assert wert([frueher, restwert(datum, 500_000)]) == wert([frueher])
+
+
 def test_kennzahlen_typ_und_felder():
     k = kz.kennzahlen(zwei_besitze(), d("2031-07-15"))
     assert isinstance(k, typen.Kennzahlen)
@@ -261,9 +274,9 @@ def test_hinweis_codes_feste_liste():
         "fremdwaehrung_abweichung",
         "segment_km_ungueltig",
         "tankung_vor_referenz",
-        "anzeige_bezug_reset",
         "nachzahlung_nicht_berechnet",
         "stromverbrauch_nicht_berechnet",
+        "tankvolumen_fehlt",
     }
 
 

@@ -15,6 +15,7 @@ export class DialogeBasis extends AnsichtBasis {
     _frage: { state: true },
     _formLaeuft: { state: true },
     _meldung: { state: true },
+    _namen: { state: true },
   };
 
   static styles = [
@@ -91,9 +92,28 @@ export class DialogeBasis extends AnsichtBasis {
     this._verwerfen = false;
     this._frage = frage;
     this._meldung = null;
+    if (art === "details" && this.rechte?.verwalten && !this._namen) this._ladeNamen();
+  }
+
+  /** Namen der Benutzer, nur für Admins. Ohne Antwort bleibt die Angabe weg. */
+  async _ladeNamen() {
+    try {
+      const { benutzer } = await this.api.befehl("berechtigungen");
+      this._namen = new Map(benutzer.map((b) => [b.id, b.name]));
+    } catch {
+      this._namen = null;
+    }
+  }
+
+  _erfasser(e) {
+    if (!this.rechte?.verwalten || !this._namen || !e?.erstellt_von) return nothing;
+    const name = this._namen.get(e.erstellt_von) ?? this.t.vw.unbekannt;
+    return html`<p class="leise">${this.t.vw.erfasst_von.replace("{name}", name)}</p>`;
   }
 
   schliesse() {
+    // Fehler des Dialogs gehen mit ihm; Erfolgsmeldungen bleiben.
+    if (this._dialog && this._meldung?.fehler) this._meldung = null;
     this._dialog = null;
     this._verwerfen = false;
     this._frage = false;
@@ -112,17 +132,31 @@ export class DialogeBasis extends AnsichtBasis {
     }
   }
 
+  /** Meldet der umgebenden Ansicht, dass sich Daten geändert haben. */
+  _datenGeaendert() {
+    this.dispatchEvent(new CustomEvent("ccp-daten-geaendert", { bubbles: true, composed: true }));
+  }
+
+  /** Enter und Leertaste öffnen die Einzelansicht eines Listeneintrags. */
+  _eintragTaste(ev, e) {
+    if (ev.target !== ev.currentTarget || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    this.oeffne("details", e);
+  }
+
   _formularGespeichert(ev) {
     ev.stopPropagation();
+    this._datenGeaendert();
     this.schliesse();
-    this._meldung = { text: this.t.gespeichert, fehler: false };
+    this._meldung = { text: ev.detail?.text ?? this.t.gespeichert, fehler: false };
     return this.neuLaden();
   }
 
   _formularNeuLaden(ev) {
     ev.stopPropagation();
+    this._datenGeaendert();
     this.schliesse();
-    this._meldung = { text: ev.detail?.text ?? this.t.fehler_intern, fehler: true };
+    this._meldung = { text: ev.detail.text, fehler: true };
     return this.neuLaden();
   }
 
@@ -136,15 +170,19 @@ export class DialogeBasis extends AnsichtBasis {
     this._beschaeftigt = true;
     try {
       await this.loescheBefehl(e);
+      this._datenGeaendert();
       this.schliesse();
       this._meldung = null;
       await this.neuLaden();
     } catch (err) {
-      this._meldeFehler(err);
       if (this.schliesstBeiVeraltet && (err?.code === "unauthorized" || err?.code === "not_found")) {
         this.schliesse();
+        this._meldeFehler(err);
         await this.neuLaden();
-      } else if (!this.schliesstBeiVeraltet) this._frage = false;
+      } else {
+        this._meldeFehler(err);
+        if (!this.schliesstBeiVeraltet) this._frage = false;
+      }
     } finally {
       this._beschaeftigt = false;
     }
@@ -173,31 +211,43 @@ export class DialogeBasis extends AnsichtBasis {
     </div>`;
   }
 
+  /** Offene Nachfrage: Verwerfen, Löschen der Einzelansicht oder `_frage = {text, ja, tun}`. */
+  nachfrage() {
+    const t = this.t;
+    if (this._verwerfen) {
+      const zurueck = () => (this._verwerfen = false);
+      return { text: t.verwerfen_frage, nein: t.weiter_bearbeiten, ja: t.verwerfen, zurueck, tun: () => this.schliesse() };
+    }
+    if (!this._frage) return null;
+    const basis = { nein: t.abbrechen, zurueck: () => (this._frage = false) };
+    if (this._frage !== true) return { ...basis, gesperrt: this._formLaeuft, ...this._frage };
+    const { eintrag } = this._dialog;
+    return { ...basis, text: this.frageText(eintrag), ja: t.ja_loeschen, gesperrt: this._beschaeftigt, tun: () => this._loescheJa(eintrag) };
+  }
+
+  /** Kleiner Dialog über dem offenen Dialog. */
+  _nachfrageHtml(n) {
+    return html`<ccp-dialog
+      klein
+      .titel=${this.t.bitte_bestaetigen}
+      .sprache=${this.sprache}
+      @ccp-schliessen=${(ev) => {
+        ev.stopPropagation();
+        n.zurueck();
+      }}
+    >
+      <p>${n.text}</p>
+      <div slot="fuss" class="dialogfuss-inhalt">
+        <button type="button" class="knopf" @click=${n.zurueck}>${n.nein}</button>
+        <button type="button" class="knopf haupt gefahr" ?disabled=${n.gesperrt} @click=${n.tun}>${n.ja}</button>
+      </div>
+    </ccp-dialog>`;
+  }
+
   _fuss() {
     const t = this.t;
     const { art, eintrag } = this._dialog;
-    if (this._verwerfen) {
-      return html`<div slot="fuss" class="dialogfuss-inhalt">
-        <span class="links">${t.verwerfen_frage}</span>
-        <button type="button" class="knopf" @click=${() => (this._verwerfen = false)}>${t.weiter_bearbeiten}</button>
-        <button type="button" class="knopf haupt gefahr" @click=${() => this.schliesse()}>${t.verwerfen}</button>
-      </div>`;
-    }
     if (art !== "details") return this.formularFuss(art, eintrag);
-    if (this._frage) {
-      return html`<div slot="fuss" class="dialogfuss-inhalt">
-        <span class="links">${this.frageText(eintrag)}</span>
-        <button type="button" class="knopf" @click=${() => (this._frage = false)}>${t.abbrechen}</button>
-        <button
-          type="button"
-          class="knopf haupt gefahr"
-          ?disabled=${this._beschaeftigt}
-          @click=${() => this._loescheJa(eintrag)}
-        >
-          ${t.ja_loeschen}
-        </button>
-      </div>`;
-    }
     const aendern = this.darfAendern(eintrag);
     const loeschen = this.darfLoeschen(eintrag);
     if (!aendern && !loeschen) return nothing;
@@ -211,20 +261,37 @@ export class DialogeBasis extends AnsichtBasis {
     </div>`;
   }
 
+  /** Zusatz in der Titelzeile des Hauptdialogs. */
+  kopfHtml() {
+    return nothing;
+  }
+
+  /** Weitere Dialoge über dem Hauptdialog. */
+  zusatzHtml() {
+    return nothing;
+  }
+
   dialogHtml() {
     if (!this._dialog) return nothing;
     const { art, eintrag } = this._dialog;
+    const nachfrage = this.nachfrage();
     return html`<ccp-dialog
       .titel=${this.dialogTitel(art, eintrag)}
       .sprache=${this.sprache}
       ?schmal=${this.schmal}
+      ?breit=${art === "kosten" || art === "tankungen"}
       @ccp-schliessen=${(ev) => {
         ev.stopPropagation();
-        this._schliessenAnfrage();
+        this.schliesse();
       }}
     >
-      ${this.meldungHtml(true)}
-      ${art === "details" ? this.detailKoerper(eintrag) : this.formular(art, eintrag)} ${this._fuss()}
-    </ccp-dialog>`;
+      ${this.kopfHtml()} ${this.meldungHtml(true)}
+      ${art === "details"
+        ? html`${this.detailKoerper(eintrag)} ${this._erfasser(eintrag)}`
+        : this.formular(art, eintrag)}
+      ${nachfrage ? nothing : this._fuss()}
+    </ccp-dialog>
+    ${this.zusatzHtml()}
+    ${nachfrage ? this._nachfrageHtml(nachfrage) : nothing}`;
   }
 }

@@ -1,19 +1,35 @@
-// Einstellungen (nur Admins): Kategorien, Auswahllisten, Aufbewahrung und Version.
+// Einstellungen: Darstellung für alle; Standardwerte, Auswahllisten, Aufbewahrung und Version nur für Admins.
 import { css, html, live, nothing } from "../vendor/lit/lit-all.min.js";
 import { eingabefeld } from "../formular.js";
-import { einstellungen, formular, grundstile, karten, knoepfe, rueckmeldung } from "../stile.js";
+import "../bausteine/auswahlfeld.js";
+import { umschaltgruppe } from "../bausteine/wahl.js";
+import { laenderEintraege, waehrungsEintraege } from "../laender.js";
+import { auswahl, einstellungen, formular, grundstile, karten, knoepfe, rueckmeldung } from "../stile.js";
 import { symbol } from "../symbole.js";
 import { AnsichtBasis } from "./basis.js";
+import "./verwaltung-fahrzeuge.js";
+import "./verwaltung-regeln.js";
+import "./verwaltung-papierkorb.js";
+import "./verwaltung-berechtigungen.js";
+import "./verwaltung-protokoll.js";
 
 const ARTEN = ["benzin", "diesel", "lpg", "cng"];
 const MAX_NAME = 60;
+const DARSTELLUNGEN = ["auto", "hell", "dunkel"];
 const ABSCHNITTE = [
+  ["darstellung", "darstellung"],
   ["kategorien", "abschnitt_kategorien"],
   ["sorten", "abschnitt_sorten"],
   ["tags", "tags"],
-  ["aufbewahrung", "abschnitt_aufbewahrung"],
+  ["fahrzeuge", "bereich_fahrzeuge"],
+  ["regeln", "bereich_regeln"],
+  ["papierkorb", "bereich_papierkorb"],
+  ["berechtigungen", "bereich_berechtigungen"],
   ["ueber", "abschnitt_ueber"],
+  ["protokoll", "bereich_protokoll"],
 ];
+/** Bereiche mit eigener Ansicht; sie werden nur bei Auswahl erzeugt. */
+const EIGENE = ["fahrzeuge", "regeln", "papierkorb", "berechtigungen", "protokoll"];
 
 /** Ganze Zahl im Bereich oder null. */
 function ganzeZahl(text, von, bis) {
@@ -21,13 +37,31 @@ function ganzeZahl(text, von, bis) {
   return n >= von && n <= bis ? n : null;
 }
 
+const NAME_EINZEILIG = 24;
+
+/** Kopie von `werte`, in der der Eintrag von `von` an der Stelle `nach` steht. */
+const verschoben = (werte, von, nach) => {
+  const neu = [...werte];
+  neu.splice(nach, 0, ...neu.splice(von, 1));
+  return neu;
+};
+
 export class Verwaltung extends AnsichtBasis {
   static properties = {
     ...AnsichtBasis.properties,
+    rechte: { attribute: false },
+    stand: {},
+    unterpfad: {},
+    zeitzone: { attribute: false },
+    _darstellung: { state: true },
+    _land: { state: true },
+    _waehrung: { state: true },
     _auswahl: { state: true },
     _abschnitt: { state: true },
     _kat: { state: true },
     _gesperrt: { state: true },
+    _zug: { state: true },
+    _ansage: { state: true },
     _meldung: { state: true },
     _neu: { state: true },
     _neuFehler: { state: true },
@@ -44,12 +78,31 @@ export class Verwaltung extends AnsichtBasis {
     karten,
     einstellungen,
     rueckmeldung,
+    auswahl,
     css`
       [hidden] {
         display: none !important;
       }
       h1 {
         margin-bottom: 16px;
+      }
+      /* Bereichsleiste oben, bei Platzmangel waagerecht scrollbar */
+      .einstellungen {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      /* Schatten am Rand zeigen, dass die Leiste weitergeht. */
+      .abschnitte {
+        display: flex;
+        overflow-x: auto;
+        background:
+          linear-gradient(to right, var(--ccp-rollmaske) 40%, transparent) left / 40px 100% no-repeat local,
+          linear-gradient(to left, var(--ccp-rollmaske) 40%, transparent) right / 40px 100% no-repeat local,
+          radial-gradient(farthest-side at 0 50%, var(--ccp-rollschatten), transparent) left / 16px 100% no-repeat scroll,
+          radial-gradient(farthest-side at 100% 50%, var(--ccp-rollschatten), transparent) right / 16px 100% no-repeat scroll;
+      }
+      .abschnitte button {
+        white-space: nowrap;
+        flex: none;
       }
       .zwei {
         display: grid;
@@ -88,7 +141,22 @@ export class Verwaltung extends AnsichtBasis {
         clip-path: inset(50%);
         white-space: nowrap;
       }
-      .zeile input.name {
+      .griff {
+        flex: none;
+        cursor: grab;
+        touch-action: none;
+      }
+      .zeile.gezogen {
+        background: var(--ccp-ton);
+      }
+      .zeile textarea.name {
+        field-sizing: content;
+        height: auto;
+        padding: 10px 8px;
+        line-height: 20px;
+        resize: none;
+      }
+      .zeile .name {
         flex: 1;
         min-width: 0;
         height: var(--ccp-hoehe);
@@ -99,10 +167,10 @@ export class Verwaltung extends AnsichtBasis {
         font: inherit;
         padding: 0 8px;
       }
-      .zeile input.name:hover {
+      .zeile .name:hover {
         border-color: var(--ccp-rand);
       }
-      .zeile.aus input.name {
+      .zeile.aus .name {
         color: var(--ccp-leise);
       }
       .punkt {
@@ -172,9 +240,14 @@ export class Verwaltung extends AnsichtBasis {
   constructor() {
     super();
     this._auswahl = null;
-    this._abschnitt = "kategorien";
+    this._abschnitt = "darstellung";
+    this._darstellung = "auto";
+    this._land = "";
+    this._waehrung = "";
     this._kat = null;
     this._gesperrt = false;
+    this._zug = null;
+    this._ansage = "";
     this._meldung = null;
     this._neu = {};
     this._neuFehler = {};
@@ -182,17 +255,27 @@ export class Verwaltung extends AnsichtBasis {
     this._monate = "";
     this._gespeichert = { tage: 0, monate: 0 };
     this._aufFehler = {};
+    this._bereiche = {};
   }
 
   async laden() {
+    const eigene = this.api.eigeneEinstellungen().catch(() => null);
+    if (!this.rechte?.verwalten) return { eigene: await eigene };
     const [einst, auswahl] = await Promise.all([this.api.einstellungen(), this.api.auswahllisten()]);
-    return { einst, auswahl };
+    return { eigene: await eigene, einst, auswahl };
   }
 
   willUpdate(geaendert) {
     super.willUpdate(geaendert);
+    if (geaendert.has("unterpfad")) {
+      this._abschnitt = ABSCHNITTE.find(([s]) => s === this.unterpfad)?.[0] ?? "darstellung";
+    }
     if (geaendert.has("_daten") && this._daten) {
-      const { einst, auswahl } = this._daten;
+      const { eigene, einst, auswahl } = this._daten;
+      this._darstellung = DARSTELLUNGEN.includes(eigene?.darstellung) ? eigene.darstellung : "auto";
+      if (!einst) return;
+      this._land = einst.standard_land;
+      this._waehrung = einst.standard_waehrung;
       this._auswahl = auswahl;
       this._tage = String(einst.papierkorb_tage);
       this._monate = String(einst.protokoll_monate);
@@ -258,10 +341,85 @@ export class Verwaltung extends AnsichtBasis {
     return { wert, fehler };
   }
 
-  _verschoben(werte, i, schritt) {
-    const neu = [...werte];
-    [neu[i], neu[i + schritt]] = [neu[i + schritt], neu[i]];
-    return neu;
+  /** Reihenfolge der Anzeige; während des Ziehens ist die Verschiebung vorweggenommen. */
+  _reihe(werte) {
+    const zug = this._zug;
+    return zug?.basis === werte ? verschoben(werte, zug.von, zug.nach) : werte;
+  }
+
+  /** Speichert die neue Stelle, sagt sie an und hält den Fokus am Griff des Eintrags. */
+  async _ordne(basis, von, nach, name, speichern, liste) {
+    if (this._gesperrt || nach === von || nach < 0 || nach >= basis.length) return;
+    this._ansage = "";
+    await speichern(verschoben(basis, von, nach));
+    if (this._meldung?.fehler) return;
+    this._ansage = this.t.stelle.replace("{name}", name).replace("{n}", nach + 1).replace("{m}", basis.length);
+    await this.updateComplete;
+    liste.querySelectorAll(".griff")[nach]?.focus();
+  }
+
+  _griff(basis, i, name, ordne) {
+    const text = `${this.t.verschieben}: ${name}`;
+    return html`<button
+      type="button"
+      class="symbolknopf griff"
+      aria-label=${text}
+      title=${text}
+      aria-disabled=${String(this._gesperrt)}
+      @keydown=${(e) => {
+        const schritt = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!schritt) return;
+        e.preventDefault();
+        ordne(i, i + schritt, e.currentTarget.closest("ul"));
+      }}
+      @pointerdown=${(e) => {
+        if (this._gesperrt || e.button > 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        this._zug = { basis, von: i, nach: i };
+      }}
+      @pointermove=${(e) => {
+        if (!this._zug) return;
+        const zeilen = [...e.currentTarget.closest("ul").children];
+        const nach = zeilen.findIndex((z) => e.clientY < z.getBoundingClientRect().bottom);
+        this._zug = { ...this._zug, nach: nach < 0 ? zeilen.length - 1 : nach };
+      }}
+      @pointerup=${(e) => {
+        const zug = this._zug;
+        this._zug = null;
+        if (zug) ordne(zug.von, zug.nach, e.currentTarget.closest("ul"));
+      }}
+      @pointercancel=${() => (this._zug = null)}
+    >
+      ${symbol("griff")}
+    </button>`;
+  }
+
+  /** Name als Feld; lange Namen brechen in einem mehrzeiligen Feld um. */
+  _namensfeld(wert, label, gesperrt, bei) {
+    if (wert.length <= NAME_EINZEILIG) {
+      return html`<input
+        class="name"
+        type="text"
+        aria-label=${label ?? nothing}
+        .value=${live(wert)}
+        ?disabled=${gesperrt}
+        @change=${(e) => bei(e.target.value)}
+      />`;
+    }
+    return html`<textarea
+      class="name"
+      rows=${Math.ceil(wert.length / NAME_EINZEILIG)}
+      aria-label=${label ?? nothing}
+      .value=${live(wert)}
+      ?disabled=${gesperrt}
+      @keydown=${(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        e.target.blur();
+      }}
+      @change=${(e) => bei(e.target.value)}
+    ></textarea>`;
   }
 
   _kategorie(i, aenderung) {
@@ -278,12 +436,6 @@ export class Verwaltung extends AnsichtBasis {
     const wert = roh.trim();
     const name = wert === "" || wert === this.t.kat[k.schluessel] ? null : wert;
     return this._kategorie(i, { name });
-  }
-
-  _kategorieMischen(i, schritt) {
-    const neu = [...this._auswahl.kategorien];
-    [neu[i], neu[i + schritt]] = [neu[i + schritt], neu[i]];
-    return this._speichere("kategorien", neu);
   }
 
   _benenneUm(liste, gruppe, alt, roh) {
@@ -305,10 +457,6 @@ export class Verwaltung extends AnsichtBasis {
   _entferne(liste, gruppe, i) {
     const werte = this._hole(liste, gruppe).filter((_, j) => j !== i);
     return this._speichere(liste, this._komplett(liste, gruppe, werte));
-  }
-
-  _verschiebe(liste, gruppe, i, schritt) {
-    return this._speichere(liste, this._komplett(liste, gruppe, this._verschoben(this._hole(liste, gruppe), i, schritt)));
   }
 
   _fuegeHinzu(liste, gruppe, schluessel) {
@@ -335,6 +483,76 @@ export class Verwaltung extends AnsichtBasis {
     }
   }
 
+  /** Wirkt sofort; schlägt das Speichern fehl, gilt wieder der alte Wert. */
+  async _waehleDarstellung(wert) {
+    const alt = this._darstellung;
+    this._meldung = null;
+    this._setzeDarstellung(wert);
+    try {
+      await this.api.eigeneEinstellungSpeichern("darstellung", wert);
+    } catch (fehler) {
+      this._setzeDarstellung(alt);
+      this._fehlerMelden(fehler);
+    }
+  }
+
+  _setzeDarstellung(wert) {
+    this._darstellung = wert;
+    this.dispatchEvent(new CustomEvent("ccp-darstellung", { detail: { wert }, bubbles: true, composed: true }));
+  }
+
+  async _speichereStandardwerte() {
+    this._meldung = null;
+    try {
+      await this.api.einstellungenSpeichern({ standard_land: this._land, standard_waehrung: this._waehrung });
+      Object.assign(this._daten.einst, { standard_land: this._land, standard_waehrung: this._waehrung });
+      this._meldung = { fehler: false, text: this.t.gespeichert };
+    } catch (fehler) {
+      this._fehlerMelden(fehler);
+    }
+  }
+
+  _darstellungAbschnitt() {
+    const t = this.t;
+    return html`<section class="karte">
+        <h3>${t.darstellung}</h3>
+        ${umschaltgruppe({
+          eintraege: DARSTELLUNGEN.map((wert) => ({ wert, text: t[`darstellung_${wert}`] })),
+          gewaehlt: this._darstellung,
+          bei: (wert) => this._waehleDarstellung(wert),
+          beschriftung: t.darstellung,
+        })}
+      </section>
+      ${this.rechte?.verwalten ? this._standardwerte() : nothing}`;
+  }
+
+  _standardwerte() {
+    const t = this.t;
+    return html`<section class="karte">
+      <h3>${t.standardwerte}</h3>
+      <p class="hinweis">${t.standardwerte_hinweis}</p>
+      <div class="aufbewahrung">
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.standardland}
+          .wert=${this._land}
+          .eintraege=${laenderEintraege(this.sprache)}
+          @ccp-geaendert=${(e) => (this._land = e.detail.wert)}
+        ></ccp-auswahlfeld>
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.standardwaehrung}
+          .wert=${this._waehrung}
+          .eintraege=${waehrungsEintraege(this.sprache)}
+          @ccp-geaendert=${(e) => (this._waehrung = e.detail.wert)}
+        ></ccp-auswahlfeld>
+        <div><button type="button" class="knopf haupt" @click=${this._speichereStandardwerte}>${t.speichern}</button></div>
+      </div>
+    </section>`;
+  }
+
   // ------------------------------------------------------------------ Darstellung
   _symbolknopf(name, text, aktion, gesperrt) {
     return html`<button
@@ -358,11 +576,15 @@ export class Verwaltung extends AnsichtBasis {
     const kategorien = this._auswahl.kategorien;
     const sperre = this._gesperrt;
     const aktive = kategorien.filter((k) => k.aktiv).length;
+    const ordne = (von, nach, ul) =>
+      this._ordne(kategorien, von, nach, this._kategorieName(kategorien[von]), (neu) => this._speichere("kategorien", neu), ul);
     return html`<ul>
-      ${kategorien.map((k, i) => {
+      ${this._reihe(kategorien).map((k, stelle) => {
+        const i = kategorien.indexOf(k);
         const name = this._kategorieName(k);
         const letzte = k.aktiv && aktive === 1;
-        return html`<li class=${k.aktiv ? "zeile" : "zeile aus"}>
+        return html`<li class=${this._zug?.basis === kategorien && this._zug.nach === stelle ? "zeile gezogen" : k.aktiv ? "zeile" : "zeile aus"}>
+          ${this._griff(kategorien, stelle, name, ordne)}
           <button
             type="button"
             class="symbolknopf"
@@ -373,14 +595,7 @@ export class Verwaltung extends AnsichtBasis {
           >
             <span class="punkt" style=${`--farbe: var(--ccp-d-${k.schluessel}, var(--ccp-leise))`}></span>
           </button>
-          <input
-            class="name"
-            type="text"
-            aria-label=${name}
-            .value=${live(name)}
-            ?disabled=${sperre}
-            @change=${(e) => this._kategorieUmbenennen(i, e.target.value)}
-          />
+          ${this._namensfeld(name, name, sperre, (w) => this._kategorieUmbenennen(i, w))}
           <label class=${k.aktiv ? "symbolknopf auge" : "symbolknopf auge aus"} title=${t.anzeigen}>
             <input
               type="checkbox"
@@ -392,8 +607,6 @@ export class Verwaltung extends AnsichtBasis {
             />
             ${symbol("auge")}
           </label>
-          ${this._symbolknopf("hoch", t.nach_oben, () => this._kategorieMischen(i, -1), sperre || i === 0)}
-          ${this._symbolknopf("runter", t.nach_unten, () => this._kategorieMischen(i, 1), sperre || i === kategorien.length - 1)}
         </li>`;
       })}
     </ul>`;
@@ -404,22 +617,17 @@ export class Verwaltung extends AnsichtBasis {
     const t = this.t;
     const werte = this._hole(liste, gruppe);
     const sperre = this._gesperrt;
+    const speichern = (neu) => this._speichere(liste, this._komplett(liste, gruppe, neu));
+    const ordne = (von, nach, ul) => this._ordne(werte, von, nach, werte[von], speichern, ul);
     return html`<ul>
-        ${werte.map(
-          (wert, i) => html`<li class="zeile">
+        ${this._reihe(werte).map(
+          (wert, stelle) => html`<li class=${this._zug?.basis === werte && this._zug.nach === stelle ? "zeile gezogen" : "zeile"}>
+            ${this._griff(werte, stelle, wert, ordne)}
             <label class="namenfeld">
               <span class="nurlesen">${wert}</span>
-              <input
-                class="name"
-                type="text"
-                .value=${live(wert)}
-                ?disabled=${sperre}
-                @change=${(e) => this._benenneUm(liste, gruppe, wert, e.target.value)}
-              />
+              ${this._namensfeld(wert, null, sperre, (w) => this._benenneUm(liste, gruppe, wert, w))}
             </label>
-            ${this._symbolknopf("korb", t.entfernen, () => this._entferne(liste, gruppe, i), sperre)}
-            ${this._symbolknopf("hoch", t.nach_oben, () => this._verschiebe(liste, gruppe, i, -1), sperre || i === 0)}
-            ${this._symbolknopf("runter", t.nach_unten, () => this._verschiebe(liste, gruppe, i, 1), sperre || i === werte.length - 1)}
+            ${this._symbolknopf("korb", t.entfernen, () => this._entferne(liste, gruppe, werte.indexOf(wert)), sperre)}
           </li>`,
         )}
       </ul>
@@ -509,32 +717,64 @@ export class Verwaltung extends AnsichtBasis {
       <dl>
         <dt>${this.t.version}</dt>
         <dd>${this.version}</dd>
+        <dt>${this.t.stand}</dt>
+        <dd>${this.stand}</dd>
       </dl>
       <p class="hinweis">${this.t.ueber_text}</p>
     </section>`;
   }
 
+  _oeffneBereich(schluessel) {
+    this._abschnitt = schluessel;
+    const adresse = `/car_cost_pilot/verwaltung/${schluessel}`;
+    this.dispatchEvent(new CustomEvent("ccp-navigieren", { detail: { adresse }, bubbles: true, composed: true }));
+  }
+
+  updated(geaendert) {
+    super.updated(geaendert);
+    // Der aktive Bereich liegt auch in der rollenden Leiste im sichtbaren Teil.
+    this.renderRoot
+      .querySelector('.abschnitte [aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }
+
+  _eigenerBereich(schluessel) {
+    const el = (this._bereiche[schluessel] ??= document.createElement(`ccp-verwaltung-${schluessel}`));
+    for (const k of ["api", "sprache", "heute", "schmal", "version", "rechte", "zeitzone"]) el[k] = this[k];
+    return el;
+  }
+
   inhalt() {
     const t = this.t;
     const m = this._meldung;
+    const meldung = m ? html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>` : nothing;
+    if (!this.rechte?.verwalten) {
+      if (EIGENE.includes(this.unterpfad)) return html`<ccp-kein-zugriff .sprache=${this.sprache}></ccp-kein-zugriff>`;
+      return html`${meldung}${this._darstellungAbschnitt()}`;
+    }
     const bereiche = {
+      darstellung: this._darstellungAbschnitt(),
       kategorien: this._kategorien(),
       sorten: this._sorten(),
       tags: this._tags(),
-      aufbewahrung: this._aufbewahrung(),
       ueber: this._ueber(),
     };
-    return html`${m ? html`<p class="meldung ${m.fehler ? "fehler" : ""}" role=${m.fehler ? "alert" : "status"}>${m.text}</p>` : nothing}
+    return html`${meldung}
+      <p class="nurlesen" aria-live="polite">${this._ansage}</p>
       <div class="einstellungen">
-        <nav class="abschnitte">
+        <nav class="abschnitte" data-rollt>
           ${ABSCHNITTE.map(
             ([schluessel, text]) =>
-              html`<button type="button" aria-pressed=${String(this._abschnitt === schluessel)} @click=${() => (this._abschnitt = schluessel)}>
+              html`<button type="button" aria-pressed=${String(this._abschnitt === schluessel)} @click=${() => this._oeffneBereich(schluessel)}>
                 ${t[text]}
               </button>`,
           )}
         </nav>
-        <div>${ABSCHNITTE.map(([schluessel]) => html`<div ?hidden=${this._abschnitt !== schluessel}>${bereiche[schluessel]}</div>`)}</div>
+        <div>
+          ${EIGENE.includes(this._abschnitt)
+            ? html`${this._eigenerBereich(this._abschnitt)}${this._abschnitt === "papierkorb" ? this._aufbewahrung() : nothing}`
+            : Object.entries(bereiche).map(([s, inhalt]) => html`<div ?hidden=${this._abschnitt !== s}>${inhalt}</div>`)}
+        </div>
       </div>`;
   }
 }

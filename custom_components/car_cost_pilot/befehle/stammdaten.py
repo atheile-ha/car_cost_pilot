@@ -4,10 +4,22 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from ..kern.daten import berechtigung, papierkorb, pruefungen, zugriff
+from ..kern.daten import (
+    berechtigung,
+    bild,
+    papierkorb,
+    pruefungen,
+    regelbuchung,
+    zugriff,
+)
 from ..kern.daten.fehler import NICHT_VORHANDEN, NichtGefunden
 from . import schema
 from .grundlagen import Anfrage, Befehl
+
+STANDARD_LAND = "DE"
+STANDARD_WAEHRUNG = "EUR"
+_EINNAHMEN = ("einnahme", "einnahme_energie")
+_LADUNG_PFLICHT = ("fahrzeug_id", "start", "km", "wh_gemessen", "betrag_cent")
 
 
 def vorhanden(a: Anfrage, tabelle: str, eintrag_id: str) -> dict:
@@ -43,6 +55,7 @@ def _speichern(tabelle: str) -> Befehl:
     def ausfuehren(a: Anfrage, daten: dict) -> dict | None:
         werte = dict(daten["werte"])
         eintrag_id = daten.get("eintrag_id")
+        vorher = None
         if eintrag_id is None:
             pruefen_aenderung(a, tabelle, "anlegen", None, werte)
             eintrag_id = zugriff.anlegen(a.v, tabelle, werte, a.kontext)
@@ -53,13 +66,62 @@ def _speichern(tabelle: str) -> Befehl:
                 werte["status"] = "gebucht"
             pruefen_aenderung(a, tabelle, "aendern", vorher, werte)
             zugriff.aendern(a.v, tabelle, eintrag_id, werte, a.kontext)
-        return gefiltert(a, tabelle, zugriff.lesen(a.v, tabelle, eintrag_id))
+        datensatz = zugriff.lesen(a.v, tabelle, eintrag_id)
+        # Geprüft wird der Stand nach der Änderung; ein Fehler verwirft alles.
+        if tabelle == "fahrzeug":
+            _sorte_pruefen(a, datensatz, werte)
+        elif tabelle in ("kostenposten", "regel"):
+            _unterart_pruefen(a, datensatz, vorher)
+        if tabelle == "regel":
+            return _regel_gespeichert(a, datensatz, werte)
+        return gefiltert(a, tabelle, datensatz)
 
     vorgang = {
         "tankung": "belege_schreiben",
         "kostenposten": "kostenposten_schreiben",
     }.get(tabelle, "stammdaten_schreiben")
     return Befehl(vorgang, schema.speichern(tabelle), ausfuehren)
+
+
+def _unterart_pruefen(a: Anfrage, datensatz: dict, vorher: dict | None) -> None:
+    """Die Unterart muss zur Kategorie passen; ein unverändertes Paar bleibt gültig."""
+    paar = (datensatz["kategorie"], datensatz["unterart"])
+    if not paar[1] or (vorher and paar == (vorher["kategorie"], vorher["unterart"])):
+        return
+    if paar[1] not in _wirksam(a)["unterarten"].get(paar[0], ()):
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte unterart.", "unterart", "unterart_passt_nicht"
+        )
+
+
+def _sorte_pruefen(a: Anfrage, fahrzeug: dict, werte: dict) -> None:
+    """Die Standardsorte muss zur Kraftstoffart passen."""
+    sorte = fahrzeug["kraftstoffsorte_standard"]
+    if not sorte or not {"kraftstoffart", "kraftstoffsorte_standard"} & werte.keys():
+        return
+    sorten = _wirksam(a)["kraftstoffsorten"]
+    if sorte not in sorten.get(fahrzeug["kraftstoffart"], ()):
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte kraftstoffsorte_standard.",
+            "kraftstoffsorte_standard",
+            "sorte_passt_nicht",
+        )
+
+
+def _regel_gespeichert(a: Anfrage, regel: dict, werte: dict) -> dict:
+    """Einnahmen sind negativ; fällige Posten werden sofort gebucht."""
+    if (
+        {"kategorie", "betraege"} & werte.keys()
+        and regel["kategorie"] in _EINNAHMEN
+        and any(stufe["betrag_cent"] > 0 for stufe in regel["betraege"])
+    ):
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte betraege.", "betraege", "einnahme_positiv"
+        )
+    kontext = zugriff.Kontext(None, a.kontext.zeitpunkt, "regel")
+    gebucht = regelbuchung.regel_buchen(a.v, regel["id"], a.heute, kontext)
+    ergebnis = gefiltert(a, "regel", zugriff.lesen(a.v, "regel", regel["id"]))
+    return ergebnis | {"gebucht": gebucht}
 
 
 def _loeschen(tabelle: str, vorgang: str) -> Befehl:
@@ -206,7 +268,14 @@ def _wirksam(a: Anfrage) -> dict:
 
 
 def _auswahllisten(a: Anfrage, daten: dict) -> dict:
-    return _wirksam(a)
+    return _wirksam(a) | {
+        "vorgaben": {
+            "land": zugriff.einstellung_lesen(a.v, "standard_land", STANDARD_LAND),
+            "waehrung": zugriff.einstellung_lesen(
+                a.v, "standard_waehrung", STANDARD_WAEHRUNG
+            ),
+        }
+    }
 
 
 def einstellung_speichern(a: Anfrage, schluessel: str, wert: object) -> None:
@@ -340,7 +409,189 @@ def _tankung_speichern() -> Befehl:
     return Befehl(einfach.vorgang, einfach.schema, ausfuehren)
 
 
+def _adblue_speichern(a: Anfrage, daten: dict) -> dict | None:
+    fahrzeug = vorhanden(a, "fahrzeug", daten["fahrzeug_id"])
+    if fahrzeug["kraftstoffart"] != "diesel":
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte fahrzeug_id.",
+            "fahrzeug_id",
+            "adblue_nur_diesel",
+        )
+    posten = _adblue_posten(a, daten, daten)
+    posten["bemerkung"] = daten.get("kommentar")
+    pruefen_aenderung(a, "kostenposten", "anlegen", None, posten)
+    eintrag_id = zugriff.anlegen(a.v, "kostenposten", posten, a.kontext)
+    return gefiltert(a, "kostenposten", zugriff.lesen(a.v, "kostenposten", eintrag_id))
+
+
+def _ladungen(a: Anfrage, daten: dict) -> dict:
+    return liste(a, "ladung", zugriff.auflisten(a.v, "ladung", daten["fahrzeug_id"]))
+
+
+def _integration_schuetzen(ladung: dict, art: str, werte: dict) -> None:
+    """Ladungen aus einer Integration lassen sich nur ergänzen, auch vom Verwalter."""
+    if ladung["herkunft"] == "manuell":
+        return
+    if art == "aendern" and werte.keys() <= berechtigung.ERGAENZUNGEN_LADUNG:
+        return
+    raise berechtigung.KeinZugriff
+
+
+def _ladestand_pruefen(ladung: dict, werte: dict) -> None:
+    vor, nach = ladung.get("soc_vor"), ladung.get("soc_nach")
+    if not {"soc_vor", "soc_nach"} & werte.keys() or vor is None or nach is None:
+        return
+    if vor >= nach:
+        raise pruefungen.UngueltigeDaten(
+            "Ungültiger Wert in Spalte soc_nach.", "soc_nach", "ladestand"
+        )
+
+
+def _ladung_speichern() -> Befehl:
+    def ausfuehren(a: Anfrage, daten: dict) -> dict:
+        werte = dict(daten["werte"])
+        eintrag_id = daten.get("eintrag_id")
+        vorher = None
+        if eintrag_id is None:
+            for feld in _LADUNG_PFLICHT:
+                if feld not in werte:
+                    raise pruefungen.ungueltig(feld)
+        else:
+            vorher = vorhanden(a, "ladung", eintrag_id)
+            pruefen_aenderung(a, "ladung", "aendern", vorher, werte)
+            _integration_schuetzen(vorher, "aendern", werte)
+        if "fahrzeug_id" in werte and (
+            vorher is None or werte["fahrzeug_id"] != vorher["fahrzeug_id"]
+        ):
+            vorhanden(a, "fahrzeug", werte["fahrzeug_id"])
+            besitze = zugriff.auflisten(a.v, "besitz", werte["fahrzeug_id"])
+            if _beendet(besitze[-1] if besitze else None, a.heute):
+                raise pruefungen.ungueltig("fahrzeug_id")
+        if (
+            "start" in werte
+            and datetime.fromisoformat(werte["start"]) > a.kontext.zeitpunkt
+        ):
+            raise pruefungen.ungueltig("start")
+        _ladestand_pruefen((vorher or {}) | werte, werte)
+        if vorher is None:
+            werte["herkunft"] = "manuell"
+            pruefen_aenderung(a, "ladung", "anlegen", None, werte)
+            eintrag_id = zugriff.anlegen(a.v, "ladung", werte, a.kontext)
+        else:
+            zugriff.aendern(a.v, "ladung", eintrag_id, werte, a.kontext)
+        return gefiltert(a, "ladung", zugriff.lesen(a.v, "ladung", eintrag_id))
+
+    return Befehl("belege_schreiben", schema.LADUNG_SPEICHERN, ausfuehren)
+
+
+def _ladung_loeschen() -> Befehl:
+    einfach = _loeschen("ladung", "belege_schreiben")
+
+    def ausfuehren(a: Anfrage, daten: dict) -> dict:
+        ladung = vorhanden(a, "ladung", daten["eintrag_id"])
+        _integration_schuetzen(ladung, "loeschen", {})
+        return einfach.ausfuehren(a, daten)
+
+    return Befehl(einfach.vorgang, einfach.schema, ausfuehren)
+
+
+def _eigene_einstellungen(a: Anfrage, daten: dict) -> dict:
+    return zugriff.benutzer_einstellungen_lesen(a.v, a.benutzer.id)
+
+
+def _eigene_einstellung_speichern(a: Anfrage, daten: dict) -> dict:
+    schluessel = daten["schluessel"]
+    if not isinstance(schluessel, str):
+        raise pruefungen.ungueltig("schluessel")
+    zugriff.benutzer_einstellung_setzen(
+        a.v, a.benutzer.id, schluessel, daten["wert"], a.kontext
+    )
+    return {}
+
+
+_VORSCHLAGSFELDER = ("durchgefuehrt_von", "material")
+_MAX_VORSCHLAEGE = 200
+_MAX_VORSCHLAGSLAENGE = 120
+
+
+def _vorschlaege(a: Anfrage, daten: dict) -> dict:
+    feld = daten["feld"]
+    fahrzeug_id = daten.get("fahrzeug_id")
+    if feld not in _VORSCHLAGSFELDER or (feld == "material") != (
+        fahrzeug_id is not None
+    ):
+        raise pruefungen.ungueltig("feld")
+    if fahrzeug_id is None:
+        fahrzeuge = [f["id"] for f in zugriff.auflisten(a.v, "fahrzeug")]
+    else:
+        fahrzeuge = [vorhanden(a, "fahrzeug", fahrzeug_id)["id"]]
+    alle = a.rechte.finanzdetails or a.rechte.verwalten
+    zaehler: dict[str, list] = {}
+    for fid in fahrzeuge:
+        for posten in zugriff.auflisten(a.v, "kostenposten", fid):
+            if not alle and posten.get("erstellt_von") != a.benutzer.id:
+                continue
+            quellen = [posten]
+            if feld == "material":
+                quellen += posten["positionen"] or []
+            for quelle in quellen:
+                wert = (quelle.get(feld) or "").strip()
+                if not wert or len(wert) > _MAX_VORSCHLAGSLAENGE:
+                    continue
+                eintrag = zaehler.setdefault(wert.casefold(), [{}, ""])
+                eintrag[0][wert] = eintrag[0].get(wert, 0) + 1
+                eintrag[1] = max(eintrag[1], posten["datum"])
+    rangfolge = []
+    for schreibweisen, neuestes in zaehler.values():
+        haeufig = max(schreibweisen, key=lambda s: schreibweisen[s])
+        rangfolge.append((-sum(schreibweisen.values()), _umkehr(neuestes), haeufig))
+    rangfolge.sort()
+    return {"werte": [r[2] for r in rangfolge[:_MAX_VORSCHLAEGE]]}
+
+
+def _umkehr(text: str) -> tuple:
+    """Sortierschlüssel: neuestes Datum zuerst."""
+    return tuple(-ord(z) for z in text)
+
+
+def _bilder_klein(a: Anfrage, d: dict) -> dict:
+    return {"bilder": bild.klein_lesen(a.v, d.get("fahrzeug_ids"))}
+
+
+def _bild_gross(a: Anfrage, d: dict) -> dict:
+    return {"gross": bild.gross_lesen(a.v, d["fahrzeug_id"])}
+
+
+def _bild_speichern(a: Anfrage, d: dict) -> dict:
+    bild.speichern(a.v, d["fahrzeug_id"], d["klein"], d["gross"], a.kontext)
+    return {}
+
+
+def _bild_loeschen(a: Anfrage, d: dict) -> dict:
+    bild.loeschen(a.v, d["fahrzeug_id"], a.kontext)
+    return {}
+
+
 BEFEHLE = {
+    "fahrzeugbilder_klein": Befehl(
+        "fahrzeuge_lesen", schema.BILDER_KLEIN, _bilder_klein
+    ),
+    "fahrzeugbild": Befehl("fahrzeuge_lesen", schema.FAHRZEUG_PFLICHT, _bild_gross),
+    "fahrzeugbild_speichern": Befehl(
+        "stammdaten_schreiben", schema.BILD_SPEICHERN, _bild_speichern
+    ),
+    "fahrzeugbild_loeschen": Befehl(
+        "stammdaten_schreiben", schema.FAHRZEUG_PFLICHT, _bild_loeschen
+    ),
+    "eigene_einstellungen": Befehl(
+        "eigene_einstellungen", schema.LEER, _eigene_einstellungen
+    ),
+    "eigene_einstellung_speichern": Befehl(
+        "eigene_einstellungen", schema.EIGENE_EINSTELLUNG, _eigene_einstellung_speichern
+    ),
+    "kostenposten_vorschlaege": Befehl(
+        "kostenposten_lesen", schema.VORSCHLAEGE, _vorschlaege
+    ),
     "fahrzeuge": Befehl("fahrzeuge_lesen", schema.FAHRZEUGE, _fahrzeuge),
     "fahrzeug_speichern": _speichern("fahrzeug"),
     "fahrzeug_loeschen": _loeschen("fahrzeug", "stammdaten_schreiben"),
@@ -361,6 +612,12 @@ BEFEHLE = {
         "stammdaten_schreiben", schema.UMBENENNEN, _umbenennen
     ),
     "tankung_speichern": _tankung_speichern(),
+    "ladungen": Befehl("belege_lesen", schema.FAHRZEUG_PFLICHT, _ladungen),
+    "ladung_speichern": _ladung_speichern(),
+    "ladung_loeschen": _ladung_loeschen(),
+    "adblue_speichern": Befehl(
+        "kostenposten_schreiben", schema.ADBLUE_SPEICHERN, _adblue_speichern
+    ),
     "tankung_loeschen": _loeschen("tankung", "belege_schreiben"),
     "kostenposten": Befehl("kostenposten_lesen", schema.KOSTENPOSTEN, _kostenposten),
     "kostenposten_speichern": _speichern("kostenposten"),

@@ -12,9 +12,19 @@ export const variablen = css`
   --ccp-flaeche: var(--card-background-color, #fff);
   --ccp-grund: var(--primary-background-color, #fafafa);
   --ccp-fehler: var(--error-color, #db4437);
+  --ccp-warnung: var(--warning-color, #f2a600);
   --ccp-ton: color-mix(in srgb, var(--ccp-text) 5%, transparent);
   --ccp-akzent-ton: color-mix(in srgb, var(--ccp-akzent) 14%, transparent);
   --ccp-hoehe: 36px;
+  --ccp-knauf: #fff;
+  /* Gefahr-Schaltfläche: abgedunkelt, damit die helle Schrift lesbar bleibt (mindestens 4,5:1). */
+  --ccp-gefahr-flaeche: color-mix(in srgb, var(--ccp-fehler) 80%, #000);
+  --ccp-auf-gefahr: #fff;
+  /* Rollrand der Bereichsleiste: Abdeckung in der Farbe des Untergrunds, darunter der Schatten. */
+  --ccp-rollmaske: var(--ccp-grund);
+  --ccp-rollschatten: rgba(128, 128, 128, 0.6);
+  --ccp-abdunkeln: rgba(0, 0, 0, 0.5);
+  --ccp-schatten: rgba(0, 0, 0, 0.16);
   /* Datenfarben, feste Zuordnung je Kategorie. Wertverlust, Leasing und Dienstwagen teilen sich eine
      Farbe: Sie schließen sich je Fahrzeug aus und bedeuten dasselbe (Kosten für das Auto selbst).
      Reihenfolge im Band wie hier; Nachbarn sind auf Farbfehlsichtigkeit geprüft. */
@@ -28,11 +38,20 @@ export const variablen = css`
   --ccp-d-behoerde: #d28e05; --ccp-d-wartung: #e24d8b; --ccp-d-pflege: #0aac23; --ccp-d-sonstiges: #8f8f8f;
 }
 :host([schmal]) { --ccp-hoehe: 44px; }
+/* Eigene Farben nur, wenn die Wahl vom Thema abweicht. */
+:host([eigen="hell"]) {
+  color-scheme: light;
+  --ccp-text: #141414; --ccp-leise: #5e5e5e; --ccp-rand: rgba(0, 0, 0, 0.12); --ccp-flaeche: #fff; --ccp-grund: #fafafa;
+}
+:host([eigen="dunkel"]) {
+  color-scheme: dark;
+  --ccp-text: #e6e6e6; --ccp-leise: #a8a8a8; --ccp-rand: rgba(255, 255, 255, 0.16); --ccp-flaeche: #1e1e1e; --ccp-grund: #121212;
+}
 `;
 
 export const grundstile = css`
 :host {
-  display: block; box-sizing: border-box; color: var(--ccp-text); background: var(--ccp-grund);
+  display: block; box-sizing: border-box; color: var(--ccp-text);
   font-size: 14px; line-height: 1.45;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -57,6 +76,7 @@ export const knoepfe = css`
 .knopf.haupt { background: var(--ccp-akzent); border-color: transparent; color: var(--ccp-auf-akzent); }
 .knopf.haupt:hover { filter: brightness(1.06); }
 .knopf.gefahr { color: var(--ccp-fehler); }
+.knopf.haupt.gefahr { background: var(--ccp-gefahr-flaeche); color: var(--ccp-auf-gefahr); }
 .knopf.ohne { border-color: transparent; }
 .knopf[disabled] { opacity: 0.5; cursor: default; }
 .symbolknopf {
@@ -64,6 +84,8 @@ export const knoepfe = css`
   padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ccp-leise); cursor: pointer;
 }
 .symbolknopf:hover { background: var(--ccp-ton); color: var(--ccp-text); }
+.warnpunkt { width: 8px; height: 8px; border-radius: 50%; background: var(--ccp-warnung); flex: none; }
+.nur-leser { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 svg.symbol { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round; flex: none; }
 `;
@@ -133,8 +155,6 @@ img.foto, .leerfoto { width: 128px; aspect-ratio: 16 / 10; object-fit: cover; bo
 .leerfoto { display: grid; place-items: center; background: var(--ccp-ton); color: var(--ccp-leise); }
 .jekm { margin: 16px 0 4px; display: flex; align-items: baseline; gap: 6px; }
 .jekm b { font-size: 36px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
-.band { display: flex; gap: 2px; height: 8px; margin: 12px 0; }
-.band i { display: block; border-radius: 4px; min-width: 3px; }
 .werte { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ccp-rand); }
 .werte dt { color: var(--ccp-leise); font-size: 12px; }
 .werte dd { font-size: 16px; font-weight: 500; }
@@ -144,12 +164,17 @@ img.foto, .leerfoto { width: 128px; aspect-ratio: 16 / 10; object-fit: cover; bo
 export const tabellen = css`
 .tabelle { background: var(--ccp-flaeche); border: 1px solid var(--ccp-rand); border-radius: 12px; overflow: clip; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ccp-leise); padding: 10px 12px; white-space: nowrap;
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ccp-leise); padding: 10px 12px;
   background: var(--ccp-flaeche); border-bottom: 1px solid var(--ccp-rand); position: sticky; top: 0; }
 td { padding: 8px 12px; border-bottom: 1px solid var(--ccp-rand); vertical-align: middle; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--ccp-ton); }
-th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
+td.r { white-space: nowrap; }
+th .einheit { display: block; font-weight: 400; white-space: nowrap; }
+.rollt { overflow-x: auto; }
+th.fest, td.fest { position: sticky; left: 0; background: var(--ccp-flaeche); }
+tr.summe td { font-weight: 600; }
 td small { display: block; color: var(--ccp-leise); font-size: 12px; }
 td .marke + .marke { margin-left: 4px; }
 td.aktionen { width: 1%; white-space: nowrap; padding: 4px 8px; text-align: right; }
@@ -160,14 +185,25 @@ td.aktionen .symbolknopf { width: 32px; height: 32px; }
 .eintrag:last-child { border-bottom: 0; }
 .eintrag b { font-size: 16px; font-weight: 600; }
 .eintrag .r { text-align: right; }
+.eintrag .ganz { grid-column: 1 / -1; }
+.eintrag span, .eintrag b { min-width: 0; overflow-wrap: anywhere; }
+div.eintrag { cursor: auto; }
+.eintrag small { color: var(--ccp-leise); }
+.eintrag .ganz small { display: block; }
 `;
 
 export const formular = css`
-.formular { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.formular { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.mit-info { display: flex; align-items: flex-start; gap: 4px; }
+.mit-info > :first-child { flex: 1; min-width: 0; }
+.mit-info .symbolknopf { margin-top: 20px; }
+.schalterzelle .mit-info .symbolknopf { margin-top: 0; }
 .formular > .ganz { grid-column: 1 / -1; }
 :host([schmal]) .formular { gap: 14px 12px; }
+:host([schmal]) .formular .modus { grid-column: 1 / -1; }
 .feld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.feld > label, .feld > .beschriftung { font-size: 13px; font-weight: 500; }
+.feld > label, .feld > .beschriftung { font-size: 13px; font-weight: 600; }
+.feldfuss { display: block; min-height: 16px; font-size: 12px; line-height: 16px; }
 .eingabe { display: flex; align-items: center; height: 44px; border: 1px solid color-mix(in srgb, var(--ccp-text) 30%, transparent); border-radius: 8px; background: var(--ccp-flaeche); }
 .eingabe:focus-within { border-color: var(--ccp-akzent); box-shadow: 0 0 0 1px var(--ccp-akzent); }
 .eingabe input, .eingabe select { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; outline: 0; background: transparent; color: inherit;
@@ -179,35 +215,37 @@ export const formular = css`
   border: 1px solid color-mix(in srgb, var(--ccp-text) 30%, transparent); background: var(--ccp-flaeche); resize: vertical; }
 .feld.falsch .eingabe { border-color: var(--ccp-fehler); }
 .formular[hidden] { display: none; }
-.positionen { display: grid; gap: 8px; }
-.positionen:empty { display: none; }
-.position { display: grid; grid-template-columns: minmax(0, 1fr) 132px auto; gap: 8px; align-items: center; }
 .abschnitt { margin: 20px 0 4px; font-size: 14px; }
 .formular > .abschnitt { margin: 8px 0 0; }
 .hinweis { font-size: 12px; color: var(--ccp-leise); }
 .fehlertext { font-size: 12px; color: var(--ccp-fehler); }
 .schalter { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 500; }
 .schalter input { appearance: none; width: 40px; height: 24px; margin: 0; border-radius: 12px; background: color-mix(in srgb, var(--ccp-text) 30%, transparent); position: relative; cursor: pointer; flex: none; }
-.schalter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.schalter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ccp-knauf); transition: left 0.15s; }
 .schalter input:checked { background: var(--ccp-akzent); }
 .schalter input:checked::after { left: 19px; }
-details.mehr > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font-weight: 500; list-style: none; }
-details.mehr > summary::-webkit-details-marker { display: none; }
-details.mehr > summary svg { transition: transform 0.15s; }
-details.mehr[open] > summary svg { transform: rotate(90deg); }
+/* Alle Aufklappbereiche: Dreieck vorangestellt (display:flex entfernt das Standardzeichen), dreht sich beim Öffnen. */
+details > summary { display: flex; align-items: center; gap: 6px; min-height: var(--ccp-hoehe); cursor: pointer; font-weight: 500; list-style: none; border-radius: 8px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary:focus-visible { outline: 2px solid var(--ccp-akzent); outline-offset: 2px; }
+details > summary svg { transition: transform 0.15s; }
+details[open] > summary svg { transform: rotate(90deg); }
 `;
 
 export const dialog = css`
 dialog { border: 0; padding: 0; width: min(640px, calc(100% - 48px)); max-height: calc(100% - 48px); border-radius: 16px;
   background: var(--ccp-flaeche); color: var(--ccp-text); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; }
-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+/* Dialoge mit Tabellen: feste Breite, weil eingebettete Ansichten ihre Spaltenbreite nicht nach außen melden. */
+:host([breit]) dialog { width: min(1200px, calc(100% - 48px)); }
+:host([klein]) dialog { width: min(420px, calc(100% - 32px)); }
+dialog::backdrop { background: var(--ccp-abdunkeln); }
 .dialogkopf, .dialogfuss { display: flex; align-items: center; gap: 8px; padding: 12px 16px 12px 24px; flex: none; }
 .dialogkopf h2 { flex: 1; }
 .dialogkoerper { padding: 8px 24px 16px; overflow-y: auto; flex: 1; }
 .dialogfuss { border-top: 1px solid var(--ccp-rand); padding: 12px 24px; justify-content: flex-end; }
 .dialogfuss .links { margin-right: auto; }
-:host([schmal]) dialog { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; margin: 0; }
+:host([schmal]) dialog { width: 100%; min-width: 0; max-width: none; height: 100%; max-height: none; border-radius: 0; margin: 0; }
 :host([schmal]) .dialogkopf { padding: 4px 8px 4px 16px; }
 :host([schmal]) .dialogkoerper { padding: 8px 16px 16px; }
 :host([schmal]) .dialogfuss { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
@@ -223,9 +261,6 @@ export const detail = css`
 .kennzahlen dd { font-size: 20px; font-weight: 600; }
 .kennzahlen dd small { font-size: 13px; font-weight: 400; color: var(--ccp-leise); }
 :host([schmal]) .kennzahlen { grid-template-columns: 1fr 1fr; }
-.anteile { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 32px; }
-.anteile div { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.anteile span:nth-child(2) { flex: 1; }
 .punkt { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .legende { display: flex; gap: 16px; font-size: 12px; color: var(--ccp-leise); }
 .legende span { display: inline-flex; align-items: center; gap: 6px; }
@@ -237,7 +272,7 @@ export const detail = css`
 .diagramm .ende { stroke: var(--ccp-flaeche); stroke-width: 2; }
 .diagramm .zeiger { stroke: var(--ccp-leise); stroke-width: 1; }
 .tipp { position: absolute; pointer-events: none; background: var(--ccp-flaeche); border: 1px solid var(--ccp-rand); border-radius: 8px;
-  padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16); }
+  padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 4px 12px var(--ccp-schatten); }
 .steckbrief { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 32px; }
 .steckbrief div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--ccp-rand); }
 .steckbrief dt { color: var(--ccp-leise); }
@@ -266,8 +301,13 @@ export const rueckmeldung = css`
 `;
 
 export const aktuellerWert = css`
-.wertverlauf .zeile { display: grid; grid-template-columns: 90px 1fr auto 36px; }
-:host([schmal]) .wertverlauf .zeile { grid-template-columns: 84px 1fr auto 44px; gap: 8px; }
+/* Höchstens sechs Zeilen sichtbar (je 44 px), darunter scrollt die Tabelle. */
+.wertverlauf { margin-top: 16px; max-height: 264px; overflow-y: auto; }
+.wertverlauf table { width: 100%; border-collapse: collapse; }
+.wertverlauf td { height: 44px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--ccp-rand); vertical-align: middle; }
+.wertverlauf .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wertverlauf .stift { width: 44px; padding: 0; text-align: center; }
+.wertverlauf .symbolknopf { vertical-align: middle; }
 `;
 
 /** Stile für Eingabeformulare. */

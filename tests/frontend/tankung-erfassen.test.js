@@ -23,6 +23,8 @@ import {
   uhrZurueck,
   umschalten,
   ungueltig,
+  tippeUndVerlasse,
+  waehle,
 } from "./hilfen-erfassung.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -53,7 +55,7 @@ const werteVon = (aufrufe) => aufrufeVon(aufrufe, "tankung_speichern")[0].werte;
 const sorte = (nr, extra = {}) => benziner(nr, extra);
 
 describe("Fahrzeugwahl", () => {
-  it("bietet nur reale, aktive Fahrzeuge mit Kraftstoff an und wählt das einzige vor", async () => {
+  it("bietet nur reale, aktive Fahrzeuge an, auch Elektro (AB-41)", async () => {
     const fahrzeuge = [
       benziner(1),
       benziner(2, { typ: "szenario" }),
@@ -63,17 +65,21 @@ describe("Fahrzeugwahl", () => {
       benziner(6, { besitz: null }),
     ];
     const { el } = await bereit({ fahrzeuge });
-    expect(istGewaehlt(knopf(el, "Testwagen 1"))).toBe(true);
-    for (const nr of [2, 3, 4, 5, 6]) expect(knopf(el, `Testwagen ${nr}`), `Testwagen ${nr}`).toBeUndefined();
+    expect(knopf(el, "Testwagen 1")).toBeTruthy();
+    expect(knopf(el, "Testwagen 3")).toBeTruthy();
+    for (const nr of [2, 4, 5, 6]) expect(knopf(el, `Testwagen ${nr}`), `Testwagen ${nr}`).toBeUndefined();
     expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
   });
 
-  it("ohne passendes Fahrzeug erscheint der Hinweis ohne Formular", async () => {
+  it("nur ein Elektrofahrzeug: Menge in kWh und Ladefelder, kein Hinweistext (AB-41, AB-53)", async () => {
     const { el } = await bereit({
       fahrzeuge: [benziner(1, { kraftstoffart: "strom", antrieb: "elektro" })],
-      warteAuf: "Kein Fahrzeug zum Tanken.",
+      warteAuf: "kWh",
     });
-    expect(feld(el, "Kilometerstand")).toBeUndefined();
+    expect(feld(el, "Menge")).toBeDefined();
+    expect(feld(el, "Ladeart")).toBeDefined();
+    expect(feld(el, "Kraftstoffsorte")).toBeUndefined();
+    expect(text(el)).not.toContain("Vollgetankt");
   });
 
   it("bei mehreren Fahrzeugen gibt es keine Vorauswahl und keinen Befehl tankungen", async () => {
@@ -241,9 +247,9 @@ describe("Gesendete Werte", () => {
     expect(ungueltig(el).includes(feld(el, "Bordcomputer"))).toBe(true);
   });
 
-  it("Land in Kleinschreibung wird umgewandelt", async () => {
+  it("Land lässt sich über den Code in Kleinschreibung wählen", async () => {
     const { el, aufrufe } = await bereit();
-    setze(el, "Land", "at");
+    await waehle(el, "Land", "at");
     await sende(el, aufrufe);
     expect(werteVon(aufrufe).land).toBe("AT");
   });
@@ -254,32 +260,19 @@ describe("Gesendete Werte", () => {
     ["Land", "1A"],
     ["Währung", "EU"],
     ["Währung", "EURO"],
-  ])("%s = %j ist ungültig und klappt den Bereich auf", async (name, wert) => {
+  ])("%s = %j passt nicht zur Liste: Hinweis, der Text wird nie gesendet", async (name, wert) => {
     const { el, aufrufe } = await bereit();
-    setze(el, name, wert);
+    await tippeUndVerlasse(el, name, wert);
+    expect(text(el)).toContain("Bitte aus der Liste wählen");
     await sende(el, aufrufe);
-    expect(aufrufeVon(aufrufe, "tankung_speichern")).toHaveLength(0);
-    expect(sichtbarOhneAufklappen(feld(el, name))).toBe(true);
-  });
-
-  it("Merker senden ihre Kennungen", async () => {
-    const { el, aufrufe } = await bereit();
-    for (const name of ["Anzeige geschätzt", "km geschätzt", "Tankinhalt geschätzt", "Bordcomputer zurückgesetzt"]) {
-      const s = schalter(el, name);
-      expect(s, name).toBeTruthy();
-      umschalten(s);
+    for (const a of aufrufeVon(aufrufe, "tankung_speichern")) {
+      expect([a.werte.land, a.werte.waehrung]).not.toContain(wert);
     }
-    await ruhe(3);
-    await sende(el, aufrufe);
-    expect([...werteVon(aufrufe).merker].sort()).toEqual(
-      ["anzeige_geschaetzt", "km_geschaetzt", "reset", "tankinhalt_geschaetzt"].sort(),
-    );
   });
 
   it("Tags aus der Liste lassen sich mehrfach wählen", async () => {
     const { el, aufrufe } = await bereit();
-    for (const name of AUSWAHL.tags) umschalten(schalter(el, name));
-    await ruhe(3);
+    for (const name of AUSWAHL.tags) await waehle(el, "Tags", name);
     await sende(el, aufrufe);
     expect([...werteVon(aufrufe).tags].sort()).toEqual([...AUSWAHL.tags].sort());
   });
@@ -303,8 +296,8 @@ describe("Fremdwährung (Gesamtpreis in der Fremdwährung)", () => {
   async function mitFremd(betragText = original, kursText = kurs) {
     const r = await bereit();
     await fuelle(r.el, { km: "5000", liter: "40" });
-    setze(r.el, "Land", fremd.land);
-    setze(r.el, "Währung", fremd.waehrung.toLowerCase());
+    await waehle(r.el, "Land", fremd.land);
+    await waehle(r.el, "Währung", fremd.waehrung.toLowerCase());
     await ruhe(4);
     setze(r.el, "Gesamtpreis", betragText);
     setze(r.el, "Kurs", kursText);
@@ -315,7 +308,7 @@ describe("Fremdwährung (Gesamtpreis in der Fremdwährung)", () => {
   it("der Kurs erscheint nur bei anderer Währung", async () => {
     const { el } = await bereit();
     expect(feld(el, "Kurs")).toBeUndefined();
-    setze(el, "Währung", "CZK");
+    await waehle(el, "Währung", "CZK");
     await ruhe(4);
     expect(feld(el, "Kurs")).toBeTruthy();
   });
@@ -354,7 +347,7 @@ describe("Fremdwährung (Gesamtpreis in der Fremdwährung)", () => {
 
   it("zurück auf EUR gilt der eingegebene Betrag und es gibt keine Fremdwerte", async () => {
     const { el, aufrufe } = await mitFremd();
-    setze(el, "Währung", "EUR");
+    await waehle(el, "Währung", "EUR");
     await ruhe(4);
     setze(el, "Gesamtpreis", "60");
     await speichern(el);
@@ -391,7 +384,7 @@ describe("Profil der Pflichtfelder", () => {
     expect(await sende(el, aufrufe)).toHaveLength(1);
   });
 
-  it("Land, Währung und Merker liegen im aufklappbaren Bereich", async () => {
+  it("Land und Währung liegen im aufklappbaren Bereich", async () => {
     const { el } = await bereit();
     const details = suche(el, "details");
     expect(details[0].querySelector("summary").textContent).toContain("Land, Währung, Tags, Kommentar");
@@ -403,7 +396,7 @@ describe("Profil der Pflichtfelder", () => {
   it("ein Fehler im aufklappbaren Bereich klappt ihn auf", async () => {
     const { el } = await bereit();
     await fuelle(el, GUELTIG);
-    setze(el, "Land", "DEU");
+    setze(el, "Kommentar", "k".repeat(2001));
     await speichern(el);
     expect(suche(el, "details")[0].open).toBe(true);
   });
@@ -643,7 +636,7 @@ describe("Weitere Fälle der Prüfung", () => {
   it("eine Fremdwährungssumme über dem Höchstbetrag wird als Kursfehler abgelehnt", async () => {
     const { el, aufrufe } = await bereit();
     await fuelle(el, { km: "5000", liter: "40" });
-    setze(el, "Währung", "CHF");
+    await waehle(el, "Währung", "CHF");
     await ruhe(4);
     setze(el, "Gesamtpreis", "1000,00");
     setze(el, "Kurs", "1000");
@@ -669,16 +662,11 @@ describe("Weitere Fälle der Prüfung", () => {
     ["Land", "D1"],
     ["Währung", ""],
     ["Währung", "EU1"],
-  ])("%s %j ist ungültig und klappt den Bereich auf", async (name, wert) => {
-    const { el, aufrufe } = await bereit();
-    await fuelle(el, GUELTIG);
-    setze(el, name, wert);
-    await speichern(el);
-    expect(aufrufeVon(aufrufe, "tankung_speichern")).toHaveLength(wert === "" ? 1 : 0);
-    if (wert !== "") {
-      expect(gueltig(feld(el, name))).toBe(false);
-      expect(suche(el, "details")[0].open).toBe(true);
-    }
+  ])("%s %j: das Feld meldet den Fehler und behält die letzte gültige Wahl", async (name, wert) => {
+    const { el } = await bereit();
+    await tippeUndVerlasse(el, name, wert);
+    expect(gueltig(feld(el, name))).toBe(false);
+    expect(text(el)).toContain("Bitte aus der Liste wählen");
   });
 
   it("Fehler ohne Text des Servers zeigt den allgemeinen Hinweis", async () => {

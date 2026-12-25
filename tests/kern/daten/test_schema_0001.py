@@ -42,6 +42,8 @@ TABELLEN = {
     "berechtigung",
     "protokoll",
 }
+# Ab Schemaversion 3 und 4 (AP7c): Tabellen der Migrationen 0003 und 0004.
+TABELLEN_AB_V3 = {"benutzer_einstellung", "fahrzeugbild"}
 
 META = {
     "erstellt_am",
@@ -132,6 +134,7 @@ SPALTEN = {
         "kurs_eur",
         "voll",
         "fuellstand_prozent",
+        "fuellstand_vorher_prozent",
         "kraftstoffsorte",
         "land",
         "anzeige_verbrauch",
@@ -167,6 +170,10 @@ SPALTEN = {
         "tags",
         "merker",
         "kommentar",
+        "original_betrag_cent",
+        "kurs_eur",
+        "land",
+        "anzeige_verbrauch",
     },
     "kostenposten": META
     | {
@@ -410,7 +417,7 @@ def test_genau_die_zwoelf_tabellen(db):
             " AND name NOT LIKE 'sqlite_%'"
         )
     }
-    assert namen == TABELLEN
+    assert namen == TABELLEN | TABELLEN_AB_V3
 
 
 @pytest.mark.parametrize("tabelle", sorted(TABELLEN))

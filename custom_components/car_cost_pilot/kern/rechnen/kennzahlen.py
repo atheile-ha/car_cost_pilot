@@ -108,7 +108,7 @@ class _Auswertung:
     def verbrauch(self, stichtag: date):
         return verbrauch.verbrauchswerte(
             [t for t in self.tankungen if t.datum <= stichtag],
-            self.fahrzeug.anzeige_bezug,
+            self.fahrzeug.tankvolumen_ml,
         )
 
     def kennzahlen(self, stichtag: date) -> Kennzahlen:
@@ -180,15 +180,16 @@ def tankungsliste(daten: Fahrzeugdaten, heute: date) -> list[Tankungszeile]:
     auswertung, stichtag = _massgeblich(daten, heute)
     werte, _ = auswertung.verbrauch(stichtag)
     je_ende = {s.ende_id: s for s in werte.segmente}
-    vergleich = auswertung.fahrzeug.anzeige_bezug == "tankung"
+    stuecke = {z.ende_id: z for z in werte.zwischenstuecke}
 
     zeilen = []
     vorher = auswertung.besitz.km_beginn
     tankungen = [t for t in auswertung.tankungen if t.datum <= stichtag]
     for nummer, t in enumerate(tankungen, start=1):
         segment = je_ende.get(t.id)
+        stueck = stuecke.get(t.id) if segment is None else None
         abweichung = None
-        if segment is not None and segment.anzeige is not None and vergleich:
+        if segment is not None and segment.anzeige is not None:
             abweichung = satz(
                 Fraction(segment.anzeige) - Fraction(segment.menge_ml, 10 * segment.km)
             )
@@ -198,8 +199,16 @@ def tankungsliste(daten: Fahrzeugdaten, heute: date) -> list[Tankungszeile]:
                 tankung_id=t.id,
                 gefahren=t.km - vorher,
                 cent_je_liter=satz(Fraction(t.betrag_cent * 1000, t.menge_ml)),
-                l_100km=None if segment is None else segment.l_100km,
+                l_100km=(
+                    segment.l_100km
+                    if segment is not None
+                    else None
+                    if stueck is None
+                    else stueck.l_100km
+                ),
                 abweichung=abweichung,
+                aus_fuellstand=stueck is not None and stueck.aus_fuellstand,
+                ausgeschlossen=None if stueck is None else stueck.ausgeschlossen,
             )
         )
         vorher = t.km

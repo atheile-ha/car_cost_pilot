@@ -98,6 +98,10 @@ def _fuellstand(wert: Any) -> bool:
     return _ganzzahl(wert) and 1 <= wert <= 100
 
 
+def _fuellstand_vorher(wert: Any) -> bool:
+    return _ganzzahl(wert) and 0 <= wert <= 99
+
+
 def _merker(erlaubt: frozenset[str]) -> Callable[[Any], bool]:
     return lambda wert: (
         isinstance(wert, list)
@@ -112,7 +116,8 @@ def _positionen(wert: Any) -> bool:
         and bool(wert)
         and all(
             isinstance(position, dict)
-            and position.keys() == {"bezeichnung", "betrag_cent"}
+            and position.keys() - {"material"} == {"bezeichnung", "betrag_cent"}
+            and isinstance(position.get("material"), str | None)
             and isinstance(position["bezeichnung"], str)
             and _ganzzahl(position["betrag_cent"])
             for position in wert
@@ -269,11 +274,15 @@ _REGELN: dict[tuple[str, str], Callable[[Any], bool]] = {
     ("tankung", "land"): _muster("[A-Z]{2}"),
     ("tankung", "anzeige_verbrauch"): _dezimal,
     ("tankung", "fuellstand_prozent"): _fuellstand,
+    ("tankung", "fuellstand_vorher_prozent"): _fuellstand_vorher,
     ("tankung", "tags"): _tags,
     ("tankung", "merker"): _merker(_MERKER_TANKUNG),
     ("ladung", "start"): _zeitpunkt,
     ("ladung", "ende"): _zeitpunkt,
     ("ladung", "waehrung"): _WAEHRUNG,
+    ("ladung", "kurs_eur"): _kurs,
+    ("ladung", "land"): _muster("[A-Z]{2}"),
+    ("ladung", "anzeige_verbrauch"): _dezimal,
     ("ladung", "tags"): _tags,
     ("ladung", "merker"): _merker(_MERKER_LADUNG),
     ("kostenposten", "tags"): _tags,
@@ -364,16 +373,54 @@ def _antrieb_aendern(
         raise _ungueltig("antrieb")
 
 
+# (Spalte, Wert, dann nötige Spalte, fester Grund)
+_PFLICHT_BESITZ = (
+    ("art", "kauf", "kaufpreis_cent", "kaufpreis_fehlt"),
+    ("art", "leasing_miete", "rate_cent", "rate_fehlt"),
+    ("km_modell", "staffel", "staffel_id", "staffel_fehlt"),
+)
+
+
+def _besitz_vollstaendig(datensatz: Mapping[str, Any]) -> None:
+    for spalte, wert, noetig, grund in _PFLICHT_BESITZ:
+        if datensatz.get(spalte) == wert and datensatz.get(noetig) is None:
+            raise UngueltigeDaten(f"Ungültiger Wert in Spalte {noetig}.", noetig, grund)
+
+
+def _bezugsweg_passt(datensatz: Mapping[str, Any]) -> None:
+    """Händler- und Privatkauf gibt es nur beim Kauf."""
+    if datensatz.get("art") != "kauf" and datensatz.get("bezugsweg") in (
+        "haendlerkauf",
+        "privatkauf",
+    ):
+        raise UngueltigeDaten(
+            "Ungültiger Wert in Spalte bezugsweg.",
+            "bezugsweg",
+            "bezugsweg_passt_nicht",
+        )
+
+
 def _ein_besitz(
     v: sqlite3.Connection, datensatz: Mapping[str, Any], eintrag_id: str
 ) -> None:
     """Höchstens ein Besitz außerhalb des Papierkorbs je Fahrzeug."""
-    if v.execute(
-        "SELECT 1 FROM besitz"
+    ende = datensatz.get("ende")
+    vorhanden = v.execute(
+        "SELECT (ende IS NULL OR ? <= ende) AND (? IS NULL OR beginn <= ?) FROM besitz"
         " WHERE fahrzeug_id = ? AND geloescht_am IS NULL AND id <> ?",
-        (datensatz.get("fahrzeug_id"), eintrag_id),
-    ).fetchone():
-        raise _ungueltig("fahrzeug_id")
+        (
+            datensatz.get("beginn"),
+            ende,
+            ende,
+            datensatz.get("fahrzeug_id"),
+            eintrag_id,
+        ),
+    ).fetchone()
+    if vorhanden:
+        grund = "besitz_ueberlappt" if vorhanden[0] else "besitz_vorhanden"
+        raise UngueltigeDaten(
+            "Ungültiger Wert in Spalte fahrzeug_id.", "fahrzeug_id", grund
+        )
 
 
 def hat_kauf(v: sqlite3.Connection, fahrzeug_id: Any) -> bool:
@@ -449,16 +496,24 @@ def pruefen(
         ):
             raise _ungueltig("wh_soc")
 
-    if tabelle == "tankung" and (
-        datensatz.get("fuellstand_prozent") is not None and datensatz.get("voll", 1)
-    ):
-        raise _ungueltig("fuellstand_prozent")
+    if tabelle == "tankung":
+        nachher = datensatz.get("fuellstand_prozent")
+        vorher = datensatz.get("fuellstand_vorher_prozent")
+        if datensatz.get("voll", 1):
+            if nachher is not None:
+                raise _ungueltig("fuellstand_prozent")
+            if vorher is not None:
+                raise _ungueltig("fuellstand_vorher_prozent")
+        elif nachher is not None and vorher is not None and vorher >= nachher:
+            raise _ungueltig("fuellstand_vorher_prozent")
 
     if tabelle in ("tankung", "ladung"):
         _antrieb_passt(v, tabelle, datensatz)
     elif tabelle == "fahrzeug":
         _antrieb_aendern(v, datensatz, werte, eintrag_id)
     elif tabelle == "besitz":
+        _besitz_vollstaendig(datensatz)
+        _bezugsweg_passt(datensatz)
         _ein_besitz(v, datensatz, eintrag_id)
         _art_mit_restwerten(v, datensatz, werte)
     elif tabelle == "restwert":

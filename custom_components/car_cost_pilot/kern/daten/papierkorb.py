@@ -21,6 +21,18 @@ _REIHENFOLGE = (
     "staffel",
     "fahrzeug",
 )
+# Spalte der Kurzbezeichnung je Tabelle
+_KURZ = {
+    "tankung": "zeitpunkt",
+    "ladung": "start",
+    "kostenposten": "bezeichnung",
+    "restwert": "datum",
+    "bordcomputer": "datum",
+    "besitz": "beginn",
+    "regel": "bezeichnung",
+    "staffel": "name",
+    "fahrzeug": "name",
+}
 
 
 def loeschen(
@@ -61,13 +73,29 @@ def auflisten(v: sqlite3.Connection) -> list[dict]:
     """Alle Einträge im Papierkorb."""
     eintraege = []
     for tabelle in _REIHENFOLGE:
+        kurz = _KURZ[tabelle]
+        if tabelle == "fahrzeug":
+            fahrzeug = "t.name"
+            verbindung = ""
+        else:
+            fahrzeug = "f.name"
+            verbindung = " LEFT JOIN fahrzeug f ON f.id = t.fahrzeug_id"
+        if tabelle == "staffel":
+            fahrzeug, verbindung = "NULL", ""
         zeilen = v.execute(
-            f"SELECT id, geloescht_am FROM {tabelle}"
-            " WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am, id"
+            f"SELECT t.id, t.geloescht_am, t.{kurz}, {fahrzeug} FROM {tabelle} t"
+            f"{verbindung} WHERE t.geloescht_am IS NOT NULL"
+            " ORDER BY t.geloescht_am, t.id"
         ).fetchall()
         eintraege += [
-            {"tabelle": tabelle, "id": eintrag_id, "geloescht_am": geloescht_am}
-            for eintrag_id, geloescht_am in zeilen
+            {
+                "tabelle": tabelle,
+                "id": eintrag_id,
+                "geloescht_am": geloescht_am,
+                "bezeichnung": bezeichnung,
+                "fahrzeug": name,
+            }
+            for eintrag_id, geloescht_am, bezeichnung, name in zeilen
         ]
     return eintraege
 

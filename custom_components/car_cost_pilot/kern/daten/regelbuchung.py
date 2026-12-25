@@ -11,6 +11,7 @@ import sqlite3
 from datetime import date
 
 from ..rechnen.eingabe import regel_aus_zeile
+from ..rechnen.feiertage import erster_werktag
 from ..rechnen.wiederkehrend import faelligkeiten
 from . import zugriff
 
@@ -32,6 +33,11 @@ def _als_text(tag: date | None) -> str | None:
     return None if tag is None else tag.isoformat()
 
 
+def _buchungstag(regel: dict, termin: date) -> date:
+    """Fälligkeitstag 1 meint den ersten Werktag; andere Tage sind Kalendertage."""
+    return erster_werktag(termin) if regel["faelligkeitstag"] == 1 else termin
+
+
 def regel_buchen(
     v: sqlite3.Connection, regel_id: str, heute: date, kontext: zugriff.Kontext
 ) -> int:
@@ -43,6 +49,7 @@ def regel_buchen(
     bisher = regel["erzeugt_bis"]
     if bisher is not None:
         termine = [t for t in termine if t.datum > date.fromisoformat(bisher)]
+    termine = [t for t in termine if _buchungstag(regel, t.datum) <= heute]
     if not termine:
         return 0
 
@@ -60,7 +67,7 @@ def regel_buchen(
                 "kategorie": regel["kategorie"],
                 "unterart": regel["unterart"],
                 "bezeichnung": regel["bezeichnung"],
-                "datum": datum,
+                "datum": _buchungstag(regel, termin.datum).isoformat(),
                 "betrag_cent": termin.betrag_cent,
                 "leistung_von": _als_text(termin.leistung_von),
                 "leistung_bis": _als_text(termin.leistung_bis),

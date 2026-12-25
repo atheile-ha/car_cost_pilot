@@ -39,7 +39,7 @@ def test_kopf(demo):
     assert (demo["format"], demo["version"], demo["schema_version"]) == (
         "car_cost_pilot",
         1,
-        2,
+        5,
     )
     assert demo["synthetisch"] is True
     assert demo["tabellen"]["berechtigung"] == []
@@ -53,7 +53,7 @@ def _je_name(demo: dict, tabelle: str) -> dict[str, list]:
 HAUPTFAHRZEUGE = ("Musterkombi", "Stadtflitzer")
 
 
-def test_vier_aktive_fahrzeuge_und_ein_verkauftes(demo):
+def test_fuenf_aktive_fahrzeuge_und_ein_verkauftes(demo):
     fahrzeuge = {f["name"]: f for f in demo["tabellen"]["fahrzeug"]}
     assert set(fahrzeuge) == {
         "Musterkombi",
@@ -61,6 +61,7 @@ def test_vier_aktive_fahrzeuge_und_ein_verkauftes(demo):
         "Pendlerlimousine",
         "Stromer",
         "Altwagen",
+        "Erdgaskombi",
     }
     assert {n: f["antrieb"] for n, f in fahrzeuge.items()} == {
         "Musterkombi": "verbrenner",
@@ -68,8 +69,11 @@ def test_vier_aktive_fahrzeuge_und_ein_verkauftes(demo):
         "Pendlerlimousine": "phev",
         "Stromer": "elektro",
         "Altwagen": "verbrenner",
+        "Erdgaskombi": "verbrenner",
     }
     assert fahrzeuge["Stadtflitzer"]["kraftstoffart"] == "diesel"
+    assert fahrzeuge["Pendlerlimousine"]["kraftstoffart"] == "diesel"
+    assert fahrzeuge["Erdgaskombi"]["kraftstoffart"] == "cng"
     assert all(f.get("fin") is None for f in fahrzeuge.values())
     besitze = _je_name(demo, "besitz")
     for name, liste in besitze.items():
@@ -78,7 +82,7 @@ def test_vier_aktive_fahrzeuge_und_ein_verkauftes(demo):
     assert besitze["Altwagen"][0]["verkaufspreis_cent"] is not None
     assert besitze["Altwagen"][0]["ende"] is not None
     assert besitze["Stromer"][0]["rate_cent"] is not None
-    for name in ("Musterkombi", "Stadtflitzer", "Pendlerlimousine"):
+    for name in ("Musterkombi", "Stadtflitzer", "Pendlerlimousine", "Erdgaskombi"):
         assert besitze[name][0]["ende"] is None
 
 

@@ -7,7 +7,6 @@ import {
   benziner,
   fehlertext,
   feld,
-  istAn,
   istGewaehlt,
   istPflicht,
   knopf,
@@ -49,6 +48,7 @@ import {
   rahmen,
   vorbereiten,
 } from "./hilfen-ap7b.js";
+import { eingabe as eingabeVon, optionTexte, taste, zugaenglicherName } from "./hilfen-ap7c-b.js";
 
 beforeEach(() => {
   vorbereiten();
@@ -63,32 +63,33 @@ const SPEICHERN = "kostenposten_speichern";
 const werteVon = (aufrufe) => aufrufeVon(aufrufe, SPEICHERN)[0].werte;
 const profil = (kostenposten, wartung = ["km"]) => ({ pflichtfelder: { tankung: [], kostenposten, wartung } });
 const mit = (pflicht, wartung) => ({ fahrzeuge: [benziner(1, profil(pflicht, wartung))] });
-const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Leistungszeitraum, Werkstatt, Tags, Kommentar"));
+const bereich = (el) => suche(el, "details").find((d) => d.textContent.includes("Positionen, Zeitraum, Werkstatt, Kommentar"));
 
 describe("Fahrzeugwahl", () => {
-  it("bietet alle Antriebe und inaktive Fahrzeuge an, ohne Vorauswahl bei mehreren", async () => {
+  it("bietet alle Antriebe, aber keine inaktiven Fahrzeuge an (AB-49)", async () => {
     const fahrzeuge = [benziner(1), benziner(2, { kraftstoffart: "strom", antrieb: "elektro" }), benziner(3, {}, { ende: "2025-01-01" })];
     const { el } = await formularOeffnen({ fahrzeuge });
-    for (const nr of [1, 2, 3]) {
+    for (const nr of [1, 2]) {
       expect(suche(el, "button").filter((b) => b.textContent.includes(`Testwagen ${nr}`)).length, `Testwagen ${nr}`).toBeGreaterThan(0);
     }
+    expect(suche(el, "button").filter((b) => b.textContent.includes("Testwagen 3"))).toHaveLength(0);
     const knoepfe = suche(el, "button").filter((b) => b.textContent.includes("Testwagen 2"));
     expect(knoepfe.some((b) => istGewaehlt(b))).toBe(false);
   });
 
-  it("bei mehreren Fahrzeugen ist ohne Wahl nichts speicherbar", async () => {
-    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)] });
+  // AP7c C1 (AB-06): das Fahrzeug der Liste ist im Dialog vorgewählt.
+  it.each([
+    ["ohne Fahrzeug in der Adresse das erste", "kosten", "f1"],
+    ["das Fahrzeug aus der Adresse", "kosten/f2", "f2"],
+  ])("vorgewählt ist %s", async (_, route, id) => {
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)], route });
     await kostenFuellen(el);
     await kostenSpeichern(el);
-    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
-    expect(ungueltig(el).length).toBeGreaterThan(0);
+    expect(werteVon(aufrufe).fahrzeug_id).toBe(id);
   });
 
-  it.each([
-    ["Strom-Fahrzeug", { kraftstoffart: "strom", antrieb: "elektro" }, {}],
-    ["inaktives Fahrzeug", {}, { ende: "2025-01-01" }],
-  ])("%s lässt sich wählen und wird gesendet", async (_n, extra, besitzExtra) => {
-    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2), benziner(3, extra, besitzExtra)] });
+  it("Strom-Fahrzeug lässt sich wählen und wird gesendet", async () => {
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2), benziner(3, { kraftstoffart: "strom", antrieb: "elektro" })] });
     const wahl = suche(el, "button").filter((b) => b.textContent.replace(/\s+/g, " ").includes("Testwagen 3"));
     wahl[wahl.length - 1].click();
     await ruhe(4);
@@ -97,11 +98,43 @@ describe("Fahrzeugwahl", () => {
     expect(werteVon(aufrufe).fahrzeug_id).toBe("f3");
   });
 
+  it("ohne aktives Fahrzeug fehlt die Fahrzeugwahl und der Posten wird nicht gesendet (AB-49)", async () => {
+    const fahrzeuge = [benziner(1, {}, { ende: "2025-01-01" }), benziner(2, {}, { ende: "2025-02-01" })];
+    const { el, aufrufe } = await formularOeffnen({ fahrzeuge });
+    await kostenFuellen(el);
+    await kostenSpeichern(el);
+    expect(text(el)).toContain("Bitte ein Fahrzeug wählen.");
+    expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(0);
+  });
+
   it("ein einziges Fahrzeug ist vorausgewählt", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
     await kostenSpeichern(el);
     expect(werteVon(aufrufe).fahrzeug_id).toBe("f1");
+  });
+});
+
+describe("Materialvorschläge beim Fahrzeugwechsel", () => {
+  it("test_p08_spaete_vorschlaege_des_vorigen_fahrzeugs_werden_verworfen", async () => {
+    const spaet = aufschiebbar();
+    const vorschlaege = (n) => {
+      if (n.fahrzeug_id === "f1") return spaet.versprechen;
+      return { werte: n.fahrzeug_id === "f2" ? ["Material Zwei"] : [] };
+    };
+    const { el } = await formularOeffnen({ fahrzeuge: [benziner(1), benziner(2)], antworten: { kostenposten_vorschlaege: vorschlaege } });
+    positionHinzufuegen(el);
+    await ruhe(3);
+    suche(el, "button")
+      .filter((b) => b.textContent.includes("Testwagen 2"))
+      .at(-1)
+      .click();
+    await ruhe(6);
+    spaet.aufloesen({ werte: ["Material Eins"] });
+    await ruhe(6);
+    const material = suche(el, "ccp-auswahlfeld").find((f) => zugaenglicherName(eingabeVon(f)).startsWith("Material"));
+    await taste(material, "ArrowDown");
+    expect(optionTexte(material)).toEqual(["Material Zwei"]);
   });
 });
 
@@ -224,13 +257,16 @@ describe("Immer sichtbare Felder und aufklappbarer Bereich (C5)", () => {
     expect(artWahl(el)).toBe(ART_AUSGABE);
   });
 
-  it("Positionen, Leistungszeitraum, Werkstatt, Material, Tags und Kommentar liegen im aufklappbaren Bereich", async () => {
+  it("Positionen, Zeitraum, Werkstatt und Kommentar liegen im aufklappbaren Bereich", async () => {
     const { el } = await formularOeffnen();
     expect(bereich(el).open).toBe(false);
-    for (const n of ["Leistung von", "Leistung bis", "Durchgeführt von", "Material", "Kommentar"]) {
+    kategorieWaehlen(el, "versicherung");
+    await ruhe(4);
+    for (const n of ["Durchgeführt von", "Kommentar"]) {
       expect(feld(el, n), n).toBeTruthy();
       expect(sichtbarOhneAufklappen(feld(el, n)), n).toBe(false);
     }
+    expect(sichtbarOhneAufklappen(schalter(el, "Betrag gilt für einen Zeitraum"))).toBe(false);
     expect(sichtbarOhneAufklappen(suche(el, "button").find((b) => /Position hinzufügen/.test(b.textContent)))).toBe(false);
   });
 });
@@ -417,9 +453,7 @@ describe("Profil der Pflichtfelder", () => {
   it.each([
     ["unterart", "Unterart"],
     ["durchgefuehrt_von", "Durchgeführt von"],
-    ["material", "Material"],
     ["bemerkung", "Kommentar"],
-    ["tags", "Tags"],
     ["km", "Kilometerstand"],
   ])("Pflichtfeld %s steht oberhalb des aufklappbaren Bereichs, ist gekennzeichnet und wird geprüft", async (schluessel, name) => {
     const { el, aufrufe } = await formularOeffnen(mit([schluessel]));
@@ -436,17 +470,16 @@ describe("Profil der Pflichtfelder", () => {
   });
 
   it("ein gefülltes Pflichtfeld erlaubt das Speichern", async () => {
-    const { el, aufrufe } = await formularOeffnen(mit(["km", "material"]));
+    const { el, aufrufe } = await formularOeffnen(mit(["km"]));
     await kostenFuellen(el, { km: "1234" });
-    setze(el, "Material", "Teil");
     await kostenSpeichern(el);
-    expect(werteVon(aufrufe)).toMatchObject({ km: 1234, material: "Teil" });
+    expect(werteVon(aufrufe)).toMatchObject({ km: 1234 });
   });
 
   it("ohne Pflichtfelder bleibt der Kilometerstand optional und die übrigen Angaben im aufklappbaren Bereich", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
-    expect(sichtbarOhneAufklappen(feld(el, "Material"))).toBe(false);
+    expect(sichtbarOhneAufklappen(feld(el, "Kommentar"))).toBe(false);
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(1);
     expect(werteVon(aufrufe).km ?? null).toBeNull();
@@ -500,9 +533,13 @@ describe("Leistungszeitraum", () => {
     ["2026-10-31", "2026-10-01", false],
   ])("von %j bis %j: gültig=%s", async (a, b, gueltig) => {
     const { el, aufrufe } = await formularOeffnen();
-    await kostenFuellen(el);
-    setze(el, "Leistung von", a);
-    setze(el, "Leistung bis", b);
+    await kostenFuellen(el, { kategorie: "versicherung" });
+    if (a || b) {
+      umschalten(schalter(el, "Betrag gilt für einen Zeitraum"));
+      await ruhe(3);
+      setze(el, "von", a);
+      setze(el, "bis", b);
+    }
     await kostenSpeichern(el);
     expect(aufrufeVon(aufrufe, SPEICHERN)).toHaveLength(gueltig ? 1 : 0);
     if (gueltig && a) expect(werteVon(aufrufe)).toMatchObject({ leistung_von: a, leistung_bis: b });
@@ -517,25 +554,14 @@ describe("Leistungszeitraum", () => {
   });
 });
 
-describe("Freitexte, Tags und weitere Angaben", () => {
-  it("Tags aus der Liste lassen sich mehrfach wählen und werden gesendet", async () => {
+describe("Freitexte und weitere Angaben", () => {
+  it("Durchgeführt von und Kommentar werden gesendet", async () => {
     const { el, aufrufe } = await formularOeffnen();
     await kostenFuellen(el);
-    for (const name of AUSWAHL_KOSTEN.tags) umschalten(schalter(el, name));
-    await ruhe(3);
-    expect(istAn(schalter(el, AUSWAHL_KOSTEN.tags[0]))).toBe(true);
-    await kostenSpeichern(el);
-    expect([...werteVon(aufrufe).tags].sort()).toEqual([...AUSWAHL_KOSTEN.tags].sort());
-  });
-
-  it("Durchgeführt von, Material und Kommentar werden gesendet", async () => {
-    const { el, aufrufe } = await formularOeffnen();
-    await kostenFuellen(el);
-    setze(el, "Material", "Teil-M");
     setze(el, "Kommentar", "Hinweis-B");
     setze(el, "Durchgeführt von", "Werkstatt-W");
     await kostenSpeichern(el);
-    expect(werteVon(aufrufe)).toMatchObject({ material: "Teil-M", bemerkung: "Hinweis-B", durchgefuehrt_von: "Werkstatt-W" });
+    expect(werteVon(aufrufe)).toMatchObject({ bemerkung: "Hinweis-B", durchgefuehrt_von: "Werkstatt-W" });
   });
 });
 
@@ -778,13 +804,14 @@ describe("Ohne aktives Fahrzeug und Datumsfehler (D2, D3)", () => {
   it("ein beendetes Fahrzeug nimmt den Posten auf, ohne eine Liste zu laden", async () => {
     const beendet = benziner(1, {}, { ende: "2025-01-01" });
     const r = await formularOeffnen({ fahrzeuge: [beendet] });
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+    const listen = () => aufrufeVon(r.aufrufe, "kostenposten").filter((n) => n.status !== "offen");
+    expect(listen()).toHaveLength(0);
     await kostenFuellen(r.el);
     await kostenSpeichern(r.el);
     const a = aufrufeVon(r.aufrufe, SPEICHERN);
     expect(a).toHaveLength(1);
     expect(a[0].werte.fahrzeug_id).toBe("f1");
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(0);
+    expect(listen()).toHaveLength(0);
   });
 
   it("ein leeres Datum wird als Pflichtfehler gemeldet, nichts wird gesendet", async () => {

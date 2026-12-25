@@ -30,7 +30,8 @@ describe("Inhalt der Kachel", () => {
     const { el } = await kachel();
     const t = text(el).replace(/\s+/g, " ");
     const name = t.indexOf("Testwagen 1");
-    const untertitel = t.indexOf("Beispielwerk Modell 1,");
+    const untertitel = t.indexOf("Beispielwerk Modell 1, Benzin");
+    expect(t).not.toContain("Verbrenner");
     const kennzeichen = t.indexOf("XX-T 1");
     expect(name).toBeGreaterThan(-1);
     expect(untertitel).toBeGreaterThan(name);
@@ -59,11 +60,6 @@ describe("Inhalt der Kachel", () => {
     expect(text(el)).toMatch(/43,3\s*Cent je Kilometer/);
   });
 
-  it("zeigt das Band der Anteile mit der Beschriftung", async () => {
-    const { el } = await kachel();
-    expect(suche(el, '[aria-label="Zusammensetzung der Kosten"]')).toHaveLength(1);
-  });
-
   it("holt die Kennzahlen mit genau einem Aufruf vergleich ohne fahrzeug_ids", async () => {
     const { aufrufe } = await kachel({ fahrzeuge: [benziner(1), benziner(2)] });
     expect(aufrufeVon(aufrufe, "vergleich")).toHaveLength(1);
@@ -78,6 +74,15 @@ describe("Inhalt der Kachel", () => {
     const kachelVon = (name) => suche(el, "a").find((a) => a.textContent.includes(name)).textContent;
     expect(kachelVon("Testwagen 1")).toContain("11.111");
     expect(kachelVon("Testwagen 2")).toContain("22.222");
+  });
+
+  it("ohne Kilometerstand steht weder null noch NaN in der Kachel", async () => {
+    const k = kennzahlen("f1", { km: { ...kennzahlen().km, km_aktuell: null, gefahren: null } });
+    const { el } = await kachel({ vergleichAntwort: vergleich([k]) });
+    const t = text(el);
+    expect(t).toContain("Testwagen 1");
+    expect(t).not.toContain("62.000");
+    expect(t).not.toMatch(/\bnull\b|undefined|NaN/);
   });
 
   it("rechts oben bleibt frei: kein Bild in der Kachel", async () => {
@@ -130,7 +135,7 @@ describe("Zustände", () => {
   it("inaktive Fahrzeuge erscheinen nur mit dem Schalter, mit Marke und „Besitzdauer“", async () => {
     const inaktiv = benziner(2, {}, { ende: "2026-03-01" });
     const k = [kennzahlen("f1"), kennzahlen("f2", { beendet: true })];
-    const { el, aufrufe } = await kachel({ fahrzeuge: [benziner(1), inaktiv], vergleichAntwort: vergleich(k) });
+    const { el, aufrufe } = await kachel({ rechte: RECHTE.finanz, fahrzeuge: [benziner(1), inaktiv], vergleichAntwort: vergleich(k) });
     expect(text(el)).not.toContain("Testwagen 2");
     expect(aufrufeVon(aufrufe, "fahrzeuge")[0].mit_beendeten).toBe(false);
     schalter(el, "Inaktive Fahrzeuge anzeigen").click();
@@ -262,5 +267,14 @@ describe("Maskierung in der Kachel", () => {
     for (const e of alleElemente(el).filter((x) => x.hasAttribute("title") && x.getAttribute("title").includes("<"))) {
       expect(e.getAttribute("title")).toContain(SCHAD);
     }
+  });
+});
+
+describe("Fehler beim Laden der Fotos", () => {
+  it("test_p07_kacheln_erscheinen_auch_ohne_fotos", async () => {
+    const { el } = await kachel({ antworten: { fahrzeugbilder_klein: () => wirfFehler("unknown_error", "x") } });
+    await ruhe(8);
+    expect(text(el)).toContain("Testwagen 1");
+    expect(suche(el, "img")).toHaveLength(0);
   });
 });

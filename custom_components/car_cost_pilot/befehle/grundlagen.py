@@ -65,7 +65,8 @@ def fehlerantwort(err: Exception) -> tuple[str, str] | None:
     if isinstance(err, NichtGefunden):
         return "not_found", TEXT_NICHT_GEFUNDEN
     if isinstance(err, UngueltigeDaten):
-        text = f"Ungültige Angabe: {err.spalte}." if err.spalte else str(err)
+        angabe = err.grund or err.spalte
+        text = f"Ungültige Angabe: {angabe}." if angabe else str(err)
         return "ungueltige_daten", text
     if isinstance(err, RechenFehler):
         # Meldungen des Rechenkerns nennen höchstens Spaltennamen.

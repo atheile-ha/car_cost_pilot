@@ -22,9 +22,9 @@ const liste = (extra = {}) => ({
   ...extra.rest,
 });
 
-async function oeffnen({ auswahl = liste(), antworten = {}, rechte = RECHTE.admin } = {}) {
+async function oeffnen({ auswahl = liste(), antworten = {}, rechte = RECHTE.admin, bereich = "" } = {}) {
   const r = await rahmen({
-    route: adr("verwaltung"),
+    route: adr(bereich ? `verwaltung/${bereich}` : "verwaltung"),
     rechte,
     antworten: {
       auswahllisten: auswahl,
@@ -47,12 +47,22 @@ function zeile(el, name) {
 }
 const inZeile = (z, name) => [...z.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent).trim().startsWith(name));
 const sendungen = (aufrufe, name) => aufrufeVon(aufrufe, name);
+/** Verschieben über den Griff einer Zeile mit den Pfeiltasten. */
+const pfeil = (z, key) =>
+  inZeile(z, "Verschieben").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
+/** Jeder Bereich hat sein eigenes „Speichern“; gemeint ist das auf die Aufbewahrungsfelder folgende. */
+function speichernAufbewahrung(el) {
+  const alle = alleElemente(el);
+  return alle
+    .slice(alle.indexOf(feld(el, "Protokoll")))
+    .find((e) => e.localName === "button" && e.textContent.trim() === "Speichern");
+}
 
 describe("Zugang", () => {
   it("zeigt Titel Einstellungen, Version, und die Bereiche", async () => {
     const { el } = await oeffnen();
     const t = text(el);
-    for (const teil of ["Einstellungen", "Kategorien", "Unterarten", "Kraftstoffsorten", "Tags", "Aufbewahrung", "Papierkorb", "Protokoll", "Version", VERSION]) {
+    for (const teil of ["Einstellungen", "Kategorien", "Unterarten", "Kraftstoffsorten", "Tags", "Papierkorb", "Protokoll", "Version", VERSION]) {
       expect(t).toContain(teil);
     }
   });
@@ -61,11 +71,17 @@ describe("Zugang", () => {
     ["nur Erfassen", RECHTE.erfassen],
     ["nur Finanzdetails", RECHTE.finanz],
     ["beides", RECHTE.beides],
-    ["ohne Recht", RECHTE.ohne],
-  ])("%s: die Ansicht ist nicht erreichbar und es wird nichts geladen", async (_n, rechte) => {
+  ])("test_p21 %s: erreichbar, ohne Verwaltungsbereiche und ohne Abruf der Einstellungen", async (_n, rechte) => {
     const { el, aufrufe } = await oeffnen({ rechte });
+    expect(suche(el, "nav a").some((a) => a.textContent.includes("Einstellungen"))).toBe(true);
+    for (const teil of ["Aufbewahrung", "Papierkorb", "Protokoll"]) expect(text(el)).not.toContain(teil);
+    expect(sendungen(aufrufe, "einstellungen")).toEqual([]);
+  });
+
+  it("ohne Recht ist die Ansicht nicht erreichbar und es wird nichts geladen", async () => {
+    const { el, aufrufe } = await oeffnen({ rechte: RECHTE.ohne });
     expect(text(el)).not.toContain("Aufbewahrung");
-    expect(suche(el, "nav a").some((a) => a.textContent.includes("Einstellungen"))).toBe(false);
+    expect(suche(el, "nav a")).toEqual([]);
     expect(sendungen(aufrufe, "einstellungen")).toEqual([]);
   });
 
@@ -74,8 +90,8 @@ describe("Zugang", () => {
     expect(text(el)).toContain("Car Cost Pilot ist nicht geladen.");
   });
 
-  it("zeigt die gespeicherten Aufbewahrungswerte", async () => {
-    const { el } = await oeffnen();
+  it("test_ab52 zeigt die gespeicherten Aufbewahrungswerte im Bereich Papierkorb", async () => {
+    const { el } = await oeffnen({ bereich: "papierkorb" });
     expect(feld(el, "Papierkorb").value).toBe("30");
     expect(feld(el, "Protokoll").value).toBe("24");
   });
@@ -129,29 +145,57 @@ describe("Kategorien", () => {
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
   });
 
-  it("verschiebt eine Kategorie nach oben und nach unten", async () => {
+  it("verschiebt eine Kategorie mit den Pfeiltasten am Griff", async () => {
     const { el, aufrufe } = await oeffnen();
-    inZeile(zeile(el, "Kat 3"), "Nach oben").click();
+    pfeil(zeile(el, "Kat 3"), "ArrowUp");
     await ruhe(8);
     const reihenfolge = sendungen(aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel);
     expect(reihenfolge.slice(0, 3)).toEqual(["versicherung", "wartung", "behoerde"]);
     aufraeumen();
     const r2 = await oeffnen();
-    inZeile(zeile(r2.el, "Kat 3"), "Nach unten").click();
+    pfeil(zeile(r2.el, "Kat 3"), "ArrowDown");
     await ruhe(8);
     expect(sendungen(r2.aufrufe, "auswahlliste_speichern")[0].werte.map((w) => w.schluessel).slice(2, 5)).toEqual(["pflege", "wartung", "leasing_miete"]);
   });
 
-  it("das erste kann nicht nach oben, das letzte nicht nach unten", async () => {
+  it("das erste lässt sich nicht nach oben, das letzte nicht nach unten verschieben", async () => {
     const { el, aufrufe } = await oeffnen();
-    const erste = inZeile(zeile(el, "Kat 1"), "Nach oben");
-    const letzte = inZeile(zeile(el, "Kat 9"), "Nach unten");
-    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
-    erste.click();
-    letzte.click();
+    pfeil(zeile(el, "Kat 1"), "ArrowUp");
+    pfeil(zeile(el, "Kat 9"), "ArrowDown");
     await ruhe(4);
     expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+  });
+
+  it("test_p9_die Farbtaste einer Zeile wählt die Kategorie für die Unterarten", async () => {
+    const { el } = await oeffnen({ auswahl: liste({ unterarten: { pflege: ["Wäsche von Hand"] } }) });
+    const wert = () => suche(el, "input").some((i) => i.value === "Wäsche von Hand");
+    const wahl = () => inZeile(zeile(el, "Kat 4"), "Unterarten anzeigen");
+    expect(wert()).toBe(false);
+    wahl().click();
+    await ruhe(4);
+    expect(wahl().getAttribute("aria-pressed")).toBe("true");
+    expect(wert()).toBe(true);
+  });
+
+  it("test_p9_ein langer Name bricht um und wird mit der Eingabetaste übernommen", async () => {
+    const lang = "Versicherung und Schutzbrief für alle Fahrten";
+    const auswahl = liste();
+    auswahl.kategorien[0].name = lang;
+    const { el, aufrufe } = await oeffnen({ auswahl });
+    const feldLang = suche(el, "textarea").find((t) => t.value === lang);
+    expect(feldLang).toBeTruthy();
+    feldLang.focus();
+    feldLang.value = `${lang} neu`;
+    const taste = (key) => {
+      const ereignis = new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true });
+      feldLang.dispatchEvent(ereignis);
+      return ereignis.defaultPrevented;
+    };
+    expect(taste("a")).toBe(false);
+    expect(taste("Enter")).toBe(true);
+    feldLang.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await ruhe(8);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")[0].werte[0].name).toBe(`${lang} neu`);
   });
 
   it("Umbenennen ändert vorhandene Einträge: Hinweis ist sichtbar", async () => {
@@ -252,13 +296,13 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
     expect(s.werte.wartung).toEqual([]);
   });
 
-  it("verschiebt Tags mit Nach oben und Nach unten; Grenzen sind gesperrt", async () => {
+  it("verschiebt Tags mit den Pfeiltasten; an den Grenzen wird nichts gesendet", async () => {
     const { el, aufrufe } = await oeffnen();
-    const erste = inZeile(zeile(el, "Urlaub"), "Nach oben");
-    const letzte = inZeile(zeile(el, "Arbeit"), "Nach unten");
-    expect(erste.disabled || erste.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(letzte.disabled || letzte.getAttribute("aria-disabled") === "true").toBe(true);
-    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    pfeil(zeile(el, "Urlaub"), "ArrowUp");
+    pfeil(zeile(el, "Arbeit"), "ArrowDown");
+    await ruhe(4);
+    expect(sendungen(aufrufe, "auswahlliste_speichern")).toEqual([]);
+    pfeil(zeile(el, "Arbeit"), "ArrowUp");
     await ruhe(8);
     expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
   });
@@ -266,7 +310,7 @@ describe("Unterarten, Kraftstoffsorten und Tags", () => {
   it("während des Speicherns ist der Bereich gesperrt", async () => {
     const spaet = aufschiebbar();
     const { el, aufrufe } = await oeffnen({ antworten: { auswahlliste_speichern: () => spaet.versprechen } });
-    inZeile(zeile(el, "Arbeit"), "Nach oben").click();
+    pfeil(zeile(el, "Arbeit"), "ArrowUp");
     await ruhe(4);
     const knoepfe = [...zeile(el, "Urlaub").querySelectorAll("button, input")];
     expect(knoepfe.every((b) => b.disabled || b.getAttribute("aria-disabled") === "true")).toBe(true);
@@ -349,7 +393,7 @@ describe("Randfälle der Listenpflege", () => {
 
   it("ein Tag lässt sich nach unten verschieben", async () => {
     const { el, aufrufe } = await oeffnen();
-    inZeile(zeile(el, "Urlaub"), "Nach unten").click();
+    pfeil(zeile(el, "Urlaub"), "ArrowDown");
     await ruhe(8);
     expect(sendungen(aufrufe, "auswahlliste_speichern")[0]).toMatchObject({ liste: "tags", werte: ["Arbeit", "Urlaub"] });
   });
@@ -369,11 +413,11 @@ describe("Randfälle der Listenpflege", () => {
 
 describe("Aufbewahrung", () => {
   it("speichert beide Werte mit einstellungen_speichern", async () => {
-    const { el, aufrufe } = await oeffnen();
+    const { el, aufrufe } = await oeffnen({ bereich: "papierkorb" });
     setze(el, "Papierkorb", "60");
     setze(el, "Protokoll", "36");
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(8);
     const s = sendungen(aufrufe, "einstellungen_speichern");
     expect(s).toHaveLength(1);
@@ -392,17 +436,17 @@ describe("Aufbewahrung", () => {
     ["Protokoll", "121", false],
     ["Protokoll", "", false],
   ])("%s = %s ist erlaubt: %s", async (name, wert, erlaubt) => {
-    const { el, aufrufe } = await oeffnen();
+    const { el, aufrufe } = await oeffnen({ bereich: "papierkorb" });
     setze(el, name, wert);
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(6);
     expect(sendungen(aufrufe, "einstellungen_speichern")).toHaveLength(erlaubt ? 1 : 0);
     if (!erlaubt) expect(suche(el, '[aria-invalid="true"]').length).toBeGreaterThan(0);
   });
 
   it("der Hinweis zum endgültigen Löschen erscheint nur beim Verkürzen", async () => {
-    const { el } = await oeffnen();
+    const { el } = await oeffnen({ bereich: "papierkorb" });
     expect(text(el)).not.toMatch(/nächsten täglichen Aufgabe/);
     setze(el, "Papierkorb", "60");
     await ruhe(3);
@@ -417,10 +461,10 @@ describe("Aufbewahrung", () => {
   });
 
   it("ein Fehler beim Speichern zeigt eine Meldung und behält die Eingabe", async () => {
-    const { el } = await oeffnen({ antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
+    const { el } = await oeffnen({ bereich: "papierkorb", antworten: { einstellungen_speichern: wirfFehler("nicht_bereit", "Servertext xyz") } });
     setze(el, "Papierkorb", "60");
     await ruhe(3);
-    knopf(el, "Speichern").click();
+    speichernAufbewahrung(el).click();
     await ruhe(8);
     expect(suche(el, '[role="alert"]').length).toBeGreaterThan(0);
     expect(feld(el, "Papierkorb").value).toBe("60");
@@ -435,7 +479,7 @@ describe("Maskierung und Sprache", () => {
     auswahl.unterarten.wartung = [SCHAD];
     auswahl.kraftstoffsorten.benzin = [SCHAD];
     const { el } = await oeffnen({ auswahl });
-    expect(suche(el, "input").some((i) => i.value === SCHAD)).toBe(true);
+    expect(suche(el, "input, textarea").some((i) => i.value === SCHAD)).toBe(true);
     expect(alleElemente(el).filter((e) => ["img", "script"].includes(e.localName))).toEqual([]);
     expect(window.__ausgefuehrt).toBeUndefined();
   });
@@ -448,5 +492,31 @@ describe("Maskierung und Sprache", () => {
     });
     expect(text(el)).toContain("Settings");
     expect(text(el)).not.toContain("Kategorien");
+  });
+});
+
+describe("Darstellung: Fehler beim Speichern der Standardwerte", () => {
+  it("test_p21_geaenderte_waehrung_wird_mit_dem_land_gesendet", async () => {
+    const { el, aufrufe } = await oeffnen();
+    suche(el, "nav button").find((b) => b.textContent.trim() === "Darstellung").click();
+    await ruhe(10);
+    const waehrung = suche(el, "ccp-auswahlfeld").find((f) => f.beschriftung === "Standardwährung");
+    waehrung.dispatchEvent(new CustomEvent("ccp-geaendert", { detail: { wert: "CHF" } }));
+    await ruhe(4);
+    suche(el, "button").find((b) => b.textContent.trim() === "Speichern").click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "einstellungen_speichern")[0].standard_waehrung).toBe("CHF");
+    expect(text(el)).toContain("Gespeichert");
+  });
+
+  it("test_p21_fehler_beim_speichern_wird_gemeldet_und_die_wahl_bleibt", async () => {
+    const { el, aufrufe } = await oeffnen({ antworten: { einstellungen_speichern: () => wirfFehler("nicht_berechtigt", "x") } });
+    suche(el, "nav button").find((b) => b.textContent.trim() === "Darstellung").click();
+    await ruhe(10);
+    suche(el, "button").find((b) => b.textContent.trim() === "Speichern").click();
+    await ruhe(10);
+    expect(aufrufeVon(aufrufe, "einstellungen_speichern")).toHaveLength(1);
+    expect(suche(el, "[role=alert]").map((m) => m.textContent.trim()).join(" ")).not.toBe("");
+    expect(text(el)).not.toContain("Gespeichert");
   });
 });

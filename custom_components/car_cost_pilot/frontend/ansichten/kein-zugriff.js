@@ -1,7 +1,7 @@
 // Hinweis für Benutzer ohne jedes Recht.
 import { LitElement, html } from "../vendor/lit/lit-all.min.js";
 import { grundstile } from "../stile.js";
-import { texte } from "../texte.js";
+import { uebersetzer } from "../texte.js";
 
 export class KeinZugriff extends LitElement {
   static properties = { sprache: {} };
@@ -9,7 +9,8 @@ export class KeinZugriff extends LitElement {
   static styles = grundstile;
 
   render() {
-    return html`<p>${texte(this.sprache).kein_zugriff}</p>`;
+    const t = uebersetzer(this.sprache);
+    return html`<p>${t("kein_zugriff")}</p>`;
   }
 }
 

@@ -5,6 +5,7 @@ Aufruf im Projektordner: `python tests/demodaten_erzeugen.py`
 
 from __future__ import annotations
 
+import base64
 import json
 import uuid
 from datetime import date, datetime, timedelta
@@ -67,6 +68,31 @@ FAHRZEUGE = (
             (date(2026, 10, 31), 1_040_000),
         ),
     },
+    # Erdgas wird in Kilogramm getankt: Menge und Tankinhalt in Gramm.
+    {
+        "kurz": "erdgas",
+        "name": "Erdgaskombi",
+        "hersteller": "Beispielwerke",
+        "modell": "Kombi CNG",
+        "kraftstoffart": "cng",
+        "sorte": "Erdgas (CNG)",
+        "kennzeichen": "XX-DE 606",
+        "baujahr": 2022,
+        "tank": 23000,
+        "beginn": date(2025, 1, 8),
+        "km": 48000,
+        "preis": 1_760_000,
+        "erste": date(2025, 1, 15),
+        "abstand": 14,
+        "strecke": 320,
+        "verbrauch": 4.3,
+        "cent": 129,
+        "restwerte": (
+            (date(2025, 6, 30), 1_640_000),
+            (date(2025, 12, 31), 1_530_000),
+            (date(2026, 10, 31), 1_390_000),
+        ),
+    },
 )
 
 # Fahrzeuge mit Stecker: Tage, Kilometer und Ladestand laufen in `_fahrten` mit.
@@ -77,8 +103,8 @@ STECKER = (
         "hersteller": "Beispielwerke",
         "modell": "Limousine Plug-in",
         "antrieb": "phev",
-        "kraftstoffart": "benzin",
-        "sorte": "Super E5",
+        "kraftstoffart": "diesel",
+        "sorte": "Diesel",
         "kennzeichen": "XX-DE 303E",
         "baujahr": 2023,
         "tank": 43000,
@@ -155,8 +181,78 @@ VERKAUFT = {
 }
 
 
+# Teilbetankungen mit Angaben zum Tankinhalt: Füllstand vorher und nachher, und
+# „Angaben geschätzt“ ohne Füllstand.
+SONDERFAELLE = {("kombi", 4): "beide", ("kompakt", 4): "geschaetzt"}
+GRAUSTUFEN = {
+    "kombi": 150,
+    "kompakt": 110,
+    "phev": 190,
+    "elektro": 90,
+    "alt": 130,
+    "erdgas": 70,
+}
+
+
 def _kennung(name: str) -> str:
     return str(uuid.uuid5(RAUM, name))
+
+
+def _segment(marke: int, inhalt: bytes) -> bytes:
+    return bytes([0xFF, marke]) + (len(inhalt) + 2).to_bytes(2, "big") + inhalt
+
+
+def _jpeg(breite: int, hoehe: int, grau: int) -> bytes:
+    """Einfarbiges Graustufenbild als Baseline-JPEG ohne Zusatzangaben.
+
+    Ohne Bibliothek erzeugt, damit die Bytes überall gleich sind: Jeder Block hat
+    nur einen Gleichanteil, der erste die Helligkeit, alle weiteren die Differenz 0.
+    """
+    dc_wert = round((grau - 128) * 8 / 16)
+    kategorie = abs(dc_wert).bit_length()
+    bits = ""
+    bloecke = (breite // 8) * (hoehe // 8)
+    zusatz = (
+        format(
+            dc_wert if dc_wert >= 0 else (1 << kategorie) - 1 + dc_wert,
+            f"0{kategorie}b",
+        )
+        if kategorie
+        else ""
+    )
+    bits += format(kategorie, "04b") + zusatz + "0"
+    bits += ("0000" + "0") * (bloecke - 1)
+    bits += "1" * (-len(bits) % 8)
+    roh = int(bits, 2).to_bytes(len(bits) // 8, "big")
+    daten = roh.replace(b"\xff", b"\xff\x00")
+    jfif = b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    dc_tabelle = bytes([0x00]) + bytes([0, 0, 0, 8] + [0] * 12) + bytes(range(8))
+    ac_tabelle = bytes([0x10]) + bytes([1] + [0] * 15) + b"\x00"
+    return (
+        b"\xff\xd8"
+        + _segment(0xE0, jfif)
+        + _segment(0xDB, b"\x00" + bytes([16]) * 64)
+        + _segment(
+            0xC0,
+            b"\x08"
+            + hoehe.to_bytes(2, "big")
+            + breite.to_bytes(2, "big")
+            + b"\x01\x01\x11\x00",
+        )
+        + _segment(0xC4, dc_tabelle)
+        + _segment(0xC4, ac_tabelle)
+        + _segment(0xDA, b"\x01\x01\x00\x00\x3f\x00")
+        + daten
+        + b"\xff\xd9"
+    )
+
+
+def _bild(kurz: str) -> dict:
+    grau = GRAUSTUFEN[kurz]
+    return {
+        "klein": base64.b64encode(_jpeg(160, 120, grau)).decode("ascii"),
+        "gross": base64.b64encode(_jpeg(640, 480, grau)).decode("ascii"),
+    }
 
 
 def _stammdaten(t: dict, f: dict, fz: str) -> None:
@@ -182,6 +278,7 @@ def _stammdaten(t: dict, f: dict, fz: str) -> None:
             "min_strecke_extremwerte_km": 100,
             "mindest_km_verlauf": 2000,
             "notiz": "Erfundenes Demofahrzeug",
+            "fahrzeugbild": _bild(f["kurz"]),
         }
     )
     leer = dict.fromkeys(
@@ -231,11 +328,19 @@ def _tankungen(t: dict, f: dict, fz: str) -> list[tuple[date, int]]:
         voll_menge = round(strecke * f["verbrauch"] * faktor * 10)
         menge = voll_menge + rest
         cent = f["cent"] + (nummer * 7) % 15 - 7
-        teil = nummer % 17 == 11
+        sonderfall = SONDERFAELLE.get((f["kurz"], nummer))
+        teil = nummer % 17 == 11 or sonderfall is not None
         # Was bei einer Teilbetankung fehlt, kommt bei der nächsten Tankung dazu.
         rest = round(menge * 0.15) if teil else 0
         menge -= rest
         fuellstand = round(100 * (1 - rest / f["tank"])) if teil else None
+        vorher = None
+        merker = []
+        if sonderfall == "beide":
+            vorher = max(fuellstand - round(100 * menge / f["tank"]), 0)
+        elif sonderfall == "geschaetzt":
+            fuellstand = None
+            merker = ["tankinhalt_geschaetzt"]
         anzeige = None if teil else f"{voll_menge / strecke / 10 + 0.2:.1f}"
         t["tankung"].append(
             {
@@ -250,11 +355,12 @@ def _tankungen(t: dict, f: dict, fz: str) -> list[tuple[date, int]]:
                 "kurs_eur": None,
                 "voll": 0 if teil else 1,
                 "fuellstand_prozent": fuellstand,
+                "fuellstand_vorher_prozent": vorher,
                 "kraftstoffsorte": f["sorte"],
                 "land": "DE",
                 "anzeige_verbrauch": anzeige,
                 "tags": ["Urlaub"] if tag.month == 8 else [],
-                "merker": [],
+                "merker": merker,
                 "kommentar": None,
             }
         )
@@ -345,14 +451,18 @@ def _kostenposten(t: dict, f: dict, fz: str, stand: list) -> None:
         )
 
     def mit_positionen(name, datum, kategorie, unterart, bezeichnung, paare, **mehr):
-        positionen = [{"bezeichnung": b, "betrag_cent": c} for b, c in paare]
+        # Ein dritter Wert ist Material/Teilenummer der Position.
+        positionen = [
+            {"bezeichnung": b, "betrag_cent": c} | ({"material": m[0]} if m else {})
+            for b, c, *m in paare
+        ]
         posten(
             name,
             datum,
             kategorie,
             unterart,
             bezeichnung,
-            sum(c for _, c in paare),
+            sum(p["betrag_cent"] for p in positionen),
             positionen=positionen,
             km=km_am(datum),
             durchgefuehrt_von="Musterwerkstatt",
@@ -406,8 +516,11 @@ def _kostenposten(t: dict, f: dict, fz: str, stand: list) -> None:
         "wartung",
         "Reparatur",
         "Bremsen vorn",
-        (("Scheiben", 11800), ("Beläge", 5400), ("Montage", 9000)),
-        material="Scheiben MW-4711, Beläge MW-0815",
+        (
+            ("Scheiben", 11800, "MW-4711"),
+            ("Beläge", 5400, "MW-0815"),
+            ("Montage", 9000),
+        ),
         bemerkung="Beläge hinten noch etwa 60 %, bei der nächsten Inspektion prüfen.",
         tags=["Arbeit"],
     )
@@ -545,6 +658,9 @@ def _fahrten(t: dict, f: dict, fz: str) -> list[tuple[date, int]]:
         ladung = _ladung(f, fz, nummer, tag, km, vor)
         t["ladung"].append(ladung)
         ladestand = ladung["soc_nach"]
+        # Von Hand erfasste Ladungen kommen auch ohne Ladestand vor.
+        if ladung["herkunft"] == "manuell" and nummer % 5 == 2:
+            ladung["soc_vor"] = ladung["soc_nach"] = None
         if "tank" in f and nummer % 9 == 8:
             gefahren = km + 14 - getankt_bei
             faktor = winter * (1 + (nummer * 5 % 7 - 3) / 12)
@@ -573,6 +689,7 @@ def _tankung(f: dict, fz: str, nummer: int, tag: date, km: int, menge: int) -> d
         "kurs_eur": None,
         "voll": 1,
         "fuellstand_prozent": None,
+        "fuellstand_vorher_prozent": None,
         "kraftstoffsorte": f["sorte"],
         "land": "DE",
         "anzeige_verbrauch": None,
@@ -658,6 +775,17 @@ def _stecker_kosten(t: dict, f: dict, fz: str, stand: list) -> None:
             28900,
             km=km_am(service),
             durchgefuehrt_von="Musterwerkstatt",
+        )
+        adblue = date(2026, 8, 6)
+        neu(
+            "adblue",
+            adblue,
+            "wartung",
+            "AdBlue",
+            "AdBlue",
+            1180,
+            km=km_am(adblue),
+            material="10,10 L",
         )
         return
     neu("thg", date(2026, 3, 20), "einnahme", "THG-Prämie", "THG-Prämie 2026", -11000)
@@ -798,7 +926,7 @@ def erzeugen() -> dict:
     return {
         "format": "car_cost_pilot",
         "version": 1,
-        "schema_version": 2,
+        "schema_version": 5,
         "erstellt": ERSTELLT,
         "synthetisch": True,
         "tabellen": tabellen,

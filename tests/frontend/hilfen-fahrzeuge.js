@@ -1,5 +1,5 @@
 // Hilfen für die Tests der Fahrzeugansichten (AP7b Teil D): erfundene Kennzahlen und Antworten.
-import { besitz, fahrzeug } from "./hilfen.js";
+import { besitz, fahrzeug, ruhe, suche, text } from "./hilfen.js";
 import { benziner } from "./hilfen-erfassung.js";
 import { adr, antwortenFuer, rahmen } from "./hilfen-ap7b.js";
 import { AUSWAHL } from "./hilfen-erfassung.js";
@@ -140,6 +140,20 @@ export function antwortenDetail({ k, extra = {} } = {}) {
     restwert_loeschen: {},
     ...extra,
   };
+}
+
+/** Öffnet nacheinander jeden Dialog „Als Tabelle“ und liefert Text und Tabelleninhalt. */
+export async function tabellenDialoge(el) {
+  const ergebnisse = [];
+  for (const k of suche(el, "button").filter((b) => b.textContent.trim() === "Als Tabelle")) {
+    k.click();
+    await ruhe(6);
+    const dialog = suche(el, "ccp-dialog").at(-1);
+    ergebnisse.push({ inhalt: text(dialog), tabellen: suche(dialog, "table").map((t) => t.textContent).join(" ") });
+    dialog.dispatchEvent(new CustomEvent("ccp-schliessen", { bubbles: true, composed: true }));
+    await ruhe(6);
+  }
+  return ergebnisse;
 }
 
 export async function detail({ fahrzeuge = [benziner(1)], k, antworten = {}, ...rest } = {}) {

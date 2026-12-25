@@ -175,6 +175,7 @@ export class Offen extends DialogeBasis {
       await this.api.postenBestaetigen(o.id, felder);
       this.schliesse();
       this._meldung = { text: t.gespeichert, fehler: false };
+      this.dispatchEvent(new CustomEvent("ccp-offene-geaendert", { bubbles: true, composed: true }));
       await this.neuLaden();
     } catch (err) {
       this._meldeFehler(err);

@@ -1,7 +1,7 @@
 // Ansicht „Kosten“: Kostenposten je Fahrzeug mit Einzelansicht, Neu, Bearbeiten und Löschen in Dialogen.
 import { css, html, nothing } from "../vendor/lit/lit-all.min.js";
 import { betrag, datum, zahl, zustand } from "../format.js";
-import { schluesselfeld } from "../formular.js";
+import "../bausteine/auswahlfeld.js";
 import { symbol } from "../symbole.js";
 import { DialogeBasis } from "./dialoge-basis.js";
 import { fahrzeugwahl, waehlbareFahrzeuge } from "../bausteine/wahl.js";
@@ -15,6 +15,9 @@ export class Kosten extends DialogeBasis {
     ...DialogeBasis.properties,
     inaktivAnzeigen: { type: Boolean },
     fahrzeugwahl: {},
+    unterpfad: {},
+    offen: { type: Number },
+    fahrzeugFest: {},
     _wahl: { state: true },
     _liste: { state: true },
     _anzahl: { state: true },
@@ -24,6 +27,16 @@ export class Kosten extends DialogeBasis {
   static styles = [
     DialogeBasis.styles,
     css`
+      .werkzeuge {
+        align-items: flex-end;
+        margin-bottom: 24px;
+      }
+      .werkzeuge ccp-auswahlfeld {
+        min-width: 220px;
+      }
+      :host([schmal]) .werkzeuge ccp-auswahlfeld {
+        width: 100%;
+      }
       .tabelle {
         container-type: inline-size;
       }
@@ -47,6 +60,11 @@ export class Kosten extends DialogeBasis {
         list-style: none;
         margin: 0;
         padding: 0;
+      }
+      .positionsliste small {
+        display: block;
+        color: var(--ccp-leise);
+        font-size: 12px;
       }
       .positionsliste li {
         display: flex;
@@ -73,9 +91,13 @@ export class Kosten extends DialogeBasis {
       mitAuswahl ? this.api.auswahllisten() : Promise.resolve(null),
     ]);
     const eintraege = fahrzeuge.eintraege;
+    if (this.fahrzeugFest) {
+      if (this._wahl !== this.fahrzeugFest) this._waehle(this.fahrzeugFest);
+      return { fahrzeuge: eintraege, auswahl };
+    }
     if (this._wahl !== null && !eintraege.some((f) => f.id === this._wahl)) this._wahl = null;
     if (this._wahl === null) {
-      const gemerkt = eintraege.find((f) => f.id === this.fahrzeugwahl);
+      const gemerkt = eintraege.find((f) => f.id === this.unterpfad) ?? eintraege.find((f) => f.id === this.fahrzeugwahl);
       const erstes = gemerkt ?? eintraege.find((f) => f.besitz && zustand(f.besitz, this.heute) === "zustand_aktiv");
       if (erstes) this._waehle(erstes.id);
     }
@@ -141,7 +163,7 @@ export class Kosten extends DialogeBasis {
   /** Kategoriename aus den Auswahllisten, sonst der Standardtext; Unbekanntes bleibt leer. */
   _katName(schluessel) {
     const eintrag = this._daten.auswahl?.kategorien?.find((k) => k.schluessel === schluessel);
-    return eintrag?.name ?? this.t.kat?.[schluessel] ?? "";
+    return eintrag?.name ?? this.t.kat?.[schluessel] ?? schluessel ?? "";
   }
 
   /** Angezeigte Werte; Leeres bleibt leer. */
@@ -167,19 +189,21 @@ export class Kosten extends DialogeBasis {
     return w.anzahl || w.zeitraum;
   }
 
-  _bezeichnung(e, w) {
+  _bezeichnung(e, w, alsText = false) {
     const t = this.t;
-    return html`<button
-        type="button"
-        class="knopf ohne"
-        @click=${(ev) => {
-          ev.stopPropagation();
-          this.oeffne("details", e);
-        }}
-      >
-        ${e.bezeichnung}</button
-      >${w.vorher ? html`<span class="marke">${t.vor_uebernahme}</span>` : nothing}${this._zusatz(w)
-        ? html`<small>${this._zusatz(w)}</small>`
+    return html`${alsText
+        ? html`<b>${e.bezeichnung}</b>`
+        : html`<button
+            type="button"
+            class="knopf ohne"
+            @click=${(ev) => {
+              ev.stopPropagation();
+              this.oeffne("details", e);
+            }}
+          >
+            ${e.bezeichnung}
+          </button>`}${w.vorher ? html`<span class="marke">${t.vor_uebernahme}</span>` : nothing}${this._zusatz(w)
+        ? html` <small>${this._zusatz(w)}</small>`
         : nothing}`;
   }
 
@@ -206,7 +230,7 @@ export class Kosten extends DialogeBasis {
             <h3>${t.positionen}</h3>
             <ul class="positionsliste">
               ${positionen.map(
-                (p) => html`<li><span>${p.bezeichnung}</span><span class="zahl">${betrag(p.betrag_cent, this.sprache)}</span></li>`,
+                (p) => html`<li><span>${p.bezeichnung}${p.material ? html` <small>${p.material}</small>` : nothing}</span><span class="zahl">${betrag(p.betrag_cent, this.sprache)}</span></li>`,
               )}
               <li><b>${t.gesamtbetrag}</b><b class="zahl">${w.betrag}</b></li>
             </ul>
@@ -226,6 +250,7 @@ export class Kosten extends DialogeBasis {
       .api=${this.api}
       .sprache=${this.sprache}
       .fahrzeuge=${this._daten.fahrzeuge}
+      .fahrzeugId=${this._wahl}
       .auswahl=${this._daten.auswahl}
       .eintrag=${art === "aendern" ? e : null}
       .zeitzone=${this.zeitzone}
@@ -311,12 +336,17 @@ export class Kosten extends DialogeBasis {
     return html`<div class="eintraege">
       ${sichtbar.map((e) => {
         const w = this._werte(e, fahrzeug);
-        return html`<div class="eintrag" @click=${() => this.oeffne("details", e)}>
+        return html`<div
+          class="eintrag"
+          role="button"
+          tabindex="0"
+          @click=${() => this.oeffne("details", e)}
+          @keydown=${(ev) => this._eintragTaste(ev, e)}
+        >
           <span class="leise zahl">${w.datum}</span>
           <b class="r zahl">${w.betrag}</b>
-          <span>${this._bezeichnung(e, w)}</span>
-          <span class="leise">${w.kategorie}${w.unterart ? ` / ${w.unterart}` : ""}</span>
-          ${this._detailsKnopf(e)}
+          <span class="ganz">${this._bezeichnung(e, w, true)}</span>
+          <span class="leise ganz">${w.kategorie}${w.unterart ? ` / ${w.unterart}` : ""}</span>
         </div>`;
       })}
     </div>`;
@@ -327,7 +357,7 @@ export class Kosten extends DialogeBasis {
     const r = this.rechte;
     const { fahrzeuge } = this._daten;
     if (fahrzeuge.length === 0) return html`<p>${t.keine_fahrzeuge}</p>`;
-    const waehlbar = waehlbareFahrzeuge(fahrzeuge, { inaktivAnzeigen: this.inaktivAnzeigen, gewaehlt: this._wahl });
+    const waehlbar = waehlbareFahrzeuge(fahrzeuge, { inaktivAnzeigen: this.inaktivAnzeigen, gewaehlt: this._wahl, heute: this.heute });
     const fahrzeug = fahrzeuge.find((f) => f.id === this._wahl);
     let liste = nothing;
     if (fahrzeug) {
@@ -346,10 +376,26 @@ export class Kosten extends DialogeBasis {
       }
     }
     return html`<div class="werkzeuge">
-        ${fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t })}
+        ${this.fahrzeugFest
+          ? nothing
+          : fahrzeugwahl({ fahrzeuge: waehlbar, gewaehlt: this._wahl, bei: (id) => this._waehleNutzer(id), t, heute: this.heute })}
+        <ccp-auswahlfeld
+          art="auswahl"
+          .sprache=${this.sprache}
+          .beschriftung=${t.kategorie}
+          .wert=${this._filter}
+          .eintraege=${[{ schluessel: "", text: t.alle_kategorien }, ...KATEGORIEN.map((k) => ({ schluessel: k, text: this._katName(k) }))]}
+          @ccp-geaendert=${(ev) => {
+            this._filter = ev.detail.wert;
+            this._anzahl = SEITE;
+          }}
+        ></ccp-auswahlfeld>
         <span class="luft"></span>
         ${r.erfassen && r.finanzdetails
-          ? html`<a class="knopf" href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}>${t.ansicht_offen}</a>`
+          ? html`<a class="knopf" href=${OFFEN_ADRESSE} @click=${(ev) => this._zuOffen(ev)}
+              >${this.offen > 0 ? `${t.ansicht_offen} (${this.offen})` : t.ansicht_offen}${this.offen > 0
+                ? html`<i class="warnpunkt" aria-hidden="true"></i><span class="nur-leser">${t.offene_posten_vorhanden}</span>`
+                : nothing}</a>`
           : nothing}
         ${r.erfassen || r.verwalten
           ? html`<button type="button" class="knopf haupt" @click=${() => this.oeffne("neu")}>
@@ -358,18 +404,6 @@ export class Kosten extends DialogeBasis {
           : nothing}
       </div>
       ${!r.finanzdetails ? html`<p class="hinweis">${t.nur_eigene}</p>` : nothing}
-      ${this._dialog
-        ? nothing
-        : schluesselfeld({
-            id: "filter-kategorie",
-            label: t.kategorie,
-            wert: this._filter,
-            optionen: KATEGORIEN.map((k) => ({ wert: k, text: this._katName(k) })),
-            bei: (v) => {
-              this._filter = v;
-              this._anzahl = SEITE;
-            },
-          })}
       ${this.meldungHtml()} ${liste} ${this.dialogHtml()}`;
   }
 }

@@ -226,7 +226,77 @@ async def test_zweiter_besitz_wird_abgelehnt(umgebung):
     """D6 über den Befehl."""
     werte = BESITZ | {"fahrzeug_id": umgebung.ids["b"], "beginn": "2025-08-01"}
     fehler = await umgebung.erwarte("ungueltige_daten", "besitz_speichern", werte=werte)
-    assert fehler["message"] == "Ungültige Angabe: fahrzeug_id."
+    assert fehler["message"] in (
+        "Ungültige Angabe: besitz_vorhanden.",
+        "Ungültige Angabe: besitz_ueberlappt.",
+    )
+
+
+LEASING = {
+    "art": "leasing_miete",
+    "bezugsweg": "freier_markt",
+    "beginn": "2025-01-10",
+    "km_beginn": 100,
+}
+
+
+def _ohne(werte: dict, feld: str) -> dict:
+    return {k: v for k, v in werte.items() if k != feld}
+
+
+@pytest.mark.parametrize(
+    ("werte", "grund"),
+    [
+        (_ohne(BESITZ, "kaufpreis_cent"), "kaufpreis_fehlt"),
+        (LEASING, "rate_fehlt"),
+        (LEASING | {"rate_cent": 30_000, "km_modell": "staffel"}, "staffel_fehlt"),
+    ],
+)
+async def test_p27_fehlender_pflichtwert_nennt_festen_grund(umgebung, werte, grund):
+    """AP07c D3."""
+    werte = werte | {"fahrzeug_id": await umgebung.leeres_fahrzeug()}
+    vorher = await umgebung.dump()
+    fehler = await umgebung.erwarte("ungueltige_daten", "besitz_speichern", werte=werte)
+    assert fehler["message"] == f"Ungültige Angabe: {grund}."
+    assert await umgebung.dump() == vorher
+
+
+async def test_p27_frueherer_zweiter_besitz_ist_vorhanden(umgebung):
+    """AP07c D3: ohne Überlappung bleibt nur „mehr als ein Besitz“."""
+    werte = BESITZ | {
+        "fahrzeug_id": umgebung.ids["b"],
+        "beginn": "2000-01-01",
+        "ende": "2000-12-31",
+    }
+    fehler = await umgebung.erwarte("ungueltige_daten", "besitz_speichern", werte=werte)
+    assert fehler["message"] == "Ungültige Angabe: besitz_vorhanden."
+
+
+@pytest.mark.parametrize("bezug", ["tankung", "reset"])
+async def test_p16_a8_server_setzt_keine_merker(umgebung, bezug):
+    fz = await umgebung.ok(
+        "fahrzeug_speichern", werte=FAHRZEUG | {"anzeige_bezug": bezug}
+    )
+    werte = tankung(fz["id"], "2025-03-01", 1000, anzeige_verbrauch="6.5")
+    neu = await umgebung.ok("tankung_speichern", werte=werte)
+    assert neu["merker"] == []
+    geaendert = await umgebung.ok(
+        "tankung_speichern",
+        eintrag_id=neu["id"],
+        werte={"anzeige_verbrauch": "6.6"},
+    )
+    assert geaendert["merker"] == []
+
+
+async def test_p16_a8_gespeicherte_merker_bleiben_erhalten(umgebung):
+    werte = tankung(
+        umgebung.ids["a"], "2025-08-01", 40_000, merker=["reset", "km_geschaetzt"]
+    )
+    neu = await umgebung.ok("tankung_speichern", werte=werte)
+    geaendert = await umgebung.ok(
+        "tankung_speichern", eintrag_id=neu["id"], werte={"km": 40_001}
+    )
+    assert sorted(geaendert["merker"]) == ["km_geschaetzt", "reset"]
 
 
 async def test_erfasser_aendert_eigene_eingaben(umgebung):
@@ -435,7 +505,14 @@ async def test_auswahllisten_gespeichert_wird_ganz_und_unveraendert(umgebung):
 # ----------------------------------------------------------------- Einstellungen (D9)
 async def test_einstellungen_lesen_und_speichern(umgebung):
     vorher = await umgebung.ok("einstellungen")
-    assert set(vorher) == {"papierkorb_tage", "protokoll_monate", "sync"}
+    assert set(vorher) == {
+        "papierkorb_tage",
+        "protokoll_monate",
+        "sync",
+        "standard_land",
+        "standard_waehrung",
+    }
+    assert (vorher["standard_land"], vorher["standard_waehrung"]) == ("DE", "EUR")
     assert (vorher["papierkorb_tage"], vorher["protokoll_monate"]) == (30, 24)
     assert not vorher["sync"]
     ergebnis = await umgebung.ok("einstellungen_speichern", papierkorb_tage=10)

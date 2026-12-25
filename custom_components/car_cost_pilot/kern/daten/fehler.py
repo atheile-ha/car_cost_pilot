@@ -27,11 +27,17 @@ class MigrationAngehalten(MigrationsFehler):
 
 
 class UngueltigeDaten(DatenbankFehler):
-    """Eingaben verletzen eine Regel; `spalte` nennt die Angabe, wenn bekannt."""
+    """Eingaben verletzen eine Regel; `spalte` nennt die Angabe, wenn bekannt.
 
-    def __init__(self, meldung: str, spalte: str | None = None) -> None:
+    `grund` ist ein fester Schlüssel, den die Oberfläche übersetzt.
+    """
+
+    def __init__(
+        self, meldung: str, spalte: str | None = None, grund: str | None = None
+    ) -> None:
         super().__init__(meldung)
         self.spalte = spalte
+        self.grund = grund
 
 
 class SicherungLaeuft(DatenbankFehler):

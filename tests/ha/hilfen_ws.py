@@ -19,6 +19,7 @@ from pytest_homeassistant.common import CLIENT_ID
 from custom_components.car_cost_pilot.kern.daten import papierkorb, zugriff
 from custom_components.car_cost_pilot.kern.daten.verbindung import Datenbank
 
+from .hilfen_bild import jpeg_base64
 from .hilfen_ha import DOMAIN, einrichten, im_thread, kontext
 
 PRAEFIX = f"{DOMAIN}/"
@@ -48,6 +49,9 @@ NAMEN = ("ohne", "finanz", "erfassen", "beide", "admin")
 
 # Befehl -> Vorgang (AP05 Teil B)
 BEFEHLE = {
+    "ladungen": "belege_lesen",
+    "ladung_loeschen": "belege_schreiben",
+    "adblue_speichern": "kostenposten_schreiben",
     "rechte": "rechte_eigene",
     "fahrzeuge": "fahrzeuge_lesen",
     "fahrzeug_speichern": "stammdaten_schreiben",
@@ -60,6 +64,13 @@ BEFEHLE = {
     "regeln": "finanzstammdaten_lesen",
     "regel_speichern": "stammdaten_schreiben",
     "regel_loeschen": "stammdaten_schreiben",
+    "eigene_einstellungen": "eigene_einstellungen",
+    "eigene_einstellung_speichern": "eigene_einstellungen",
+    "kostenposten_vorschlaege": "kostenposten_lesen",
+    "fahrzeugbilder_klein": "fahrzeuge_lesen",
+    "fahrzeugbild": "fahrzeuge_lesen",
+    "fahrzeugbild_speichern": "stammdaten_schreiben",
+    "fahrzeugbild_loeschen": "stammdaten_schreiben",
     "auswahllisten": "auswahllisten_lesen",
     "auswahlliste_speichern": "stammdaten_schreiben",
     "auswahlwert_umbenennen": "stammdaten_schreiben",
@@ -67,6 +78,7 @@ BEFEHLE = {
     "tankungen": "belege_lesen",
     "tankung_speichern": "belege_schreiben",
     "tankung_loeschen": "belege_schreiben",
+    "ladung_speichern": "belege_schreiben",
     "kostenposten": "kostenposten_lesen",
     "kostenposten_speichern": "kostenposten_schreiben",
     "kostenposten_loeschen": "kostenposten_schreiben",
@@ -112,6 +124,7 @@ def darf(profil: str, befehl: str) -> bool:
         "rechte_eigene": True,
         "fahrzeuge_lesen": erfassen or finanz,
         "auswahllisten_lesen": erfassen or finanz,
+        "eigene_einstellungen": erfassen or finanz,
         "kennzahlen_lesen": erfassen or finanz,
         "belege_lesen": erfassen or finanz,
         "belege_schreiben": erfassen,
@@ -147,6 +160,24 @@ def tankung(fahrzeug_id: str, tag: str, km: int, **abweichungen) -> dict:
         "km": km,
         "menge_ml": 40_000,
         "betrag_cent": 7_000,
+    } | abweichungen
+
+
+ELEKTRO = FAHRZEUG | {
+    "antrieb": "elektro",
+    "kraftstoffart": "strom",
+    "akku_netto_wh": 58_000,
+}
+
+
+def ladung(fahrzeug_id: str, tag: str, km: int, **abweichungen) -> dict:
+    """Manueller Ladevorgang: 30,125 kWh für 12,34 EUR."""
+    return {
+        "fahrzeug_id": fahrzeug_id,
+        "start": f"{tag}T18:00:00+01:00",
+        "km": km,
+        "wh_gemessen": 30_125,
+        "betrag_cent": 1_234,
     } | abweichungen
 
 
@@ -373,8 +404,29 @@ class Umgebung:
         """Gültige Eingabe eines Befehls für das Profil."""
         ids = self.ids
         a = ids.get("a", FEHLENDE_ID)
-        if befehl in ("restwerte", "tankungen", "kostenposten"):
+        if befehl in ("restwerte", "tankungen", "kostenposten", "ladungen"):
             return {"fahrzeug_id": a}
+        if befehl == "ladung_loeschen":
+            # Eigene Ladung des Profils; wer nicht erfassen darf, bekommt eine fremde.
+            elektrisch = await self.ok("fahrzeug_speichern", werte=dict(ELEKTRO))
+            angelegt = await self.ok(
+                "ladung_speichern",
+                profil if profil in ("admin", "erfassen", "beide") else "admin",
+                werte=ladung(elektrisch["id"], "2025-07-01", 12500),
+            )
+            return {"eintrag_id": angelegt["id"]}
+        if befehl == "adblue_speichern":
+            diesel = await self.ok(
+                "fahrzeug_speichern",
+                werte=FAHRZEUG | {"name": "Diesel Drei", "kraftstoffart": "diesel"},
+            )
+            return {
+                "fahrzeug_id": diesel["id"],
+                "zeitpunkt": "2025-07-01T12:00:00+02:00",
+                "km": 12500,
+                "menge_ml": 10_000,
+                "betrag_cent": 1_500,
+            }
         if befehl in ("kennzahlen", "tankungsliste", "kalenderjahre"):
             return {"fahrzeug_id": a}
         if befehl == "fahrzeug_speichern":
@@ -390,9 +442,8 @@ class Umgebung:
         if befehl == "restwert_loeschen":
             return {"eintrag_id": ids["restwert_a"]}
         if befehl == "regel_speichern":
-            werte = regel(a)
-            del werte["erzeugt_bis"]
-            return {"werte": werte | {"erzeugt_bis": "2025-03-31"}}
+            # Seit AP7c nimmt der Server nur „null“ für erzeugt_bis an (P27).
+            return {"werte": regel(a, erzeugt_bis=None)}
         if befehl == "regel_loeschen":
             return {"eintrag_id": ids["regel_a"]}
         if befehl == "auswahlliste_speichern":
@@ -401,11 +452,34 @@ class Umgebung:
             return {"liste": "tags", "alt": "Urlaub", "neu": "Dienstreise"}
         if befehl == "verlauf":
             return {"fahrzeug_id": a}
+        if befehl == "eigene_einstellung_speichern":
+            return {"schluessel": "darstellung", "wert": "dunkel"}
+        if befehl == "kostenposten_vorschlaege":
+            return {"feld": "material", "fahrzeug_id": a}
+        if befehl in ("fahrzeugbild", "fahrzeugbild_loeschen"):
+            # Lesen und Löschen setzen ein vorhandenes Foto voraus (sonst not_found).
+            await self.ok(
+                "fahrzeugbild_speichern",
+                "admin",
+                fahrzeug_id=a,
+                klein=jpeg_base64(64, 48),
+                gross=jpeg_base64(640, 480),
+            )
+            return {"fahrzeug_id": a}
+        if befehl == "fahrzeugbild_speichern":
+            return {
+                "fahrzeug_id": a,
+                "klein": jpeg_base64(64, 48),
+                "gross": jpeg_base64(640, 480),
+            }
         if befehl == "tankung_speichern":
             werte = tankung(a, "2025-07-01", 12500)
             return {"werte": werte}
         if befehl == "tankung_loeschen":
             return {"eintrag_id": ids[f"tankung_{profil}"]}
+        if befehl == "ladung_speichern":
+            elektrisch = await self.ok("fahrzeug_speichern", werte=dict(ELEKTRO))
+            return {"werte": ladung(elektrisch["id"], "2025-07-01", 12500)}
         if befehl == "kostenposten_speichern":
             return {"werte": posten(a, "2025-07-02")}
         if befehl == "kostenposten_loeschen":

@@ -193,6 +193,7 @@ def test_fahrzeug():
         kraftstoffart="benzin",
         anzeige_bezug="tankung",
         mindest_km_verlauf=1500,
+        tankvolumen_ml=50_000,
     )
 
 
@@ -237,6 +238,15 @@ def test_tankung():
     assert t.original_betrag_cent == 7850
     assert t.kurs_eur == Decimal("1.0345")
     assert isinstance(t.kurs_eur, Decimal)
+
+
+@pytest.mark.parametrize(
+    ("nachher", "vorher"), [(60, None), (None, 20), (60, 20), (None, None)]
+)
+def test_p24_fuellstaende_werden_aus_der_zeile_uebernommen(nachher, vorher):
+    zeile = tankung_zeile(fuellstand_prozent=nachher, fuellstand_vorher_prozent=vorher)
+    (t,) = umwandeln(tankungen=[zeile]).tankungen
+    assert (t.fuellstand_prozent, t.fuellstand_vorher_prozent) == (nachher, vorher)
 
 
 @pytest.mark.parametrize(

@@ -2,8 +2,8 @@
 // Ersetzt kosten-liste.test.js, luecken-kosten.test.js, luecken-kosten-karten.test.js, luecken-kosten-rand.test.js
 // (Teil Ändern) und den Teil "Ändern eines Postens" von luecken-kosten-formular.test.js.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
-import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, umschalten } from "./hilfen-erfassung.js";
+import { eintragZeile, alleElemente, aufraeumen, aufrufeVon, aufschiebbar, RECHTE, ruhe, suche, text, warte, wirfFehler } from "./hilfen.js";
+import { benziner, feld, knopf, schalter, setze, uhr, uhrZurueck, waehle } from "./hilfen-erfassung.js";
 import { AUSWAHL_KOSTEN, kostenAntwort, posten, tagN } from "./hilfen-kosten.js";
 import { adr, rahmen, vorbereiten } from "./hilfen-ap7b.js";
 
@@ -20,6 +20,8 @@ const INTERN = "Interner Fehler. Details im Protokoll von Home Assistant.";
 const BOESE = '<img src=x onerror="window.__x=1">';
 const tasten = (el, name) => suche(el, "button").filter((b) => b.textContent.replace(/\s+/g, " ").trim() === name);
 const dialoge = (el) => suche(el, "ccp-dialog");
+// Abrufe der Liste; die Abfrage mit status offen gehört zum Hinweis in der Navigation.
+const listenAbrufe = (aufrufe) => aufrufeVon(aufrufe, "kostenposten").filter((n) => n.status !== "offen");
 
 async function kosten({ zeilen = [], rechte = RECHTE.admin, antworten = {}, narrow = false, fahrzeuge = [benziner(1)] } = {}) {
   const r = await rahmen({
@@ -51,7 +53,7 @@ async function sichern(r) {
 describe("Abruf und Fahrzeugwechsel", () => {
   it("ruft nur Fahrzeug und Typ ab, ohne Statusfilter", async () => {
     const { aufrufe } = await kosten({ zeilen: [posten(1)] });
-    expect(aufrufeVon(aufrufe, "kostenposten")).toEqual([{ type: "car_cost_pilot/kostenposten", fahrzeug_id: "f1" }]);
+    expect(listenAbrufe(aufrufe)).toEqual([{ type: "car_cost_pilot/kostenposten", fahrzeug_id: "f1" }]);
   });
 
   it("eine späte Antwort nach dem Fahrzeugwechsel wird verworfen", async () => {
@@ -65,10 +67,10 @@ describe("Abruf und Fahrzeugwechsel", () => {
     });
     await klick(knopf(el, "Testwagen 2"));
     await warte(el, (t) => t.includes("Zwei"));
-    spaet.aufloesen({ eintraege: [posten(1, { bezeichnung: "Eins" })] });
+    spaet.aufloesen({ eintraege: [posten(1, { bezeichnung: "Alpha" })] });
     await ruhe(8);
     expect(text(el)).toContain("Zwei");
-    expect(text(el)).not.toContain("Eins");
+    expect(text(el)).not.toContain("Alpha");
   });
 
   it("ohne Fahrzeuge erscheint ein Hinweis statt der Liste", async () => {
@@ -143,18 +145,30 @@ describe("Liste", () => {
     const { el, aufrufe } = await kosten({
       zeilen: [posten(1, { kategorie: "pflege", bezeichnung: "Wäsche X" }), posten(2, { kategorie: "wartung", bezeichnung: "Reifen Y" })],
     });
-    setze(el, "Kategorie", "wartung");
+    await waehle(el, "Kategorie", "Wartung/Reparatur");
     await ruhe(8);
     expect(text(el)).toContain("Reifen Y");
     expect(text(el)).not.toContain("Wäsche X");
-    expect(aufrufeVon(aufrufe, "kostenposten")).toHaveLength(1);
+    expect(listenAbrufe(aufrufe)).toHaveLength(1);
   });
 
   it("schmal: weitere Angaben stehen ohne Symbole in der Karte", async () => {
-    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bemerkung: "Winterreifen", km: 12345 })] });
+    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bezeichnung: "Zeile-K", bemerkung: "Winterreifen" })] });
     expect(el.querySelectorAll("svg, ha-icon").length).toBe(0);
-    await klick(tasten(el, "Details")[0]);
+    expect(tasten(el, "Details")).toHaveLength(0);
+    const eintrag = eintragZeile(el, "Zeile-K");
+    expect(eintrag, "antippbarer Eintrag").toBeTruthy();
+    await klick(eintrag);
     expect(text(el)).toContain("Winterreifen");
+  });
+
+  it("schmal: der ganze Eintrag ist mit der Tastatur erreichbar und öffnet mit Enter", async () => {
+    const { el } = await kosten({ narrow: true, zeilen: [posten(1, { bezeichnung: "Zeile-Q", bemerkung: "Bemerkung-Q" })] });
+    const eintrag = eintragZeile(el, "Zeile-Q");
+    expect(eintrag, "fokussierbarer Eintrag").toBeTruthy();
+    eintrag.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    await ruhe(6);
+    expect(text(el)).toContain("Bemerkung-Q");
   });
 });
 
@@ -214,7 +228,9 @@ describe("Spalten und Breite (C4)", () => {
     const { el } = await kosten({ zeilen: [posten(1)], narrow: breite < 1000 });
     const css = stile(el);
     expect(css).toMatch(/@container[^{]*1000px/);
-    expect(css).not.toMatch(/overflow-x:\s*(scroll|auto)/);
+    // Waagerecht rollen darf nur der Bereich einer Tabelle im Dialog; in der Liste kommt er nicht vor.
+    expect(css.replace(/\.rollt\s*\{[^}]*\}/g, "")).not.toMatch(/overflow-x:\s*(scroll|auto)/);
+    expect(alleElemente(el).filter((e) => e.matches(".rollt, [data-rollt]"))).toEqual([]);
     for (const m of css.matchAll(/min-width:\s*(\d+)px/g)) expect(Number(m[1]), m[0]).toBeLessThanOrEqual(breite);
   });
 
@@ -374,22 +390,19 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     expect(text(r.el)).toContain("Erstattung/Einnahme");
   });
 
-  it("Altwerte, Tags und Positionen füllen das Formular", async () => {
+  it("Altwerte und Positionen füllen das Formular", async () => {
     const r = await bearbeiten(
       posten(1, {
         kategorie: "pflege",
         unterart: "Altart",
-        tags: ["Altlast"],
         betrag_cent: 3000,
         positionen: [
           { bezeichnung: "A", betrag_cent: 1000 },
           { bezeichnung: "B", betrag_cent: 2000 },
         ],
       }),
-      { antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Altlast", "Neu"] } } },
     );
     expect(text(r.el)).toContain("Altart");
-    expect(text(r.el)).toContain("Altlast");
     expect(suche(r.el, "input").filter((i) => i.value === "A" || i.value === "B")).toHaveLength(2);
   });
 
@@ -436,26 +449,16 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte).toEqual({ km: 52000 });
   });
 
-  it("geänderte Tags werden gesendet, ein Tag außerhalb der Liste bleibt gewählt sichtbar", async () => {
+  // AP7c C5 (AB-17): kein Feld für Tags; vorhandene Tags bleiben beim Bearbeiten unberührt.
+  it("vorhandene Tags stehen nicht im Formular und werden nicht gesendet", async () => {
     const r = await bearbeiten(posten(1, { tags: ["Altlast"] }), {
       antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
     });
-    expect(text(r.el)).toContain("Altlast");
-    umschalten(schalter(r.el, "Neu"));
-    await ruhe(4);
+    expect(feld(r.el, "Tags")).toBeUndefined();
+    expect(schalter(r.el, "Neu")).toBeUndefined();
+    setze(r.el, "Bezeichnung", "Geändert");
     await sichern(r);
-    const w = aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte;
-    expect([...w.tags].sort()).toEqual(["Altlast", "Neu"]);
-  });
-
-  it("ein Eintrag ohne Tags lässt sich bearbeiten, ein neu gewählter Tag wird gesendet", async () => {
-    const r = await bearbeiten(posten(1, { tags: undefined }), {
-      antworten: { auswahllisten: { ...AUSWAHL_KOSTEN, tags: ["Neu"] } },
-    });
-    umschalten(schalter(r.el, "Neu"));
-    await ruhe(4);
-    await sichern(r);
-    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte.tags).toEqual(["Neu"]);
+    expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")[0].werte).toEqual({ bezeichnung: "Geändert" });
   });
 
   it("gesendet werden nie status, regel_id oder regel_faellig_am", async () => {
@@ -486,7 +489,7 @@ describe("Bearbeiten (Dialog, nur Geändertes)", () => {
     await sichern(r);
     expect(suche(r.el, '[role="alert"]').length).toBeGreaterThan(0);
     expect(dialoge(r.el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(false);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("ein anderer Fehler lässt den Dialog mit den Eingaben offen", async () => {
@@ -524,7 +527,7 @@ describe("Löschen", () => {
     const r = await loeschen();
     await klick(knopf(r.el, "Ja, löschen"));
     expect(aufrufeVon(r.aufrufe, "kostenposten_loeschen")).toEqual([{ type: "car_cost_pilot/kostenposten_loeschen", eintrag_id: "k1" }]);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("Doppeltippen sendet nur einen Befehl", async () => {
@@ -540,14 +543,14 @@ describe("Löschen", () => {
     const r = await loeschen({ antworten: { kostenposten_loeschen: wirfFehler(code) } });
     await klick(knopf(r.el, "Ja, löschen"));
     expect(suche(r.el, '[role="alert"]').length).toBeGreaterThan(0);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(2);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(2);
   });
 
   it("ein Fehler ohne Servertext zeigt den internen Fehler und lädt nicht neu", async () => {
     const r = await loeschen({ antworten: { kostenposten_loeschen: { __fehler: { code: "ungueltige_daten" } } } });
     await klick(knopf(r.el, "Ja, löschen"));
     expect(text(r.el)).toContain(INTERN);
-    expect(aufrufeVon(r.aufrufe, "kostenposten")).toHaveLength(1);
+    expect(listenAbrufe(r.aufrufe)).toHaveLength(1);
   });
 });
 
@@ -568,21 +571,21 @@ describe("Wiederanzeige der Ansicht", () => {
   };
 
   it("behält das gewählte Fahrzeug, wenn es weiter vorhanden ist", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(1)]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(1)]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1"]);
   });
 
   it("wählt das erste aktive Fahrzeug, wenn das gewählte nicht mehr vorhanden ist", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(2)]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(2)]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1", "f2"]);
   });
 
   it("wählt nichts, wenn das gewählte fehlt und nur beendete vorhanden sind", async () => {
-    const { el, aufrufe } = await kosten({ antworten: { fahrzeuge: folge([benziner(2, {}, { ende: "2025-01-01" })]) } });
+    const { el, aufrufe } = await kosten({ rechte: RECHTE.finanz, antworten: { fahrzeuge: folge([benziner(2, {}, { ende: "2025-01-01" })]) } });
     await wiederEinhaengen(el);
-    expect(aufrufeVon(aufrufe, "kostenposten").map((a) => a.fahrzeug_id)).toEqual(["f1"]);
+    expect(listenAbrufe(aufrufe).map((a) => a.fahrzeug_id)).toEqual(["f1"]);
   });
 });
 
@@ -641,5 +644,64 @@ describe("Positionen mit Vorzeichen beim Bearbeiten (D2)", () => {
     await sichern(r);
     expect(aufrufeVon(r.aufrufe, "kostenposten_speichern")).toHaveLength(0);
     expect(dialoge(r.el).some((d) => (d.titel ?? d.getAttribute("titel")) === "Bearbeiten")).toBe(false);
+  });
+});
+
+describe("Bearbeiten: weitere Angaben, gespeicherter Zeitraum und Vorschläge", () => {
+  const felder = (el) => suche(el, "ccp-auswahlfeld");
+  const bereiche = (el) => suche(el, "details").filter((d) => d.textContent.includes("Kommentar"));
+
+  it("test_p09_beim_bearbeiten_mit_weiteren_angaben_ist_der_bereich_offen", async () => {
+    const mit = await bearbeiten(posten(1, { bemerkung: "Halle 3" }));
+    expect(bereiche(mit.el)[0].open).toBe(true);
+    aufraeumen();
+    const ohne = await bearbeiten(posten(1, { bemerkung: null, durchgefuehrt_von: null, material: null, positionen: [] }));
+    expect(bereiche(ohne.el)[0].open).toBe(false);
+  });
+
+
+  it("test_p08_freie_eingabe_mit_vorschlaegen_wird_gespeichert", async () => {
+    const r = await bearbeiten(posten(1, { durchgefuehrt_von: "Werkstatt Nord" }), {
+      antworten: { kostenposten_vorschlaege: { werte: ["Werkstatt Nord", "Werkstatt Süd"] } },
+    });
+    const feld = felder(r.el).find((f) => f.art === "frei");
+    const eingabe = feld.shadowRoot.querySelector('[role="combobox"]');
+    eingabe.value = "Werkstatt West";
+    eingabe.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    await ruhe(4);
+    eingabe.dispatchEvent(new Event("blur"));
+    await ruhe(4);
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    expect(Object.values(aufruf.werte)).toContain("Werkstatt West");
+  });
+
+  it("test_p08_ein_gewaehlter_vorschlag_fuellt_das_feld_und_wird_gespeichert", async () => {
+    const r = await bearbeiten(posten(1, { durchgefuehrt_von: null }), {
+      antworten: { kostenposten_vorschlaege: { werte: ["Werkstatt Nord"] } },
+    });
+    const feld = felder(r.el).find((f) => f.art === "frei");
+    const eingabe = feld.shadowRoot.querySelector('[role="combobox"]');
+    for (const key of ["ArrowDown", "Enter"]) {
+      eingabe.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
+      await ruhe(4);
+    }
+    expect(eingabe.value).toBe("Werkstatt Nord");
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    expect(aufruf.werte.durchgefuehrt_von).toBe("Werkstatt Nord");
+  });
+
+  it("test_p09_ein_gespeicherter_zeitraum_bei_anderer_kategorie_bleibt_sichtbar_und_aenderbar", async () => {
+    const r = await bearbeiten(posten(1, { kategorie: "wartung", leistung_von: "2026-01-01", leistung_bis: "2026-06-30" }));
+    expect(feld(r.el, "von").value).toBe("2026-01-01");
+    expect(feld(r.el, "bis").value).toBe("2026-06-30");
+    setze(r.el, "bis", "2026-12-31");
+    setze(r.el, "Kilometerstand", "5000");
+    await ruhe(4);
+    await sichern(r);
+    const [aufruf] = aufrufeVon(r.aufrufe, "kostenposten_speichern");
+    // Nur Geändertes wird gesendet; der Beginn bleibt unberührt.
+    expect({ leistung_von: "2026-01-01", ...aufruf.werte }).toMatchObject({ leistung_von: "2026-01-01", leistung_bis: "2026-12-31" });
   });
 });

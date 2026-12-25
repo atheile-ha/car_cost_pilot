@@ -2,7 +2,7 @@
 import { LitElement, html } from "../vendor/lit/lit-all.min.js";
 import { dialog, grundstile, knoepfe } from "../stile.js";
 import { symbol } from "../symbole.js";
-import { texte } from "../texte.js";
+import { uebersetzer } from "../texte.js";
 
 /** Das tiefste fokussierte Element, auch innerhalb von Shadow-Wurzeln. */
 function tiefsterFokus() {
@@ -16,6 +16,8 @@ class CcpDialog extends LitElement {
     titel: { type: String },
     sprache: { type: String },
     schmal: { type: Boolean, reflect: true },
+    breit: { type: Boolean, reflect: true },
+    klein: { type: Boolean, reflect: true },
   };
 
   static styles = [grundstile, knoepfe, dialog];
@@ -54,15 +56,16 @@ class CcpDialog extends LitElement {
   }
 
   render() {
-    const t = texte(this.sprache);
+    const t = uebersetzer(this.sprache);
     return html`<dialog aria-labelledby="titel" @cancel=${(e) => this._abbruch(e)}>
       <div class="dialogkopf">
         <h2 id="titel">${this.titel}</h2>
+        <slot name="kopf"></slot>
         <button
           type="button"
           class="symbolknopf"
-          aria-label=${t.schliessen}
-          title=${t.schliessen}
+          aria-label=${t("schliessen")}
+          title=${t("schliessen")}
           @click=${() => this._melden()}
         >
           ${symbol("zu")}

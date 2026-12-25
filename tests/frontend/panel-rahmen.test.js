@@ -1,41 +1,51 @@
-// AP7b Teil B3 (Pflichtprüfung 5): Navigation, Mehr, schmal, dunkel, Adressen, Fahrzeuge mit Tank, Fahrzeugwahl.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aufraeumen, beobachter, groesse, RECHTE, ruhe, setzeRoute, suche, text } from "./hilfen.js";
+// AP7b Teil B3 und AP7c B5 (Pflichtprüfungen 19 und 20): Navigation, schmal, dunkel, Adressen, Fahrzeuge mit Tank, Fahrzeugwahl.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { aufraeumen, aufschiebbar, beobachter,groesse, RECHTE, ruhe, setzeRoute, suche, text, wirfFehler } from "./hilfen.js";
 import { benziner, knopf, schalter, istAn, umschalten } from "./hilfen-erfassung.js";
 import { adr, ansicht, ELEKTRO, fahrzeugKnoepfe, gedrueckt, navTexte, rahmen, vorbereiten } from "./hilfen-ap7b.js";
+import { offen } from "./hilfen-kosten.js";
 
 beforeEach(vorbereiten);
 afterEach(aufraeumen);
 
-const MEHR = "../../custom_components/car_cost_pilot/frontend/ansichten/mehr.js";
-const NAV_VOLL = ["Fahrzeuge", "Erfassen", "Energie", "Kosten", "Mehr"];
+const NAV_VOLL = ["Fahrzeuge", "Erfassen", "Energie", "Kosten", "Einstellungen"];
 
 describe("Navigation nach Rechten", () => {
   it.each([
     ["Admin", RECHTE.admin, NAV_VOLL],
-    ["nur Erfassen", RECHTE.erfassen, ["Fahrzeuge", "Erfassen", "Energie", "Kosten"]],
-    ["nur Finanzdetails", RECHTE.finanz, ["Fahrzeuge", "Energie", "Kosten"]],
-    ["Erfassen und Finanzdetails", RECHTE.beides, ["Fahrzeuge", "Erfassen", "Energie", "Kosten", "Offene Posten"]],
+    ["nur Erfassen", RECHTE.erfassen, NAV_VOLL],
+    ["nur Finanzdetails", RECHTE.finanz, ["Fahrzeuge", "Energie", "Kosten", "Einstellungen"]],
+    ["Erfassen und Finanzdetails", RECHTE.beides, NAV_VOLL],
     ["nur Verwalten", RECHTE.verwalten, ["Einstellungen"]],
-  ])("%s: Einträge in fester Reihenfolge", async (_name, rechte, erwartet) => {
+  ])("test_p20 %s: Einträge in fester Reihenfolge, ohne Mehr und Offene Posten", async (_name, rechte, erwartet) => {
     const { el } = await rahmen({ rechte, route: adr(rechte.erfassen || rechte.finanzdetails ? "fahrzeuge" : "verwaltung") });
-    const ist = navTexte(el).map((t) => t.replace(/\s*\(?\d+\)?$/, ""));
-    expect(ist).toEqual(erwartet);
+    expect(navTexte(el)).toEqual(erwartet);
   });
 
   it("am Handy dieselben Einträge wie am PC", async () => {
     const pc = await rahmen({ narrow: false });
     const handy = await rahmen({ narrow: true });
     expect(navTexte(handy.el)).toEqual(navTexte(pc.el));
-    expect(navTexte(handy.el).map((t) => t.replace(/\s*\d+$/, ""))).toEqual(NAV_VOLL);
+    expect(navTexte(handy.el)).toEqual(NAV_VOLL);
   });
 
   it("die Adressen der Einträge behalten ihre Kennungen", async () => {
     const { el } = await rahmen({});
     const hrefs = suche(el, "nav a").map((a) => a.getAttribute("href"));
-    for (const k of ["fahrzeuge", "tanken", "tankungen", "kosten", "mehr"]) {
-      expect(hrefs.some((h) => h === adr(k))).toBe(true);
-    }
+    expect(hrefs).toEqual(["fahrzeuge", "tanken", "tankungen", "kosten", "verwaltung"].map(adr));
+  });
+
+  it("test_p20 die alte Adresse mehr führt auf die Startansicht", async () => {
+    const { el } = await rahmen({ route: adr("mehr") });
+    expect(ansicht(el, "ccp-fahrzeuge")).toBeTruthy();
+    expect(ansicht(el, "ccp-mehr")).toBeUndefined();
+  });
+
+  it("test_p20 Offene Posten bleibt eine Ansicht außerhalb der Navigation und markiert Kosten", async () => {
+    const { el } = await rahmen({ route: adr("offen"), rechte: RECHTE.beides });
+    expect(ansicht(el, "ccp-offen")).toBeTruthy();
+    const aktuell = suche(el, "nav a").filter((a) => a.getAttribute("aria-current") === "page");
+    expect(aktuell.map((a) => a.getAttribute("href"))).toEqual([adr("kosten")]);
   });
 
   it("der Eintrag der aktuellen Ansicht ist markiert", async () => {
@@ -45,92 +55,27 @@ describe("Navigation nach Rechten", () => {
   });
 });
 
-describe("Mehr", () => {
-  it("listet Offene Posten mit Anzahl und Einstellungen", async () => {
-    const offen = (n) => ({ id: `o${n}`, fahrzeug_id: "f1", status: "offen", kategorie: "versicherung", bezeichnung: `Offen ${n}`, betrag_cent: 100, datum: "2026-12-01", tags: [], positionen: null });
-    const { el } = await rahmen({
-      route: adr("mehr"),
-      antworten: { kostenposten: (n) => ({ eintraege: n.status === "offen" ? [offen(1), offen(2), offen(3)] : [] }) },
-      warteAuf: "Einstellungen",
-    });
-    const t = text(el);
-    expect(t).toMatch(/Offene Posten\s*\(?\s*3\s*\)?/);
-    const hrefs = suche(el, "a").map((a) => a.getAttribute("href"));
-    expect(hrefs).toContain(adr("offen"));
-    expect(hrefs).toContain(adr("verwaltung"));
-  });
+describe("Hinweis auf offene Posten am Eintrag Kosten", () => {
+  const HINWEIS = "Offene Posten vorhanden";
+  const kostenLink = (el) => suche(el, "nav a").find((a) => a.getAttribute("href") === adr("kosten"));
+  const mitOffenen = { kostenposten: (n) => ({ eintraege: n.status === "offen" ? [offen(1)] : [] }) };
 
-  /** Die Ansicht „Mehr“ allein, mit frei gewählten Rechten und einem Ersatz für die Schnittstelle. */
-  async function mehrAnsicht(rechte, offenePosten = [1, 2]) {
-    await import(MEHR);
-    const aufrufe = [];
-    const el = document.createElement("ccp-mehr");
-    el.sprache = "de";
-    el.rechte = rechte;
-    el.api = {
-      fahrzeuge: async () => ({ eintraege: [{ id: "f1" }, { id: "f2" }] }),
-      kostenposten: async (id, status) => {
-        aufrufe.push([id, status]);
-        return { eintraege: offenePosten };
-      },
-    };
-    document.body.appendChild(el);
-    await ruhe(6);
-    return { el, aufrufe };
-  }
-
-  it.each([
-    ["Finanzdetails ohne Verwalten", { erfassen: true, finanzdetails: true, verwalten: false }, ["Offene Posten ( 4 )"]],
-    ["Verwalten ohne Finanzdetails", { erfassen: true, finanzdetails: false, verwalten: true }, ["Einstellungen"]],
-    ["nur Finanzdetails ohne Erfassen", { erfassen: false, finanzdetails: true, verwalten: false }, []],
-    ["beides", { erfassen: true, finanzdetails: true, verwalten: true }, ["Offene Posten ( 4 )", "Einstellungen"]],
-  ])("die Ansicht Mehr zeigt bei %s nur erlaubte Einträge", async (_name, rechte, erwartet) => {
-    const { el, aufrufe } = await mehrAnsicht(rechte);
-    const eintraege = suche(el, "a").map((a) => text(a).trim());
-    expect(eintraege).toEqual(erwartet);
-    // Ohne beide Rechte wird nichts abgefragt; die Anzahl zählt alle Fahrzeuge.
-    expect(aufrufe.length).toBe(erwartet.some((x) => x.startsWith("Offene")) ? 2 : 0);
-  });
-
-  it("ein Klick auf einen Eintrag meldet die Adresse, statt die Seite zu laden", async () => {
-    const { el } = await mehrAnsicht({ erfassen: true, finanzdetails: true, verwalten: true });
-    const gemeldet = [];
-    el.addEventListener("ccp-navigieren", (e) => gemeldet.push(e.detail.adresse));
-    const klick = new MouseEvent("click", { bubbles: true, cancelable: true });
-    suche(el, "a")[1].dispatchEvent(klick);
-    expect(klick.defaultPrevented).toBe(true);
-    expect(gemeldet).toEqual([adr("verwaltung")]);
-  });
-
-  it("zweimaliges Laden der Ansicht löst keinen Fehler aus", async () => {
-    await import(MEHR);
-    const erste = customElements.get("ccp-mehr");
-    vi.resetModules();
-    await expect(import(MEHR)).resolves.toBeDefined();
-    expect(customElements.get("ccp-mehr")).toBe(erste);
+  it("test_p19 mit offenem Posten trägt der Reiter keinen Hinweis (AB-42)", async () => {
+    const { el } = await rahmen({ rechte: RECHTE.beides, antworten: mitOffenen });
+    expect(kostenLink(el).textContent.trim()).toBe("Kosten");
+    expect(kostenLink(el).textContent).not.toContain(HINWEIS);
   });
 
   it.each([
-    ["offen", RECHTE.admin],
-    ["verwaltung", RECHTE.admin],
-    ["mehr", RECHTE.admin],
-  ])("auf %s ist Mehr markiert", async (kennung, rechte) => {
-    const { el } = await rahmen({ route: adr(kennung), rechte });
-    const aktuell = suche(el, "nav a").filter((a) => a.getAttribute("aria-current") === "page");
-    expect(aktuell.map((a) => a.textContent.trim())).toEqual(["Mehr"]);
-  });
-
-  it("mit nur einer erlaubten Ansicht steht sie direkt in der Navigation und es gibt kein Mehr", async () => {
-    const { el } = await rahmen({ rechte: RECHTE.beides });
-    const t = navTexte(el);
-    expect(t.some((x) => x.startsWith("Offene Posten"))).toBe(true);
-    expect(t).not.toContain("Mehr");
-  });
-
-  it("ohne beide Ansichten entfällt der Eintrag", async () => {
-    const { el } = await rahmen({ rechte: RECHTE.erfassen });
-    expect(navTexte(el)).not.toContain("Mehr");
-    expect(navTexte(el).some((x) => /Offene Posten|Einstellungen/.test(x))).toBe(false);
+    ["ohne offenen Posten", RECHTE.beides, {}],
+    ["nur mit Erfassen", RECHTE.erfassen, mitOffenen],
+    ["nur mit Finanzdetails", RECHTE.finanz, mitOffenen],
+    ["bei fehlgeschlagenem Abruf", RECHTE.beides, { kostenposten: wirfFehler("unbekannt", "x") }],
+  ])("test_p19 %s: kein Hinweis und keine Fehlermeldung", async (_name, rechte, antworten) => {
+    const { el } = await rahmen({ rechte, antworten });
+    expect(kostenLink(el).textContent.trim()).toBe("Kosten");
+    expect(text(el)).not.toContain(HINWEIS);
+    expect(suche(el, '[role="alert"]')).toEqual([]);
   });
 });
 
@@ -181,6 +126,46 @@ describe("schmal und dunkel", () => {
     const { el } = await rahmen({ hass });
     expect(el.hasAttribute("dunkel") || el.dunkel === true).toBe(erwartet);
   });
+
+  // Eigene Farben nur bei Abweichung vom Thema von Home Assistant.
+  it.each([
+    ["hell", true, false, "hell"],
+    ["dunkel", false, true, "dunkel"],
+    ["dunkel", true, true, null],
+  ])("test_p21 Einstellung %s bei darkMode=%s: dunkel=%s", async (darstellung, darkMode, dunkel, eigen) => {
+    const { el } = await rahmen({ hass: { themes: { darkMode } }, antworten: { eigene_einstellungen: { darstellung } } });
+    expect(Boolean(el.dunkel)).toBe(dunkel);
+    expect(el.getAttribute("eigen")).toBe(eigen);
+  });
+
+  it("test_p21 eine späte Darstellung des vorigen Benutzers wird verworfen", async () => {
+    const spaet = aufschiebbar();
+    let abrufe = 0;
+    const eigene = () => (abrufe++ === 0 ? spaet.versprechen : { darstellung: "auto" });
+    const { el, hass } = await rahmen({ antworten: { eigene_einstellungen: eigene } });
+    el.hass = { ...hass, user: { id: "u2", is_admin: false } };
+    await ruhe(8);
+    spaet.aufloesen({ darstellung: "dunkel" });
+    await ruhe(8);
+    expect(abrufe).toBe(2);
+    expect(Boolean(el.dunkel)).toBe(false);
+  });
+
+  it("test_p19 eine späte Zählung des vorigen Benutzers setzt keinen Hinweis", async () => {
+    const spaet = aufschiebbar();
+    let zaehlungen = 0;
+    const kostenposten = (n) => {
+      if (n.status !== "offen") return { eintraege: [] };
+      return zaehlungen++ === 0 ? spaet.versprechen : { eintraege: [] };
+    };
+    const { el, hass } = await rahmen({ rechte: RECHTE.beides, antworten: { kostenposten } });
+    el.hass = { ...hass, user: { id: "u2", is_admin: false } };
+    await ruhe(8);
+    spaet.aufloesen({ eintraege: [offen(1)] });
+    await ruhe(8);
+    expect(zaehlungen).toBe(2);
+    expect(text(el)).not.toContain("Offene Posten vorhanden");
+  });
 });
 
 describe("Adressen", () => {
@@ -201,8 +186,8 @@ describe("Adressen", () => {
   });
 
   it("eine nicht erlaubte Kennung zeigt die Ansicht nicht", async () => {
-    const { el } = await rahmen({ route: adr("verwaltung"), rechte: RECHTE.erfassen });
-    expect(ansicht(el, "ccp-verwaltung")).toBeUndefined();
+    const { el } = await rahmen({ route: adr("offen"), rechte: RECHTE.erfassen });
+    expect(ansicht(el, "ccp-offen")).toBeUndefined();
   });
 
   it.each([
@@ -218,17 +203,30 @@ describe("Adressen", () => {
 describe("Fahrzeuge mit Tank", () => {
   const flotte = [benziner(1), benziner(2, ELEKTRO), benziner(3)];
 
-  it.each(["tanken", "tankungen"])("%s bietet keine Elektrofahrzeuge an", async (kennung) => {
-    const { el } = await rahmen({ route: adr(kennung), fahrzeuge: flotte });
+  it("tanken bietet auch Elektrofahrzeuge an (AB-41)", async () => {
+    const { el } = await rahmen({ route: adr("tanken"), fahrzeuge: flotte });
     const namen = fahrzeugKnoepfe(el);
     expect(namen).toContain("Testwagen 1");
     expect(namen).toContain("Testwagen 3");
-    expect(namen.some((n) => n.includes("Testwagen 2"))).toBe(false);
+    expect(namen.some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
-  it.each(["tanken", "tankungen"])("%s ohne Fahrzeug mit Tank meldet es", async (kennung) => {
-    const { el } = await rahmen({ route: adr(kennung), fahrzeuge: [benziner(2, ELEKTRO)] });
-    expect(text(el)).toContain("Kein Fahrzeug zum Tanken.");
+  it("Energie bietet auch Elektrofahrzeuge an", async () => {
+    const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: flotte });
+    expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(true);
+  });
+
+  it("tanken mit nur einem Elektrofahrzeug meldet kein fehlendes Fahrzeug (AB-41)", async () => {
+    const { el } = await rahmen({ route: adr("tanken"), fahrzeuge: [benziner(2, ELEKTRO)] });
+    expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
+    expect(text(el)).toContain("kWh");
+  });
+
+  it("Energie mit nur einem Elektrofahrzeug zeigt die Ansicht mit dem Hinweis zu den Stromkosten", async () => {
+    const { el } = await rahmen({ route: adr("tankungen"), fahrzeuge: [benziner(2, ELEKTRO)] });
+    await ruhe(8);
+    expect(text(el)).not.toContain("Kein Fahrzeug zum Tanken.");
+    expect(text(el)).toContain("Stromkosten zählen noch nicht in den Kosten je Kilometer");
   });
 
   it("Kosten bietet das Elektrofahrzeug an", async () => {
@@ -236,13 +234,13 @@ describe("Fahrzeuge mit Tank", () => {
     expect(fahrzeugKnoepfe(el).some((n) => n.includes("Testwagen 2"))).toBe(true);
   });
 
-  it("war zuletzt ein Elektrofahrzeug gewählt, gilt in Energie das erste mit Tank", async () => {
+  it("war zuletzt ein Elektrofahrzeug gewählt, bleibt es in Energie gewählt", async () => {
     const { el } = await rahmen({ route: adr("kosten"), fahrzeuge: flotte });
     knopf(el, "Testwagen 2").click();
     await ruhe(4);
     setzeRoute(el, adr("tankungen"));
     await ruhe(8);
-    expect(gedrueckt(el, "Testwagen 1")).toBe(true);
+    expect(gedrueckt(el, "Testwagen 2")).toBe(true);
   });
 });
 

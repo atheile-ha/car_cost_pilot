@@ -87,6 +87,8 @@ def _tankung(z: Zeile, zeitzone: tzinfo) -> Tankung:
         waehrung=z["waehrung"],
         original_betrag_cent=z["original_betrag_cent"],
         kurs_eur=_dezimal(z["kurs_eur"], "kurs_eur"),
+        fuellstand_prozent=z.get("fuellstand_prozent"),
+        fuellstand_vorher_prozent=z.get("fuellstand_vorher_prozent"),
     )
 
 
@@ -131,6 +133,7 @@ def fahrzeugdaten_aus_zeilen(
             kraftstoffart=fahrzeug["kraftstoffart"],
             anzeige_bezug=fahrzeug["anzeige_bezug"],
             mindest_km_verlauf=fahrzeug["mindest_km_verlauf"],
+            tankvolumen_ml=fahrzeug["tankvolumen_ml"],
         ),
         besitze=tuple(_besitz(z) for z in _vorhandene(besitze)),
         tankungen=tuple(_tankung(z, zeitzone) for z in _vorhandene(tankungen)),

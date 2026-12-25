@@ -50,6 +50,8 @@ describe("Rechte-Matrix", () => {
   it("maßgeblich ist nur die Antwort des Servers: Rechte ohne Admin-Kennzeichen", async () => {
     const { hass } = erzeugeHass({ rechte: RECHTE.verwalten, user: { id: "u1", is_admin: false } });
     const el = await oeffne(hass);
+    await warte(el, (t) => !t.includes("Kein Zugriff") && t.includes("Einstellungen"));
+    setzeRoute(el, adr("verwaltung"));
     await warte(el, (t) => t.includes("Papierkorb"));
   });
 
@@ -81,12 +83,15 @@ describe("Laden", () => {
 
   it("Wechsel von narrow zeichnet neu und zeigt den Menüknopf", async () => {
     const { hass } = erzeugeHass({ antworten: { fahrzeuge: LISTE } });
-    const el = await oeffne(hass);
+    // Mit Adresse der Ansicht: ohne sie gilt nach dem Wechsel die Startansicht „Erfassen“.
+    const el = await oeffne(hass, { route: adr("fahrzeuge") });
     await warte(el, (t) => t.includes("Testwagen 1"));
-    expect(suche(el, "button")).toHaveLength(0);
+    const breit = suche(el, "button");
+    expect(breit.map((b) => b.textContent.replace(/\s+/g, " ").trim())).toEqual(["+ Fahrzeug"]);
     el.narrow = true;
-    await ruhe();
-    expect(suche(el, "button").length).toBeGreaterThan(0);
+    await warte(el, (t) => t.includes("+ Fahrzeug") && t.includes("Testwagen 1"));
+    const namen = suche(el, "button").map((b) => (b.getAttribute("aria-label") ?? b.textContent).replace(/\s+/g, " ").trim());
+    expect(namen).toEqual(expect.arrayContaining(["+ Fahrzeug", "Menü"]));
   });
 
   it("anderer Benutzer: Rechte werden neu geladen, alte Daten verschwinden", async () => {
@@ -206,6 +211,7 @@ describe("Fehler", () => {
   it("späte Antwort nach Filterwechsel wird verworfen", async () => {
     const erste = aufschiebbar();
     const { hass, aufrufe } = erzeugeHass({
+      rechte: RECHTE.finanz,
       antworten: {
         fahrzeuge: (n) =>
           n.mit_beendeten

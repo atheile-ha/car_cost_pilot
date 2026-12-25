@@ -138,6 +138,28 @@ async def test_zuruecksetzen_und_freigeben(hass, hass_ws_client, monkeypatch):
     await umgebung.ok("fahrzeuge")
 
 
+async def test_p3_zuruecksetzen_fuehrt_auf_stand_4(hass, hass_ws_client):
+    """Aus Stand 4 auf 5 gehoben; Zurücksetzen holt die Sicherungskopie zurück."""
+    pfad = db_pfad(hass)
+
+    def stand_4() -> None:
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        migrationen.migrieren(pfad, schritte=migrationen.SCHRITTE[:4])
+
+    await hass.async_add_executor_job(stand_4)
+    umgebung = await Umgebung(hass, hass_ws_client).aufbauen(daten=False)
+    assert await roh(hass, "PRAGMA user_version") == [(5,)]
+    assert list(pfad.parent.glob("*vor_v5.db"))
+
+    await aktion(umgebung, "migration_zuruecksetzen")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert umgebung.eintrag.state is ConfigEntryState.SETUP_ERROR
+    assert umgebung.eintrag.error_reason_translation_key == "migration_angehalten"
+    assert await roh(hass, "PRAGMA user_version") == [(4,)]
+    spalten = {zeile[1] for zeile in await roh(hass, "PRAGMA table_info(ladung)")}
+    assert not spalten & {"original_betrag_cent", "kurs_eur", "land"}
+
+
 async def test_zuruecksetzen_ohne_sicherungskopie(umgebung):
     vorher = await umgebung.dump()
     with pytest.raises(Exception) as fehler:

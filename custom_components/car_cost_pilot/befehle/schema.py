@@ -28,8 +28,16 @@ PAPIERKORB_TABELLEN = (
     "regel",
     "tankung",
     "kostenposten",
+    "ladung",
 )
-_PROTOKOLL_TABELLEN = (*zugriff.TABELLEN, "einstellung", "berechtigung", "schema")
+_PROTOKOLL_TABELLEN = (
+    *zugriff.TABELLEN,
+    "einstellung",
+    "berechtigung",
+    "schema",
+    "benutzer_einstellung",
+    "fahrzeugbild",
+)
 
 
 def _regel(bedingung: Callable[[Any], bool]) -> Callable[[Any], Any]:
@@ -67,11 +75,15 @@ KENNUNG = _muster(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 BENUTZER = _muster(r"[0-9a-f]{32}")
 TEXT = _regel(lambda w: isinstance(w, str))
 GANZ = _regel(lambda w: type(w) is int and abs(w) <= _MAX_ZAHL)
+# Einfacher Wert beliebigen Typs; die Datenschicht prüft ihn und nennt das Feld
+EINFACH = _regel(lambda w: isinstance(w, str | int | float))
 WAHRHEIT = _regel(lambda w: type(w) is bool)
 SCHALTER = _regel(lambda w: type(w) in (bool, int) and w in (0, 1))
 DATUM = _regel(_datum)
 ZEITPUNKT = _regel(_zeitpunkt)
 LISTE = _regel(lambda w: isinstance(w, list))
+# `erzeugt_bis` setzt nur der Server; der Benutzer darf es höchstens zurücksetzen.
+NUR_NULL = _regel(lambda w: w is None)
 ABBILDUNG = _regel(lambda w: isinstance(w, dict))
 
 _SPALTEN = {
@@ -96,13 +108,15 @@ _SPALTEN = {
         TEXT: "kategorie unterart bezeichnung modus",
         LISTE: "betraege",
         GANZ: "intervall_monate faelligkeitstag",
-        DATUM: "start ende erzeugt_bis",
+        DATUM: "start ende",
+        NUR_NULL: "erzeugt_bis",
         SCHALTER: "leistungszeitraum",
     },
     "tankung": {
         KENNUNG: "fahrzeug_id",
         ZEITPUNKT: "zeitpunkt",
         GANZ: "km menge_ml betrag_cent original_betrag_cent fuellstand_prozent",
+        EINFACH: "fuellstand_vorher_prozent",
         TEXT: "waehrung kurs_eur kraftstoffsorte land anzeige_verbrauch kommentar",
         SCHALTER: "voll",
         LISTE: "tags merker",
@@ -140,6 +154,15 @@ def _schema(felder: dict | None = None) -> vol.Schema:
 
 
 LEER = _schema()
+EIGENE_EINSTELLUNG = _schema(
+    {
+        vol.Required("schluessel"): vol.Any(str, int, float),
+        vol.Required("wert"): vol.Any(str, int, float),
+    }
+)
+VORSCHLAEGE = _schema(
+    {vol.Required("feld"): TEXT, vol.Optional("fahrzeug_id"): KENNUNG}
+)
 EINTRAG = _schema({vol.Required("eintrag_id"): KENNUNG})
 FAHRZEUG_PFLICHT = _schema({vol.Required("fahrzeug_id"): KENNUNG})
 FAHRZEUG_WAHL = _schema({vol.Optional("fahrzeug_id"): KENNUNG})
@@ -164,6 +187,42 @@ def speichern(tabelle: str) -> vol.Schema:
     return _schema(felder)
 
 
+_NICHT_NEGATIV = vol.All(GANZ, vol.Range(min=0))
+_LADESTAND = vol.All(GANZ, vol.Range(min=0, max=100))
+# Welche Angaben beim Anlegen nötig sind, prüft der Befehl.
+LADUNG_SPEICHERN = _schema(
+    {
+        vol.Optional("eintrag_id"): KENNUNG,
+        vol.Required("werte"): vol.Schema(
+            {
+                vol.Optional("fahrzeug_id"): KENNUNG,
+                vol.Optional("start"): ZEITPUNKT,
+                vol.Optional("km"): _NICHT_NEGATIV,
+                vol.Optional("wh_gemessen"): vol.All(GANZ, vol.Range(min=1)),
+                vol.Optional("betrag_cent"): _NICHT_NEGATIV,
+                vol.Optional("soc_vor"): vol.Any(None, _LADESTAND),
+                vol.Optional("soc_nach"): vol.Any(None, _LADESTAND),
+                vol.Optional("ladeart"): vol.Any(None, vol.In(("ac", "dc"))),
+                vol.Optional("land"): vol.Any(None, TEXT),
+                vol.Optional("waehrung"): TEXT,
+                vol.Optional("original_betrag_cent"): vol.Any(None, _NICHT_NEGATIV),
+                vol.Optional("kurs_eur"): vol.Any(None, TEXT),
+                vol.Optional("anzeige_verbrauch"): vol.Any(None, TEXT),
+                vol.Optional("kommentar"): vol.Any(None, TEXT),
+                vol.Optional("tags"): vol.Any(None, LISTE),
+                vol.Optional("merker"): vol.Any(None, LISTE),
+            }
+        ),
+    }
+)
+ADBLUE_SPEICHERN = _ADBLUE.extend(
+    {
+        vol.Required("fahrzeug_id"): KENNUNG,
+        vol.Required("zeitpunkt"): ZEITPUNKT,
+        vol.Required("km"): _NICHT_NEGATIV,
+        vol.Optional("kommentar"): vol.Any(None, TEXT),
+    }
+)
 FAHRZEUGE = _schema({vol.Optional("mit_beendeten", default=True): WAHRHEIT})
 TANKUNGEN = _schema(
     {
@@ -186,6 +245,16 @@ BESTAETIGEN = _schema(
         vol.Optional("bemerkung"): TEXT,
     }
 )
+BILDER_KLEIN = _schema(
+    {vol.Optional("fahrzeug_ids"): vol.All(LISTE, vol.Length(max=50), [KENNUNG])}
+)
+BILD_SPEICHERN = _schema(
+    {
+        vol.Required("fahrzeug_id"): KENNUNG,
+        vol.Required("klein"): TEXT,
+        vol.Required("gross"): TEXT,
+    }
+)
 VERGLEICH = _schema({vol.Optional("fahrzeug_ids"): vol.All(LISTE, [KENNUNG])})
 AUSWAHLLISTE = _schema(
     {
@@ -202,7 +271,12 @@ UMBENENNEN = _schema(
     }
 )
 EINSTELLUNGEN = _schema(
-    {vol.Optional("papierkorb_tage"): GANZ, vol.Optional("protokoll_monate"): GANZ}
+    {
+        vol.Optional("papierkorb_tage"): GANZ,
+        vol.Optional("protokoll_monate"): GANZ,
+        vol.Optional("standard_land"): _muster("[A-Z]{2}"),
+        vol.Optional("standard_waehrung"): _muster("[A-Z]{3}"),
+    }
 )
 BERECHTIGUNG = _schema(
     {
@@ -232,6 +306,11 @@ ENDGUELTIG = PAPIERKORB_EINTRAG.extend(
 IMPORT = _schema({vol.Required("import_id"): TEXT})
 
 
+# Base64-Fotofelder: bis 400 KB roh, Base64 etwa ein Drittel länger.
+BILDFELDER = ("klein", "gross")
+_MAX_BILD = 600_000
+
+
 def _name(feld: Any, sonst: str) -> str:
     """Feldnamen aus der Eingabe nur in unbedenklicher Form nennen."""
     text = str(feld)
@@ -242,7 +321,10 @@ def _grenzen(wert: Any, feld: str, tiefe: int = 0) -> None:
     """Höchstlängen für Texte und Listen in beliebiger Tiefe."""
     if (
         tiefe > _MAX_TIEFE
-        or (isinstance(wert, str) and len(wert) > MAX_TEXT)
+        or (
+            isinstance(wert, str)
+            and len(wert) > (_MAX_BILD if feld in BILDFELDER else MAX_TEXT)
+        )
         or (isinstance(wert, list | dict) and len(wert) > MAX_LISTE and feld != "werte")
     ):
         raise EingabeFehler(feld)

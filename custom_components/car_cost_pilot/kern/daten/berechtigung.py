@@ -104,6 +104,7 @@ VORGAENGE: Mapping[str, Anforderung] = MappingProxyType(
         "rechte_eigene": Anforderung.JEDER,
         "fahrzeuge_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "auswahllisten_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
+        "eigene_einstellungen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "kennzahlen_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "checkheft_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         "belege_lesen": Anforderung.ERFASSEN_ODER_FINANZDETAILS,
@@ -297,8 +298,8 @@ HINWEIS_ANFORDERUNGEN: Mapping[str, Anforderung] = MappingProxyType(
                 "km_nicht_monoton",
                 "segment_km_ungueltig",
                 "tankung_vor_referenz",
-                "anzeige_bezug_reset",
                 "stromverbrauch_nicht_berechnet",
+                "tankvolumen_fehlt",
             ),
             Anforderung.ERFASSEN_ODER_FINANZDETAILS,
         ),
@@ -369,7 +370,7 @@ def ergebnis_filtern(art: str, ergebnis: Any, rechte: Rechte) -> dict | list | N
 _ARTEN = frozenset({"anlegen", "aendern", "loeschen"})
 _SYSTEMFELDER_POSTEN = frozenset({"regel_id", "regel_faellig_am", "status"})
 _BESTAETIGUNG_FELDER = frozenset({"status", "betrag_cent", "datum", "bemerkung"})
-_ERGAENZUNGEN_LADUNG = frozenset({"tags", "merker", "kommentar"})
+ERGAENZUNGEN_LADUNG = frozenset({"tags", "merker", "kommentar"})
 
 
 def _nur_eigene(benutzer: Benutzer, vorher: Mapping[str, Any]) -> None:
@@ -420,7 +421,7 @@ def _ladung(
             raise KeinZugriff
         _nur_eigene(benutzer, vorher)
     # Daten aus der Integration: nur Ergänzungen, gleich wer sie angelegt hat
-    elif art != "aendern" or not werte.keys() <= _ERGAENZUNGEN_LADUNG:
+    elif art != "aendern" or not werte.keys() <= ERGAENZUNGEN_LADUNG:
         raise KeinZugriff
 
 

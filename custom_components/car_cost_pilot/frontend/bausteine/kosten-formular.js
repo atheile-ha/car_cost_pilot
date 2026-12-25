@@ -1,11 +1,15 @@
 // Formular zum Erfassen und Ändern eines Kostenpostens. Die Eingaben liegen in diesem Element,
 // damit sie ein Neuladen der umgebenden Ansicht überstehen.
 import { LitElement, css, html, keyed, nothing } from "../vendor/lit/lit-all.min.js";
-import { formularstile, grundstile, knoepfe } from "../stile.js";
+import { auswahl, formularstile, grundstile, knoepfe } from "../stile.js";
+import { symbol } from "../symbole.js";
 import { texte } from "../texte.js";
 import { betrag, heute } from "../format.js";
 import { betragZuCent, kilometer } from "../eingabe.js";
-import { auswahlfeld, eingabefeld, festText, mehrfachfeld, schluesselfeld } from "../formular.js";
+import { auswahlfeld, eingabefeld, festText, schalterfeld, schluesselfeld } from "../formular.js";
+import "./auswahlfeld.js";
+import { fahrzeugwahl, istInaktiv } from "./wahl.js";
+import { MIT_ZEITRAUM, regelPruefen, regelfelder } from "./regelfelder.js";
 
 export const KATEGORIEN = [
   "behoerde",
@@ -20,8 +24,9 @@ export const KATEGORIEN = [
 ];
 const EINNAHME = ["einnahme", "einnahme_energie"];
 const MAX_POSITIONEN = 100;
-const TEXTFELDER = ["durchgefuehrt_von", "material", "bemerkung"];
-const IN_DETAILS = ["leistung_von", "leistung_bis", ...TEXTFELDER, "tags"];
+const VORSCHLAGSFELDER = ["durchgefuehrt_von", "material"];
+const TEXTFELDER = ["durchgefuehrt_von", "bemerkung"];
+const IN_DETAILS = ["leistung_von", "leistung_bis", ...TEXTFELDER];
 
 function ereignis(name, detail) {
   return new CustomEvent(name, { detail, bubbles: true, composed: true });
@@ -59,19 +64,23 @@ export class KostenFormular extends LitElement {
     benutzer: {},
     schmal: { type: Boolean, reflect: true },
     eintrag: { attribute: false },
+    fahrzeugId: { attribute: false },
+    _vorschlaege: { state: true },
+    _zeitraumHinweis: { state: true },
     _w: { state: true },
     _fehler: { state: true },
     _offen: { state: true },
     _laeuft: { state: true },
     _meldung: { state: true },
+    _info: { state: true },
   };
 
   static styles = [
     grundstile,
     knoepfe,
     formularstile,
+    auswahl,
     css`
-      .wahl,
       .aktionen {
         display: flex;
         flex-wrap: wrap;
@@ -83,13 +92,38 @@ export class KostenFormular extends LitElement {
         margin-top: 16px;
         justify-content: flex-end;
       }
-      button[aria-pressed="true"] {
-        font-weight: 600;
-        outline: 2px solid var(--ccp-akzent, var(--primary-color, #03a9f4));
+      .inhalt {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 8px;
       }
-      .positionen-titel {
+      .position {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px 12px;
+        border: 1px solid var(--ccp-rand);
+        border-radius: 8px;
+        background: var(--ccp-ton);
+      }
+      .kopf {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
         font-weight: 600;
-        margin: 12px 0 8px;
+      }
+      .zeile {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        gap: 8px;
+        align-items: start;
+      }
+      :host([schmal]) .zeile {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .hinzu {
+        align-self: flex-start;
       }
     `,
   ];
@@ -104,6 +138,10 @@ export class KostenFormular extends LitElement {
     this._unklar = false;
     this._eid = null;
     this._anfang = null;
+    this._vorschlaege = { durchgefuehrt_von: [], material: [] };
+    this._geladen = {};
+    this._zeitraumHinweis = false;
+    this._info = {};
   }
 
   get t() {
@@ -135,12 +173,19 @@ export class KostenFormular extends LitElement {
       art: "ausgabe",
       pos: [],
       km: "",
+      zeitraum: false,
       leistung_von: "",
       leistung_bis: "",
       durchgefuehrt_von: "",
-      material: "",
       bemerkung: "",
-      tags: [],
+      wiederholen: false,
+      rhythmus: "12",
+      monate: "",
+      faelligkeitstag: "1",
+      erste: null,
+      ende: "",
+      modus: "automatisch",
+      leistungszeitraum: true,
     };
   }
 
@@ -155,19 +200,43 @@ export class KostenFormular extends LitElement {
       bezeichnung: e.bezeichnung ?? "",
       betrag: Number.isInteger(e.betrag_cent) ? festText(Math.abs(e.betrag_cent), 2, ",") : "",
       art: einnahme ? "einnahme" : "ausgabe",
-      pos: (e.positionen ?? []).map((p) => ({ bezeichnung: p.bezeichnung ?? "", betrag: anzeige(p.betrag_cent) })),
+      pos: (e.positionen ?? []).map((p) => ({
+        bezeichnung: p.bezeichnung ?? "",
+        betrag: anzeige(p.betrag_cent),
+        material: p.material ?? "",
+      })),
       km: e.km == null ? "" : String(e.km),
+      zeitraum: !!(e.leistung_von || e.leistung_bis),
       leistung_von: e.leistung_von ?? "",
       leistung_bis: e.leistung_bis ?? "",
       durchgefuehrt_von: e.durchgefuehrt_von ?? "",
-      material: e.material ?? "",
       bemerkung: e.bemerkung ?? "",
-      tags: [...(e.tags ?? [])],
     };
   }
 
   updated(geaendert) {
     if (geaendert.has("_laeuft")) this.dispatchEvent(new CustomEvent("laeuft", { detail: this._laeuft, bubbles: true, composed: true }));
+    this._ladeVorschlaege();
+  }
+
+  /** Je Feld ein Befehl; das Material gehört zum gewählten Fahrzeug und wird mit ihm neu geladen. */
+  _ladeVorschlaege() {
+    for (const feld of VORSCHLAGSFELDER) {
+      const fid = feld === "material" ? this._w.fid : null;
+      if (fid === "" || this._geladen[feld] === fid) continue;
+      this._geladen[feld] = fid;
+      this._hole(feld, fid);
+    }
+  }
+
+  async _hole(feld, fid) {
+    let werte = [];
+    try {
+      werte = (await this.api.kostenpostenVorschlaege(feld, fid)).werte;
+    } catch {
+      // Ohne Vorschläge bleibt das Feld ein gewöhnliches Textfeld.
+    }
+    if (this._geladen[feld] === fid) this._vorschlaege = { ...this._vorschlaege, [feld]: werte };
   }
 
   willUpdate() {
@@ -175,13 +244,15 @@ export class KostenFormular extends LitElement {
     if (this._w === null || eid !== this._eid) {
       this._eid = eid;
       const liste = this.fahrzeuge;
-      this._w = this.eintrag ? this._ausEintrag(this.eintrag) : this._leer(liste.length === 1 ? liste[0].id : "");
+      const vorwahl = liste.length === 1 ? liste[0].id : (liste.find((x) => x.id === this.fahrzeugId)?.id ?? "");
+      this._w = this.eintrag ? this._ausEintrag(this.eintrag) : this._leer(vorwahl);
+      this._zeitraumHinweis = false;
       this._fehler = {};
       this._meldung = null;
       this._unklar = false;
       this._anfang = JSON.stringify(this._w);
       const w = this._w;
-      this._offen = !!this.eintrag && (w.pos.length > 0 || w.tags.length > 0 || IN_DETAILS.some((k) => !!w[k]));
+      this._offen = !!this.eintrag && (w.pos.length > 0 || IN_DETAILS.some((k) => !!w[k]));
     }
   }
 
@@ -199,17 +270,25 @@ export class KostenFormular extends LitElement {
     const unterart = liste.includes(this._w.unterart) ? this._w.unterart : "";
     this._setze("kategorie", kategorie);
     this._w = { ...this._w, unterart, art: EINNAHME.includes(kategorie) ? "einnahme" : this._w.art };
+    const ohne = !MIT_ZEITRAUM.includes(kategorie);
+    this._zeitraumHinweis = ohne && !!(this._w.leistung_von || this._w.leistung_bis);
+    if (ohne) this._w = { ...this._w, zeitraum: false, leistung_von: "", leistung_bis: "" };
     if (this._fehler.unterart) this._setze("unterart", unterart);
   }
 
   _setzePosition(i, name, wert) {
     this._w = { ...this._w, pos: this._w.pos.map((p, k) => (k === i ? { ...p, [name]: wert } : p)) };
-    const schluessel = name === "bezeichnung" ? `pb${i}` : `pc${i}`;
+    const schluessel = { bezeichnung: `pb${i}`, betrag: `pc${i}` }[name];
     if (this._fehler[schluessel]) {
       const rest = { ...this._fehler };
       delete rest[schluessel];
       this._fehler = rest;
     }
+  }
+
+  _wiederholen(an) {
+    const tag = /-(\d\d)$/.exec(this._w.datum)?.[1];
+    this._w = { ...this._w, wiederholen: an, faelligkeitstag: an && tag ? String(Number(tag)) : this._w.faelligkeitstag };
   }
 
   _fahrzeug(w) {
@@ -219,7 +298,7 @@ export class KostenFormular extends LitElement {
   _pflicht(w) {
     const pf = this._fahrzeug(w)?.pflichtfelder;
     const s = new Set(pf?.kostenposten ?? []);
-    if (w.kategorie === "wartung" && (pf ? pf.wartung.includes("km") : true)) s.add("km");
+    if (w.kategorie === "wartung" && (pf?.wartung?.includes("km") ?? true)) s.add("km");
     return s;
   }
 
@@ -262,7 +341,8 @@ export class KostenFormular extends LitElement {
         const c = vorzeichenCent(p.betrag);
         if (c === null) fehler[`pc${i}`] = p.betrag.trim() === "" ? "fehler_pflicht" : "fehler_betrag";
         else summe += c;
-        positionen.push({ bezeichnung: pb, betrag_cent: c === null ? 0 : nz(vz * c) });
+        const material = p.material.trim();
+        positionen.push({ bezeichnung: pb, betrag_cent: c === null ? 0 : nz(vz * c), ...(material && { material }) });
       });
       if (Math.abs(summe) > 99999999) fehler.betrag = "fehler_betrag";
       werte.betrag_cent = nz(vz * summe);
@@ -281,7 +361,8 @@ export class KostenFormular extends LitElement {
     } else if (kilometer(km) === null) fehler.km = "fehler_km";
     else werte.km = kilometer(km);
 
-    const { leistung_von: von, leistung_bis: bis } = w;
+    const von = w.zeitraum ? w.leistung_von : "";
+    const bis = w.zeitraum ? w.leistung_bis : "";
     if (von === "" && bis === "") {
       werte.leistung_von = null;
       werte.leistung_bis = null;
@@ -302,10 +383,32 @@ export class KostenFormular extends LitElement {
       } else werte[k] = v;
     }
 
-    if (pflicht.has("tags") && w.tags.length === 0) fehler.tags = "fehler_pflicht";
-    werte.tags = [...w.tags];
-
     return { fehler, werte };
+  }
+
+  /** Aus den Eingaben wird nur eine Regel: Datum und Betrag sind Start und erster Betrag. */
+  _pruefeRegel(w) {
+    const { fehler, werte } = this._pruefe({ ...w, pos: [], km: "", zeitraum: false, durchgefuehrt_von: "" });
+    for (const k of ["km", "durchgefuehrt_von", "bemerkung"]) delete fehler[k];
+    const start = w.erste ?? w.datum;
+    if (!gueltigesDatum(start)) fehler.erste = start === "" ? "fehler_pflicht" : "fehler_datum";
+    const takt = regelPruefen(w, start, this.t);
+    for (const k of Object.keys(takt.fehler)) fehler[k] = takt.fehler[k];
+    const regel = {
+      fahrzeug_id: werte.fahrzeug_id,
+      kategorie: werte.kategorie,
+      unterart: werte.unterart,
+      bezeichnung: werte.bezeichnung,
+      betraege: [{ ab: start, betrag_cent: werte.betrag_cent }],
+      intervall_monate: takt.monate,
+      faelligkeitstag: takt.tag,
+      start,
+      ende: w.ende || null,
+      modus: w.modus,
+      leistungszeitraum: MIT_ZEITRAUM.includes(w.kategorie) && w.leistungszeitraum ? 1 : 0,
+    };
+    for (const k of Object.keys(regel)) if (regel[k] === null) delete regel[k];
+    return { fehler, werte: regel };
   }
 
   /** Nur geänderte Felder gegenüber dem bearbeiteten Eintrag. */
@@ -314,10 +417,14 @@ export class KostenFormular extends LitElement {
     const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     const diff = {};
     for (const [k, v] of Object.entries(werte)) {
-      if (k === "tags") {
-        if (JSON.stringify([...(e.tags ?? [])].sort()) !== JSON.stringify([...v].sort())) diff[k] = v;
-      } else if (k === "positionen") {
-        const alt = e.positionen ? e.positionen.map((p) => ({ bezeichnung: p.bezeichnung, betrag_cent: p.betrag_cent })) : null;
+      if (k === "positionen") {
+        const alt = e.positionen
+          ? e.positionen.map((p) => ({
+              bezeichnung: p.bezeichnung,
+              betrag_cent: p.betrag_cent,
+              ...(p.material && { material: p.material }),
+            }))
+          : null;
         if (!gleich(alt, v)) diff[k] = v;
       } else if (!gleich(e[k], v)) diff[k] = v;
     }
@@ -325,7 +432,7 @@ export class KostenFormular extends LitElement {
   }
 
   _sichtbar(name, pflicht) {
-    if (/^p[bc]\d+$/.test(name)) return false;
+    if (/^p[bcm]\d+$/.test(name)) return false;
     return !IN_DETAILS.includes(name) || pflicht.has(name);
   }
 
@@ -333,14 +440,21 @@ export class KostenFormular extends LitElement {
     if (this._laeuft) return;
     this._laeuft = true;
     try {
-      const { fehler, werte } = this._pruefe(this._w);
+      const regel = this._w.wiederholen;
+      const { fehler, werte } = regel ? this._pruefeRegel(this._w) : this._pruefe(this._w);
       this._fehler = fehler;
       this._meldung = null;
       if (Object.keys(fehler).length) {
         const pflicht = this._pflicht(this._w);
         if (Object.keys(fehler).some((k) => !this._sichtbar(k, pflicht))) this._offen = true;
         await this.updateComplete;
-        this.renderRoot.querySelector('[aria-invalid="true"]')?.focus();
+        const ziel = this.renderRoot.querySelector('[aria-invalid="true"]');
+        (ziel?.shadowRoot?.querySelector("input") ?? ziel)?.focus();
+        return;
+      }
+      if (regel) {
+        const { gebucht } = await this.api.befehl("regel_speichern", { werte });
+        this.dispatchEvent(ereignis("ccp-gespeichert", { text: this.t.regel_angelegt.replace("{n}", gebucht) }));
         return;
       }
       if (this.eintrag) {
@@ -355,7 +469,7 @@ export class KostenFormular extends LitElement {
       }
       const voll = { ...werte };
       for (const [k, v] of Object.entries(voll)) {
-        if (v === null || (Array.isArray(v) && v.length === 0 && k === "tags")) delete voll[k];
+        if (v === null) delete voll[k];
       }
       if (this._unklar && (await this._schonGespeichert(voll))) {
         this._unklar = false;
@@ -409,9 +523,12 @@ export class KostenFormular extends LitElement {
     return this._speichern();
   }
 
-  _positionNeu() {
-    if (this._w.pos.length >= MAX_POSITIONEN) return;
-    this._w = { ...this._w, pos: [...this._w.pos, { bezeichnung: "", betrag: "" }] };
+  async _positionNeu() {
+    const i = this._w.pos.length;
+    if (i >= MAX_POSITIONEN) return;
+    this._w = { ...this._w, pos: [...this._w.pos, { bezeichnung: "", betrag: "", material: "" }] };
+    await this.updateComplete;
+    this.renderRoot.querySelector(`#pos${i}-bezeichnung`).focus();
   }
 
   _positionWeg(i) {
@@ -422,25 +539,15 @@ export class KostenFormular extends LitElement {
   }
 
   _fahrzeugwahl(t) {
-    const w = this._w;
-    return html`<div class="feld">
-      <div
-        class="wahl"
-        role="group"
-        tabindex="-1"
-        aria-label=${t.fahrzeug}
-        aria-invalid=${this._fehler.fid ? "true" : nothing}
-      >
-        ${this.fahrzeuge.map(
-          (f) => html`<button
-            type="button"
-            aria-pressed=${f.id === w.fid ? "true" : "false"}
-            @click=${() => this._setze("fid", f.id)}
-          >
-            ${f.name}
-          </button>`,
-        )}
-      </div>
+    const tag = heute(this.zeitzone);
+    return html`<div class="feld ganz" tabindex="-1" aria-invalid=${this._fehler.fid ? "true" : nothing}>
+      ${fahrzeugwahl({
+        fahrzeuge: this.fahrzeuge.filter((f) => f.id === this._w.fid || !istInaktiv(f, tag)),
+        gewaehlt: this._w.fid,
+        bei: (id) => this._setze("fid", id),
+        t,
+        heute: tag,
+      })}
       ${this._fehler.fid ? html`<span class="fehlertext">${t[this._fehler.fid]}</span>` : nothing}
     </div>`;
   }
@@ -453,9 +560,7 @@ export class KostenFormular extends LitElement {
     const pflicht = this._pflicht(w);
     const unterarten = [...this._unterarten(w)];
     if (w.unterart && !unterarten.includes(w.unterart)) unterarten.push(w.unterart);
-    const tags = [...this.auswahl.tags];
-    for (const x of w.tags) if (!tags.includes(x)) tags.push(x);
-    const mitPositionen = w.pos.length > 0;
+    const mitPositionen = w.pos.length > 0 && !w.wiederholen;
     let summe = 0;
     for (const p of w.pos) summe += vorzeichenCent(p.betrag) ?? 0;
 
@@ -470,9 +575,11 @@ export class KostenFormular extends LitElement {
         fehler: fehlertext("km"),
         bei: (v) => this._setze("km", v),
       });
-    const zeitraum = () => html`${eingabefeld({
+    const gespeichert = this.eintrag && (this.eintrag.leistung_von || this.eintrag.leistung_bis);
+    const mitSchalter = MIT_ZEITRAUM.includes(w.kategorie) || (!!gespeichert && w.kategorie === this.eintrag.kategorie);
+    const zeitraum = () => html`<div class="zeile">${eingabefeld({
         id: "leistung_von",
-        label: t.leistung_von,
+        label: t.von,
         art: "date",
         wert: w.leistung_von,
         fehler: fehlertext("leistung_von"),
@@ -480,33 +587,83 @@ export class KostenFormular extends LitElement {
       })}
       ${eingabefeld({
         id: "leistung_bis",
-        label: t.leistung_bis,
+        label: t.bis,
         art: "date",
         wert: w.leistung_bis,
         fehler: fehlertext("leistung_bis"),
         bei: (v) => this._setze("leistung_bis", v),
-      })}`;
+      })}</div>`;
     const textFeld = (k) =>
-      eingabefeld({
-        id: k,
-        label: t[k],
-        wert: w[k],
-        zeilen: k === "bemerkung" ? 3 : undefined,
-        pflicht: pflicht.has(k),
-        fehler: fehlertext(k),
-        bei: (v) => this._setze(k, v),
-      });
-    const tagsFeld = () =>
-      mehrfachfeld({
-        id: "tags",
-        label: t.tags,
-        gewaehlt: w.tags,
-        optionen: tags,
-        pflicht: pflicht.has("tags"),
-        fehler: fehlertext("tags"),
-        bei: (v) => this._setze("tags", v),
-      });
+      VORSCHLAGSFELDER.includes(k)
+        ? html`<ccp-auswahlfeld
+            art="frei"
+            .sprache=${this.sprache}
+            .beschriftung=${t[k]}
+            .wert=${w[k]}
+            .eintraege=${this._vorschlaege[k].map((x) => ({ schluessel: x, text: x }))}
+            .fehlertext=${fehlertext(k)}
+            .pflicht=${pflicht.has(k)}
+            .optional=${pflicht.has(k) ? "" : t.optional}
+            aria-invalid=${f[k] ? "true" : nothing}
+            @input=${(e) => this._setze(k, e.composedPath()[0].value)}
+            @ccp-geaendert=${(e) => this._setze(k, e.detail.wert)}
+          ></ccp-auswahlfeld>`
+        : eingabefeld({
+            id: k,
+            label: t[k],
+            wert: w[k],
+            zeilen: 3,
+            pflicht: pflicht.has(k),
+            fehler: fehlertext(k),
+            bei: (v) => this._setze(k, v),
+          });
     const draussen = (k) => pflicht.has(k);
+    const materialPosition = (p, i) => html`<ccp-auswahlfeld
+      art="frei"
+      .sprache=${this.sprache}
+      .beschriftung=${t.material_position}
+      .wert=${p.material}
+      .eintraege=${this._vorschlaege.material.map((x) => ({ schluessel: x, text: x }))}
+      .optional=${t.optional}
+      @input=${(e) => this._setzePosition(i, "material", e.composedPath()[0].value)}
+      @ccp-geaendert=${(e) => this._setzePosition(i, "material", e.detail.wert)}
+    ></ccp-auswahlfeld>`;
+    const position = (p, i) => {
+      const name = t.position_nr.replace("{nr}", i + 1);
+      return html`<div class="position" role="group" aria-label=${name}>
+        <div class="kopf">
+          <span>${name}</span>
+          <button
+            type="button"
+            class="knopf"
+            aria-label=${t.position_entfernen_nr.replace("{nr}", i + 1)}
+            @click=${() => this._positionWeg(i)}
+          >
+            ${t.entfernen}
+          </button>
+        </div>
+        <div class="zeile">
+          ${eingabefeld({
+            id: `pos${i}-bezeichnung`,
+            label: t.bezeichnung,
+            wert: p.bezeichnung,
+            pflicht: true,
+            fehler: fehlertext(`pb${i}`),
+            bei: (v) => this._setzePosition(i, "bezeichnung", v),
+          })}
+          ${eingabefeld({
+            id: `pos${i}-betrag`,
+            label: t.betrag,
+            wert: p.betrag,
+            modus: "text",
+            pflicht: true,
+            fehler: fehlertext(`pc${i}`),
+            bei: (v) => this._setzePosition(i, "betrag", v),
+          })}
+        </div>
+        ${materialPosition(p, i)}
+      </div>`;
+    };
 
     return html`<form class="formular" novalidate @submit=${(e) => e.preventDefault()}>
       ${this.eintrag ? nothing : this._fahrzeugwahl(t)}
@@ -528,6 +685,7 @@ export class KostenFormular extends LitElement {
         fehler: fehlertext("kategorie"),
         bei: (v) => this._setzeKategorie(v),
       })}
+      ${this._zeitraumHinweis ? html`<p class="hinweis ganz" role="status">${t.hinweis_zeitraum_entfernt}</p>` : nothing}
       ${unterarten.length
         ? keyed(
             w.kategorie,
@@ -551,16 +709,7 @@ export class KostenFormular extends LitElement {
         bei: (v) => this._setze("bezeichnung", v),
       })}
       ${mitPositionen
-        ? eingabefeld({
-            id: "betrag",
-            label: t.summe_positionen,
-            wert: betragText(summe),
-            nurLesen: true,
-            berechnet: true,
-            fehler: fehlertext("betrag"),
-            hinweis: betrag(summe, this.sprache),
-            bei: () => {},
-          })
+        ? nothing
         : eingabefeld({
             id: "betrag",
             label: t.betrag,
@@ -581,47 +730,62 @@ export class KostenFormular extends LitElement {
         ],
         bei: (v) => this._setze("art", v),
       })}
-      ${kmFeld()} ${draussen("durchgefuehrt_von") ? textFeld("durchgefuehrt_von") : nothing}
-      ${TEXTFELDER.filter((k) => k !== "durchgefuehrt_von").filter(draussen).map(textFeld)}
-      ${draussen("tags") ? tagsFeld() : nothing}
-      <details ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
-        <summary>${t.bereich_kosten}</summary>
-        <div class="positionen-titel">${t.positionen}</div>
-        ${w.pos.map(
-          (p, i) => html`<div class="position">
-            ${eingabefeld({
-              id: `pos${i}-bezeichnung`,
-              label: t.bezeichnung,
-              wert: p.bezeichnung,
+      ${!this.eintrag && this.rechte?.verwalten
+        ? html`<div class="schalterzelle ganz">
+            ${schalterfeld({ label: t.wiederholen, an: w.wiederholen, bei: (v) => this._wiederholen(v) })}
+          </div>`
+        : nothing}
+      ${w.wiederholen
+        ? regelfelder({
+            w,
+            f: Object.fromEntries(["rhythmus", "monate", "faelligkeitstag", "ende", "modus"].map((k) => [k, f[k]])),
+            t,
+            sprache: this.sprache,
+            bei: (k, v) => this._setze(k, v),
+            info: this._info,
+            umschalten: (k) => (this._info = { ...this._info, [k]: !this._info[k] }),
+            mitZeitraum: MIT_ZEITRAUM.includes(w.kategorie),
+            start: eingabefeld({
+              id: "erste",
+              label: t.erste_faelligkeit,
+              art: "date",
+              wert: w.erste ?? w.datum,
               pflicht: true,
-              fehler: fehlertext(`pb${i}`),
-              bei: (v) => this._setzePosition(i, "bezeichnung", v),
-            })}
-            ${eingabefeld({
-              id: `pos${i}-betrag`,
-              label: t.betrag,
-              wert: p.betrag,
-              modus: "text",
-              pflicht: true,
-              fehler: fehlertext(`pc${i}`),
-              bei: (v) => this._setzePosition(i, "betrag", v),
-            })}
-            <button type="button" class="knopf" @click=${() => this._positionWeg(i)}>${t.position_weg}</button>
-          </div>`,
-        )}
-        <button
-          type="button"
-          class="knopf"
-          ?disabled=${w.pos.length >= MAX_POSITIONEN}
-          @click=${() => this._positionNeu()}
-        >
-          ${t.position_hinzu}
-        </button>
-        ${zeitraum()} ${draussen("durchgefuehrt_von") ? nothing : textFeld("durchgefuehrt_von")}
-        ${TEXTFELDER.filter((k) => k !== "durchgefuehrt_von")
-          .filter((k) => !draussen(k))
-          .map(textFeld)}
-        ${draussen("tags") ? nothing : tagsFeld()}
+              fehler: fehlertext("erste"),
+              bei: (v) => this._setze("erste", v),
+            }),
+          })
+        : html`${kmFeld()} ${TEXTFELDER.filter(draussen).map(textFeld)}`}
+      <details ?hidden=${w.wiederholen} class="ganz" ?open=${this._offen} @toggle=${(e) => (this._offen = e.target.open)}>
+        <summary>${symbol("winkel")}${t.bereich_kosten}</summary>
+        <div class="inhalt">
+          ${w.pos.map(position)}
+          <button
+            type="button"
+            class="knopf hinzu"
+            ?disabled=${w.pos.length >= MAX_POSITIONEN}
+            @click=${() => this._positionNeu()}
+          >
+            ${t.position_hinzu}
+          </button>
+          ${mitPositionen
+            ? eingabefeld({
+                id: "betrag",
+                label: t.summe_positionen,
+                wert: betragText(summe),
+                nurLesen: true,
+                berechnet: true,
+                fehler: fehlertext("betrag"),
+                hinweis: betrag(summe, this.sprache),
+                bei: () => {},
+              })
+            : nothing}
+          ${mitSchalter
+            ? schalterfeld({ label: t.zeitraum_schalter, an: w.zeitraum, bei: (v) => this._setze("zeitraum", v) })
+            : nothing}
+          ${mitSchalter && w.zeitraum ? zeitraum() : nothing}
+          ${TEXTFELDER.filter((k) => !draussen(k)).map(textFeld)}
+        </div>
       </details>
       ${this._meldung
         ? html`<p class="meldung" role="alert">${this._meldung.text}</p>`

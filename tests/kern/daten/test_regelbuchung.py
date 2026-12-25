@@ -164,9 +164,9 @@ def test_jaehrlich_mit_betragshistorie(db):
     )
     assert buchen(db, r, heute=date(2032, 6, 30)) == 3
     assert [(p["datum"], p["betrag_cent"]) for p in posten(db)] == [
-        ("2030-01-01", 30000),
-        ("2031-01-01", 32000),
-        ("2032-01-01", 32000),
+        ("2030-01-02", 30000),
+        ("2031-01-02", 32000),
+        ("2032-01-02", 32000),
     ]
     assert [(p["leistung_von"], p["leistung_bis"]) for p in posten(db)][0] == (
         "2030-01-01",
@@ -350,7 +350,7 @@ def test_erzeugt_bis_leeren_bucht_nach_ohne_doppelte(db):
     rufe(db, zugriff.aendern, "regel", r, {"start": "2030-01-01"}, kontext())
     rufe(db, zugriff.aendern, "regel", r, {"erzeugt_bis": None}, kontext())
     assert buchen(db, r) == 2
-    assert termine(db) == ["2030-01-01", "2030-02-01", "2030-03-01", "2030-04-01"]
+    assert termine(db) == ["2030-01-02", "2030-02-01", "2030-03-01", "2030-04-01"]
     assert erzeugt_bis(db, r) == "2030-04-01"
 
 
